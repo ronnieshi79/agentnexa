@@ -1,0 +1,928 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  Check,
+  Code2,
+  Copy,
+  ExternalLink,
+  FileCode2,
+  FileText,
+  FolderOpen,
+  LayoutGrid,
+  List,
+  MessageSquare,
+  Palette,
+  Paperclip,
+  Presentation,
+  Send,
+  Share2,
+  Shapes,
+  Sparkles,
+  Star,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import type { CreateArtifactInput } from '../../hooks/useAgentNexusStore';
+import type {
+  ArtifactCategoryGroup,
+  ArtifactKind,
+  ArtifactScopeTab,
+  ArtifactSourceType,
+  ProjectArtifact,
+  ProjectWorkspace,
+  WorkflowTask,
+} from '../../types/agentnexus';
+import { ArtifactDriveCard } from '../artifacts/ArtifactDriveCard';
+import {
+  CenteredWorkspaceShell,
+  RailNavButton,
+  RailSectionLabel,
+  ToolbarDropdown,
+  ToolbarSearch,
+  ViewToolbar,
+  WorkspacePrimaryRail,
+} from '../shared/ViewToolbar';
+
+interface ArtifactsViewProps {
+  artifacts: ProjectArtifact[];
+  workspaces: ProjectWorkspace[];
+  allTasks: WorkflowTask[];
+  onCreateArtifact: (input: CreateArtifactInput) => void;
+  onShareArtifactToChat: (artifactId: string, projectId: string, note?: string) => void;
+  onToggleStarArtifact: (artifactId: string) => void;
+  onDeleteArtifact: (artifactId: string) => void;
+  onOpenTaskSession: (taskId: string) => void;
+  onOpenProjectChat: (projectId: string) => void;
+  onBreadcrumbContextChange?: (ctx: {
+    scope: ArtifactScopeTab;
+    category: ArtifactCategoryGroup;
+  }) => void;
+  embeddedMode?: boolean;
+  controlledScope?: ArtifactScopeTab;
+  onChangeScope?: (scope: ArtifactScopeTab) => void;
+  projectSeed?: string | null;
+  onClearProjectSeed?: () => void;
+}
+
+const KIND_META: Record<
+  ArtifactKind,
+  {
+    label: string;
+    group: Exclude<ArtifactCategoryGroup, 'all'>;
+    badgeCls: string;
+    icon: typeof FileText;
+  }
+> = {
+  prd: {
+    label: 'PRD 文档',
+    group: 'docs',
+    badgeCls: 'bg-sky-50 text-sky-700 border-sky-200/80',
+    icon: FileText,
+  },
+  solution: {
+    label: '方案讨论',
+    group: 'docs',
+    badgeCls: 'bg-blue-50 text-blue-700 border-blue-200/80',
+    icon: MessageSquare,
+  },
+  ppt: {
+    label: '演示稿 Slides',
+    group: 'slides',
+    badgeCls: 'bg-orange-50 text-orange-800 border-orange-200/80',
+    icon: Presentation,
+  },
+  design: {
+    label: '设计素材 Design',
+    group: 'design',
+    badgeCls: 'bg-violet-50 text-violet-700 border-violet-200/80',
+    icon: Palette,
+  },
+  architecture: {
+    label: '架构设计',
+    group: 'code',
+    badgeCls: 'bg-teal-50 text-teal-700 border-teal-200/80',
+    icon: Code2,
+  },
+  code_test: {
+    label: '代码与测试',
+    group: 'code',
+    badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    icon: FileCode2,
+  },
+};
+
+const SOURCE_META: Record<ArtifactSourceType, { label: string; cls: string }> = {
+  task_session: { label: '任务 AI 产出', cls: 'text-indigo-700 bg-indigo-50 border-indigo-200/70' },
+  project_group: { label: '群聊 AI 产出', cls: 'text-sky-700 bg-sky-50 border-sky-200/70' },
+  manual: { label: '我对话上传', cls: 'text-slate-600 bg-slate-100 border-slate-200/80' },
+};
+
+export function ArtifactsView({
+  artifacts,
+  workspaces,
+  allTasks,
+  onShareArtifactToChat,
+  onToggleStarArtifact,
+  onDeleteArtifact,
+  onOpenTaskSession,
+  onOpenProjectChat,
+  onBreadcrumbContextChange,
+  embeddedMode = false,
+  controlledScope,
+  onChangeScope,
+  projectSeed,
+  onClearProjectSeed,
+}: ArtifactsViewProps) {
+  const [internalScopeTab, setInternalScopeTab] = useState<ArtifactScopeTab>(
+    controlledScope || 'all',
+  );
+  const scopeTab = controlledScope ?? internalScopeTab;
+  const setScopeTab = (next: ArtifactScopeTab) => {
+    setInternalScopeTab(next);
+    onChangeScope?.(next);
+  };
+  const [categoryGroup, setCategoryGroup] = useState<ArtifactCategoryGroup>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | ArtifactSourceType>('all');
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
+  useEffect(() => {
+    if (projectSeed) {
+      setProjectFilter(projectSeed);
+      onClearProjectSeed?.();
+    }
+  }, [onClearProjectSeed, projectSeed]);
+
+  // Preview & Share Drawer
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [shareProjectId, setShareProjectId] = useState<string>(workspaces[0]?.id || '');
+  const [shareNote, setShareNote] = useState('');
+  const [shareSuccessProjectId, setShareSuccessProjectId] = useState<string | null>(null);
+
+  useEffect(() => {
+    onBreadcrumbContextChange?.({ scope: scopeTab, category: categoryGroup });
+  }, [categoryGroup, onBreadcrumbContextChange, scopeTab]);
+
+  const workspaceMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
+  const taskMap = useMemo(() => new Map(allTasks.map((t) => [t.id, t])), [allTasks]);
+
+  // Combine persisted artifacts + auto-derived task deliverables
+  const combinedArtifacts = useMemo(() => {
+    const existingTaskIds = new Set(artifacts.map((a) => a.sourceTaskId).filter(Boolean));
+    const derivedFromTasks: ProjectArtifact[] = allTasks
+      .filter((t) => Boolean(t.deliverableArtifact) && !existingTaskIds.has(t.id))
+      .map((t) => ({
+        id: `art_task_${t.id}`,
+        projectId: t.sessionId,
+        title: `${t.title}（${t.deliverableArtifact}）`,
+        kind: t.workType === 'planning' ? 'prd' : t.workType === 'review' ? 'architecture' : 'code_test',
+        ownership: 'yours',
+        summary: t.deliverableSummary || t.description,
+        content: `来源任务：#${t.id} ${t.title}\n产物路径：${t.deliverableArtifact}\n\n${
+          t.deliverableSummary || t.description
+        }`,
+        sourceType: 'task_session',
+        sourceTaskId: t.id,
+        authorName: t.assigneeHandle.replace(/^@/, ''),
+        authorType: 'agent',
+        version: 'v1.0',
+        updatedAt: t.updatedAt,
+        tags: [t.featureModule, '任务自动生成'],
+      }));
+    return [...artifacts, ...derivedFromTasks];
+  }, [allTasks, artifacts]);
+
+  const scopeCounts = useMemo(() => {
+    return {
+      all: combinedArtifacts.length,
+      yours: combinedArtifacts.filter(
+        (a) => a.ownership === 'yours' && a.sourceType === 'manual',
+      ).length,
+      shared: combinedArtifacts.filter((a) => a.ownership === 'shared').length,
+      starred: combinedArtifacts.filter((a) => Boolean(a.starred)).length,
+    };
+  }, [combinedArtifacts]);
+
+  const scopedBase = useMemo(() => {
+    return combinedArtifacts.filter((a) => {
+      if (scopeTab === 'yours' && !(a.ownership === 'yours' && a.sourceType === 'manual'))
+        return false;
+      if (scopeTab === 'shared' && a.ownership !== 'shared') return false;
+      if (scopeTab === 'starred' && !a.starred) return false;
+      return true;
+    });
+  }, [combinedArtifacts, scopeTab]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<ArtifactCategoryGroup, number> = {
+      all: scopedBase.length,
+      docs: 0,
+      slides: 0,
+      design: 0,
+      code: 0,
+    };
+    scopedBase.forEach((a) => {
+      const grp = KIND_META[a.kind]?.group || 'docs';
+      counts[grp] += 1;
+    });
+    return counts;
+  }, [scopedBase]);
+
+  const filteredArtifacts = useMemo(() => {
+    const q = searchKeyword.trim().toLowerCase();
+    return scopedBase.filter((a) => {
+      if (categoryGroup !== 'all' && KIND_META[a.kind]?.group !== categoryGroup) return false;
+      if (projectFilter !== 'all' && a.projectId !== projectFilter) return false;
+      if (sourceFilter !== 'all' && a.sourceType !== sourceFilter) return false;
+      if (!q) return true;
+      const projName = workspaceMap.get(a.projectId)?.name || '';
+      const haystack = [
+        a.title,
+        a.summary,
+        a.content,
+        a.authorName,
+        a.sharedByName || '',
+        projName,
+        ...a.tags,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [categoryGroup, projectFilter, scopedBase, searchKeyword, sourceFilter, workspaceMap]);
+
+  const previewArtifact = useMemo(
+    () => (previewId ? combinedArtifacts.find((a) => a.id === previewId) || null : null),
+    [combinedArtifacts, previewId],
+  );
+
+  useEffect(() => {
+    if (previewArtifact) {
+      setShareProjectId(previewArtifact.projectId || workspaces[0]?.id || '');
+      setShareNote('');
+      setShareSuccessProjectId(null);
+    }
+  }, [previewArtifact?.id, previewArtifact?.projectId, workspaces]);
+
+  const handleCopyContent = (art: ProjectArtifact) => {
+    const text =
+      art.slides && art.slides.length > 0
+        ? `${art.title}\n\n${art.slides
+            .map((s) => `${s.heading}\n${s.bullets.map((b) => `- ${b}`).join('\n')}`)
+            .join('\n\n')}`
+        : art.content;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedId(art.id);
+    window.setTimeout(() => {
+      setCopiedId((prev) => (prev === art.id ? null : prev));
+    }, 1800);
+  };
+
+  const activeWorkspacesForShare = useMemo(
+    () =>
+      workspaces.filter(
+        (w) => w.lifecycleStatus !== 'completed' && w.lifecycleStatus !== 'archived',
+      ),
+    [workspaces],
+  );
+
+  const handleShareSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const resolvedTargetId =
+      activeWorkspacesForShare.some((w) => w.id === shareProjectId)
+        ? shareProjectId
+        : activeWorkspacesForShare[0]?.id || '';
+    if (!previewArtifact || !resolvedTargetId) return;
+    onShareArtifactToChat(previewArtifact.id, resolvedTargetId, shareNote);
+    setShareSuccessProjectId(resolvedTargetId);
+    setShareNote('');
+  };
+
+  const workspaceInner = (
+    <>
+      {/* LEFT LIGHTWEIGHT NAVIGATION DIRECTORY (Standalone Only) */}
+      {!embeddedMode && (
+        <WorkspacePrimaryRail ariaLabel="Artifacts 导航">
+          <div className="space-y-0.5">
+            <RailSectionLabel>产物视图</RailSectionLabel>
+            {[
+              { id: 'all' as const, label: '全部产物', icon: Shapes, count: scopeCounts.all },
+              { id: 'yours' as const, label: '我上传的', icon: Paperclip, count: scopeCounts.yours },
+              { id: 'shared' as const, label: '分享给我的', icon: Users, count: scopeCounts.shared },
+              { id: 'starred' as const, label: '标星收藏', icon: Star, count: scopeCounts.starred },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = scopeTab === item.id;
+              return (
+                <RailNavButton
+                  key={item.id}
+                  variant="primary"
+                  active={active}
+                  label={item.label}
+                  count={item.count}
+                  icon={
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-slate-900' : 'text-slate-400'
+                      }`}
+                    />
+                  }
+                  onClick={() => setScopeTab(item.id)}
+                />
+              );
+            })}
+          </div>
+
+          <div className="space-y-0.5 pt-3 border-t border-slate-200/70">
+            <RailSectionLabel>产物类型</RailSectionLabel>
+            {[
+              { id: 'all' as const, label: '全部类型', icon: FolderOpen },
+              { id: 'docs' as const, label: '文档 · Docs', icon: FileText },
+              { id: 'slides' as const, label: '演示稿 · Slides', icon: Presentation },
+              { id: 'design' as const, label: '设计素材 · Design', icon: Palette },
+              { id: 'code' as const, label: '代码与架构 · Code', icon: Code2 },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = categoryGroup === item.id;
+              return (
+                <RailNavButton
+                  key={item.id}
+                  variant="subtle"
+                  active={active}
+                  label={item.label}
+                  count={categoryCounts[item.id]}
+                  icon={
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-slate-900' : 'text-slate-400'
+                      }`}
+                    />
+                  }
+                  onClick={() => setCategoryGroup(item.id)}
+                />
+              );
+            })}
+          </div>
+        </WorkspacePrimaryRail>
+      )}
+
+      {/* RIGHT WORKSPACE COLUMN: Toolbar + Make Something New + Artifacts Gallery */}
+      <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 @container/view">
+        <ViewToolbar
+          left={
+            <>
+              <ToolbarSearch
+                value={searchKeyword}
+                onChange={setSearchKeyword}
+                placeholder="搜索文档、PPT、设计素材、标签或分享人..."
+                widthClass="flex-1 min-w-[160px] max-w-[290px]"
+              />
+              {embeddedMode && (
+                <ToolbarDropdown
+                  label="类型"
+                  value={categoryGroup}
+                  defaultValue="all"
+                  onChange={setCategoryGroup}
+                  options={[
+                    { id: 'all', label: '全部类型', hint: `${categoryCounts.all}` },
+                    { id: 'docs', label: '文档 · Docs', hint: `${categoryCounts.docs}` },
+                    { id: 'slides', label: '演示稿 · Slides', hint: `${categoryCounts.slides}` },
+                    { id: 'design', label: '设计素材 · Design', hint: `${categoryCounts.design}` },
+                    { id: 'code', label: '代码与架构 · Code', hint: `${categoryCounts.code}` },
+                  ]}
+                />
+              )}
+              <ToolbarDropdown
+                label="来源"
+                value={sourceFilter}
+                defaultValue="all"
+                onChange={setSourceFilter}
+                options={[
+                  { id: 'all', label: '全部来源' },
+                  { id: 'task_session', label: '任务 AI 产出' },
+                  { id: 'project_group', label: '群聊 AI 产出' },
+                  { id: 'manual', label: '我对话上传' },
+                ]}
+              />
+              <ToolbarDropdown
+                label="项目"
+                value={projectFilter}
+                defaultValue="all"
+                onChange={setProjectFilter}
+                options={[
+                  { id: 'all', label: '全部项目' },
+                  ...workspaces.map((w) => ({ id: w.id, label: w.name })),
+                ]}
+              />
+            </>
+          }
+          right={
+            <div className="inline-flex items-center p-0.5 rounded-lg border border-slate-200 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                title="卡片画廊视图"
+                className={`p-1.5 rounded-md cursor-pointer transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                title="紧凑列表视图"
+                className={`p-1.5 rounded-md cursor-pointer transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          }
+        />
+
+        {/* Scrollable Canvas */}
+        <div className="flex-1 min-h-0 overflow-y-auto clean-scroll py-4 pr-0.5">
+          <div className="space-y-4">
+            {/* Narrow-Screen Scope Tabs (< 760px) */}
+            <div className="@[760px]/shell:hidden flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {(
+                [
+                  { id: 'all', label: '全部产物', count: scopeCounts.all },
+                  { id: 'yours', label: '我上传的', count: scopeCounts.yours },
+                  { id: 'shared', label: '分享给我的', count: scopeCounts.shared },
+                  { id: 'starred', label: '标星收藏', count: scopeCounts.starred },
+                ] as { id: ArtifactScopeTab; label: string; count: number }[]
+              ).map((tab) => {
+                const active = scopeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setScopeTab(tab.id)}
+                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border ${
+                      active
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="text-[10px] font-mono opacity-75">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Artifacts Gallery / List */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <span className="font-semibold text-slate-800">
+                    {scopeTab === 'all'
+                      ? '全部 Artifacts'
+                      : scopeTab === 'yours'
+                        ? '我上传的文件'
+                        : scopeTab === 'shared'
+                          ? '分享给我的 Artifacts'
+                          : '标星收藏'}
+                  </span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">{filteredArtifacts.length} 项</span>
+                </div>
+                {(categoryGroup !== 'all' || projectFilter !== 'all' || sourceFilter !== 'all' || searchKeyword.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategoryGroup('all');
+                      setProjectFilter('all');
+                      setSourceFilter('all');
+                      setSearchKeyword('');
+                    }}
+                    className="text-xs font-medium text-blue-700 hover:text-blue-900 cursor-pointer shrink-0"
+                  >
+                    清除筛选
+                  </button>
+                )}
+              </div>
+
+              {filteredArtifacts.length === 0 ? (
+                <div className="border-y border-slate-200/75 py-14 px-6 text-center space-y-2.5">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 inline-flex items-center justify-center mx-auto">
+                    {scopeTab === 'yours' ? (
+                      <Paperclip className="w-5 h-5" />
+                    ) : (
+                      <Shapes className="w-5 h-5" />
+                    )}
+                  </div>
+                  <p className="text-sm font-semibold text-slate-800">
+                    {scopeTab === 'yours'
+                      ? '暂无你在对话中上传的文件'
+                      : scopeTab === 'shared'
+                        ? '暂无分享给你的 Artifact'
+                        : scopeTab === 'starred'
+                          ? '暂无标星收藏的 Artifact'
+                          : '当前筛选下暂无匹配的 Artifact'}
+                  </p>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                    {scopeTab === 'yours'
+                      ? '当你在项目群聊或任务会话输入框中发送文件或参考资料时，会自动归档至「我上传的」。'
+                      : scopeTab === 'shared'
+                        ? '当协作者或社区专家在项目群或任务会话中分享文档、PPT 或设计素材时，会自动汇聚到这里。'
+                        : '所有 Artifacts 均产生于对话过程：包括你对话上传的参考资料，以及 AI 产出的 PPT、分析报告、设计与代码。'}
+                  </p>
+                </div>
+              ) : viewMode === 'grid' ? (
+                <div className="grid grid-cols-1 @[480px]:grid-cols-2 @[720px]:grid-cols-3 gap-3.5">
+                  {filteredArtifacts.map((art) => (
+                    <ArtifactDriveCard
+                      key={art.id}
+                      artifact={art}
+                      projectName={workspaceMap.get(art.projectId)?.name}
+                      onOpenPreview={(id) => setPreviewId(id)}
+                      onToggleStar={onToggleStarArtifact}
+                      onCopyContent={handleCopyContent}
+                      onDelete={onDeleteArtifact}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="border-y border-slate-200/80 divide-y divide-slate-100">
+                  {filteredArtifacts.map((art) => {
+                    const kindMeta = KIND_META[art.kind];
+                    const KindIcon = kindMeta.icon;
+                    const proj = workspaceMap.get(art.projectId);
+
+                    return (
+                      <div
+                        key={art.id}
+                        onClick={() => setPreviewId(art.id)}
+                        className="py-2.5 px-1.5 -mx-1.5 rounded-lg hover:bg-slate-50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <KindIcon className="w-4 h-4 text-slate-500 shrink-0" />
+                          <span className="text-[13px] font-semibold text-slate-900 truncate">
+                            {art.title}
+                          </span>
+                        </div>
+
+                        <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-500 shrink-0">
+                          <span className="truncate max-w-[140px]">
+                            {proj?.name || art.authorName}
+                          </span>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums text-slate-400">
+                            {art.updatedAt}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleStarArtifact(art.id);
+                            }}
+                            aria-label={art.starred ? '取消标星' : '标星收藏'}
+                            className={`p-1.5 rounded-md cursor-pointer transition-colors ${
+                              art.starred
+                                ? 'text-amber-500 hover:bg-amber-50'
+                                : 'text-slate-300 hover:text-amber-500 hover:bg-slate-100'
+                            }`}
+                          >
+                            <Star
+                              className="w-3.5 h-3.5"
+                              fill={art.starred ? 'currentColor' : 'none'}
+                            />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+
+  const previewDrawer = previewArtifact ? (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-900/35"
+            onClick={() => setPreviewId(null)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-full max-w-2xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
+            {/* Drawer Header */}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold ${
+                      KIND_META[previewArtifact.kind].badgeCls
+                    }`}
+                  >
+                    {KIND_META[previewArtifact.kind].label}
+                  </span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-medium ${
+                      SOURCE_META[previewArtifact.sourceType].cls
+                    }`}
+                  >
+                    {SOURCE_META[previewArtifact.sourceType].label}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {previewArtifact.version}
+                  </span>
+                </div>
+                <h2 className="text-base font-bold text-slate-900 leading-snug">
+                  {previewArtifact.title}
+                </h2>
+                <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
+                  <span>{workspaceMap.get(previewArtifact.projectId)?.name || '独立产物'}</span>
+                  <span className="text-slate-300">·</span>
+                  <span>
+                    {previewArtifact.ownership === 'shared' && previewArtifact.sharedByName
+                      ? `来自 ${previewArtifact.sharedByName} 分享`
+                      : `创建者：${previewArtifact.authorName}`}
+                  </span>
+                  <span className="text-slate-300">·</span>
+                  <span>{previewArtifact.updatedAt}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewId(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0"
+                aria-label="关闭预览"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Drawer Content */}
+            <div className="flex-1 min-h-0 overflow-y-auto clean-scroll p-5 space-y-5">
+              {/* Summary */}
+              <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-3.5 text-xs text-slate-700 leading-relaxed">
+                {previewArtifact.summary}
+              </div>
+
+              {/* Slides Preview */}
+              {previewArtifact.kind === 'ppt' &&
+                previewArtifact.slides &&
+                previewArtifact.slides.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Presentation className="w-4 h-4 text-orange-600" />
+                      <span>演示分镜预览（共 {previewArtifact.slides.length} 页）</span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {previewArtifact.slides.map((slide, idx) => (
+                        <div
+                          key={`${slide.heading}-${idx}`}
+                          className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="text-sm font-bold text-slate-900">{slide.heading}</div>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              Slide {idx + 1}
+                            </span>
+                          </div>
+                          <ul className="space-y-1.5 text-xs text-slate-600 list-disc pl-4">
+                            {slide.bullets.map((b, bi) => (
+                              <li key={bi}>{b}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {/* Design Moodboard & Tokens Preview */}
+              {previewArtifact.kind === 'design' && previewArtifact.designSpec && (
+                <div className="space-y-3">
+                  <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Palette className="w-4 h-4 text-violet-600" />
+                    <span>设计情绪板与视觉规范</span>
+                  </div>
+                  <div className="rounded-xl border border-violet-200/80 bg-violet-50/30 p-4 space-y-4">
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-600 mb-2">
+                        主色板 Palette Tokens
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {previewArtifact.designSpec.palette.map((hex) => (
+                          <div
+                            key={hex}
+                            className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2 py-1.5"
+                          >
+                            <span
+                              className="w-5 h-5 rounded-md border border-slate-200 shrink-0"
+                              style={{ backgroundColor: hex }}
+                            />
+                            <span className="text-[11px] font-mono text-slate-700">{hex}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-600 mb-1">字体排版</div>
+                      <div className="text-xs font-mono text-slate-800 bg-white border border-slate-200 rounded-lg px-3 py-2">
+                        {previewArtifact.designSpec.typography}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
+                        包含组件素材
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {previewArtifact.designSpec.components.map((comp) => (
+                          <div
+                            key={comp}
+                            className="bg-white border border-violet-200/70 rounded-lg px-3 py-2 text-xs font-medium text-slate-800 flex items-center gap-2"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                            <span className="truncate">{comp}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Content Body */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-800">完整内容</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyContent(previewArtifact)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    {copiedId === previewArtifact.id ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="text-emerald-700">已复制</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>复制全文</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                {previewArtifact.kind === 'code_test' ? (
+                  <pre className="rounded-xl bg-slate-900 text-slate-100 p-4 text-xs font-mono leading-relaxed overflow-x-auto whitespace-pre-wrap">
+                    {previewArtifact.content}
+                  </pre>
+                ) : (
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
+                    {previewArtifact.content}
+                  </div>
+                )}
+              </div>
+
+              {/* Share to Project Group Chat Card */}
+              <form
+                onSubmit={handleShareSubmit}
+                className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-900 inline-flex items-center gap-1.5">
+                    <Share2 className="w-3.5 h-3.5 text-blue-600" />
+                    <span>对话分享 · 推送至项目群</span>
+                  </span>
+                  {shareSuccessProjectId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewId(null);
+                        onOpenProjectChat(shareSuccessProjectId);
+                      }}
+                      className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>已发送 · 前往查看</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    value={
+                      activeWorkspacesForShare.some((w) => w.id === shareProjectId)
+                        ? shareProjectId
+                        : activeWorkspacesForShare[0]?.id || ''
+                    }
+                    onChange={(e) => setShareProjectId(e.target.value)}
+                    aria-label="选择目标项目群"
+                    disabled={activeWorkspacesForShare.length === 0}
+                    className="bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/20 disabled:opacity-50"
+                  >
+                    {activeWorkspacesForShare.length === 0 ? (
+                      <option value="">暂无进行中项目群</option>
+                    ) : (
+                      activeWorkspacesForShare.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          项目群：{w.name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                  <input
+                    type="text"
+                    value={shareNote}
+                    onChange={(e) => setShareNote(e.target.value)}
+                    placeholder="附言（可选，如：请大家评审第 2 页）"
+                    className="bg-white border border-slate-200 rounded-lg px-2.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={activeWorkspacesForShare.length === 0}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>分享到该对话</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Drawer Footer */}
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                {previewArtifact.sourceTaskId && taskMap.has(previewArtifact.sourceTaskId) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tid = previewArtifact.sourceTaskId!;
+                      setPreviewId(null);
+                      onOpenTaskSession(tid);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>打开来源任务 #{previewArtifact.sourceTaskId}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onToggleStarArtifact(previewArtifact.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer"
+                >
+                  <Star
+                    className={`w-3.5 h-3.5 ${
+                      previewArtifact.starred ? 'text-amber-500' : 'text-slate-400'
+                    }`}
+                    fill={previewArtifact.starred ? 'currentColor' : 'none'}
+                  />
+                  <span>{previewArtifact.starred ? '已收藏' : '收藏'}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteArtifact(previewArtifact.id);
+                  setPreviewId(null);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>删除</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+  ) : null;
+
+  if (embeddedMode) {
+    return (
+      <div className="flex-1 min-w-0 h-full flex min-h-0 bg-white relative @container/shell">
+        {workspaceInner}
+        {previewDrawer}
+      </div>
+    );
+  }
+
+  return (
+    <CenteredWorkspaceShell overlays={previewDrawer}>
+      {workspaceInner}
+    </CenteredWorkspaceShell>
+  );
+}

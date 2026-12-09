@@ -1,0 +1,3747 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Blocks,
+  Briefcase,
+  CalendarClock,
+  Check,
+  Compass,
+  Cpu,
+  Database,
+  Globe,
+  MessageCircle,
+  MoreHorizontal,
+  Plus,
+  Server,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Terminal,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { CollabSpacesPanel } from '../workspace/CollabSpacesPanel';
+import { SpaceNodesPanel } from '../workspace/SpaceNodesPanel';
+import { SpaceSkillsPanel } from '../workspace/SpaceSkillsPanel';
+import { SpaceStoragePanel } from '../workspace/SpaceStoragePanel';
+import { optimizeExpertProfile } from '../../services/api';
+import {
+  AGENT_RUNTIME_PRESETS,
+  AgentIdentityName,
+  EntityAvatar,
+  LEASE_PERIOD_META,
+  PRINCIPAL_ROLE_META,
+  PRINCIPAL_ROLE_OPTIONS,
+  displayEntityName,
+  getAgentLeasePricing,
+  getRuntimePreset,
+} from '../shared/EntityIdentity';
+import { ModalShell } from '../shared/UiPrimitives';
+import {
+  RailNavButton,
+  RailSectionLabel,
+  ToolbarDropdown,
+  ToolbarSearch,
+  ViewToolbar,
+  WORKSPACE_GUTTER_CLASS,
+  WORKSPACE_SHELL_MAX_WIDTH,
+  WorkspacePrimaryRail,
+} from '../shared/ViewToolbar';
+import type {
+  AgentCategory,
+  AgentLeaseRecord,
+  AgentSliceFirewallPolicy,
+  CliAuthMode,
+  CliToolType,
+  CommunityPost,
+  CommunityPostType,
+  CommunityZone,
+  ComputeNode,
+  ExpertAgent,
+  ExpertRelationType,
+  HumanExpert,
+  LeasePeriod,
+  MarketSkill,
+  NodeCliEntry,
+  NodeLeaseBillingCycle,
+  NodeOsType,
+  PrincipalRoleType,
+  PrivateCommunityScope,
+  ProjectWorkspace,
+  SkillKind,
+  SkillOrigin,
+  SpaceJoinApplication,
+  SpaceMemberRole,
+  SpaceSharedNode,
+  StorageBillingMode,
+  StorageVolume,
+  TeamExpertMembership,
+  TeamSectionTab,
+  WorkflowTask,
+  ZoneProjectOpportunity,
+} from '../../types/agentnexus';
+
+interface MyTeamViewProps {
+  zones: CommunityZone[];
+  allZones: CommunityZone[];
+  joinedZoneIds: string[];
+  activeZone: CommunityZone;
+  communityPosts: CommunityPost[];
+  zoneProjects: ZoneProjectOpportunity[];
+  spaceApplications: SpaceJoinApplication[];
+  pendingSpaceApplicationsCount?: number;
+  onOpenAssistant?: () => void;
+  onResolveSpaceApplication?: (applicationId: string, decision: 'approved' | 'rejected') => void;
+  onApplyToJoinZone?: (zoneId: string, note: string) => void;
+  onUpdateZoneInviteCode?: (zoneId: string, newCode: string) => void;
+  onTogglePinPost?: (postId: string, principalName?: string) => void;
+  onDeleteCommunityPost?: (postId: string) => void;
+  onCreateCommunityPost?: (input: {
+    zoneId: string;
+    type: Exclude<CommunityPostType, 'project'>;
+    title: string;
+    content: string;
+    tags?: string[];
+    pinned?: boolean;
+    pinnedBy?: string;
+  }) => void;
+  workspace: ProjectWorkspace;
+  workspaces: ProjectWorkspace[];
+  allAgents: ExpertAgent[];
+  computeNodes: ComputeNode[];
+  spaceSharedNodes: SpaceSharedNode[];
+  storageVolumes: StorageVolume[];
+  humanExperts: HumanExpert[];
+  agentLeases: Record<string, AgentLeaseRecord>;
+  teamExperts: TeamExpertMembership[];
+  hiredAgents: ExpertAgent[];
+  privateAgents: ExpertAgent[];
+  hiredIds: string[];
+  tasks: WorkflowTask[];
+  openMountDrawerSignal: number;
+  teamSectionSeed?: TeamSectionTab | null;
+  onClearTeamSectionSeed?: () => void;
+  managedZoneId?: string | null;
+  onSelectManagedZone?: (zoneId: string | null) => void;
+  onBreadcrumbContextChange?: (ctx: {
+    section: TeamSectionTab;
+    managedZoneName?: string | null;
+  }) => void;
+  onHireAgent: (agentId: string) => void;
+  onReleaseAgent: (agentId: string) => void;
+  onLeaseAgent: (
+    agentId: string,
+    period: LeasePeriod,
+    targetWorkspaceId?: string,
+    firewallPolicy?: Partial<AgentSliceFirewallPolicy>,
+  ) => void;
+  onUpdateAgentSliceFirewall?: (
+    agentId: string,
+    patch: Partial<AgentSliceFirewallPolicy>,
+  ) => void;
+  onInviteTeamExpert: (input: {
+    expertId: string;
+    relation: ExpertRelationType;
+    targetWorkspaceId?: string;
+    sourceZoneId?: string;
+    outsourcingScope?: string;
+  }) => void;
+  onAssignExpertToWorkspace: (expertId: string, workspaceId: string) => void;
+  onRemoveExpertFromWorkspace: (expertId: string, workspaceId: string) => void;
+  onUpdateTeamExpertRelation: (expertId: string, relation: ExpertRelationType) => void;
+  onRemoveTeamExpert: (expertId: string) => void;
+  onOpenHumanDm?: (expertId: string) => void;
+  onStartNegotiation: (agentId: string) => void;
+  onOpenTaskSession?: (taskId: string) => void;
+  onOpenAgentTaskSession?: (agentId: string) => void;
+  onSavePrivateAgent: (expert: ExpertAgent, isNew: boolean) => void;
+  onToggleMarketListing: (agentId: string, targetZoneId?: string) => void;
+  onRecruitCategory: (category: 'all' | AgentCategory) => void;
+  onJumpToMarket: () => void;
+  onMountPrivateNode: (input: {
+    name: string;
+    os: NodeOsType;
+    osVersion: string;
+    region: string;
+    cpuCores: number;
+    memoryGb: number;
+    storageQuotaGb: number;
+    description: string;
+  }) => string;
+  onProvisionCloudNode: (input: {
+    name: string;
+    os: NodeOsType;
+    osVersion: string;
+    region: string;
+    cpuCores: number;
+    memoryGb: number;
+    gpuSpec?: string;
+    storageQuotaGb: number;
+    monthlyCostUsd: number;
+    yearlyCostUsd?: number;
+    leaseBillingCycle?: NodeLeaseBillingCycle;
+    description: string;
+  }) => string;
+  onToggleNodeStatus: (nodeId: string) => void;
+  onRemoveComputeNode: (nodeId: string) => void;
+  onAddNodeCli: (
+    nodeId: string,
+    input: {
+      cliTool: CliToolType;
+      runtimeAgent: string;
+      authMode: CliAuthMode;
+      credentialLabel: string;
+      concurrency: number;
+    },
+  ) => string;
+  onUpdateNodeCli: (
+    nodeId: string,
+    cliId: string,
+    patch: Partial<Omit<NodeCliEntry, 'id'>>,
+  ) => void;
+  onRemoveNodeCli: (nodeId: string, cliId: string) => void;
+  onToggleNodeStorageMount: (nodeId: string, volumeId: string) => void;
+  onCreateStorageVolume: (input: {
+    name: string;
+    tierLabel: string;
+    region: string;
+    quotaGb: number;
+    billingMode: StorageBillingMode;
+    priceUsd: number;
+    encrypted: boolean;
+    boundNodeIds: string[];
+    boundProjectIds: string[];
+  }) => string;
+  onExpandStorageVolume: (volumeId: string, addGb: number) => void;
+  onToggleJoinZone: (zoneId: string) => void;
+  onCreateCollabZone: (input: {
+    name: string;
+    shortCode: string;
+    privateScope: PrivateCommunityScope;
+    regionCulture: string;
+    tagline: string;
+    focusDomains: string[];
+    accentColor: string;
+    inviteCode?: string;
+  }) => string;
+  onDeleteCollabZone: (zoneId: string) => void;
+  onJumpToZoneMarket: (zoneId: string) => void;
+  onJumpToZoneDiscover: (zoneId: string) => void;
+  onInviteSpaceMember: (
+    zoneId: string,
+    input: {
+      humanExpertId?: string;
+      name: string;
+      title: string;
+      role: SpaceMemberRole;
+      avatarInitials?: string;
+      avatarAccent?: string;
+    },
+  ) => void;
+  onUpdateSpaceMemberRole: (zoneId: string, memberId: string, role: SpaceMemberRole) => void;
+  onKickSpaceMember: (zoneId: string, memberId: string) => void;
+  onAddSpaceSharedNode: (
+    zoneId: string,
+    input: {
+      name: string;
+      os: NodeOsType;
+      osVersion: string;
+      origin: 'private' | 'cloud';
+      region: string;
+      cpuCores: number;
+      memoryGb: number;
+      gpuSpec?: string;
+      supportedClis: string[];
+      sharedSandboxQuota: number;
+      accessPolicy: 'all_members' | 'admins_only';
+      monthlyCostUsd: number;
+    },
+  ) => void;
+  onToggleSpaceSharedNodeStatus: (nodeId: string) => void;
+  onUpdateSpaceSharedNode: (
+    nodeId: string,
+    patch: Partial<Pick<SpaceSharedNode, 'sharedSandboxQuota' | 'accessPolicy'>>,
+  ) => void;
+  onRemoveSpaceSharedNode: (nodeId: string) => void;
+  onToggleSpaceAgentOnline: (zoneId: string, agentId: string) => void;
+  onPublishAgentToSpace: (zoneId: string, agentId: string) => void;
+  onRemoveAgentFromSpace: (zoneId: string, agentId: string) => void;
+  marketSkills: MarketSkill[];
+  purchasedSkillIds: string[];
+  onAcquireSkill: (
+    skillId: string,
+    skillName?: string,
+    priceUsd?: number,
+    sourceZoneId?: string,
+  ) => void;
+  onCreateSpaceSkill: (input: {
+    name: string;
+    summary: string;
+    kind: SkillKind;
+    category: AgentCategory;
+    priceUsd?: number;
+    compatibleRuntimes?: string[];
+    zoneIds?: string[];
+    bindAgentIds?: string[];
+  }) => string;
+  onToggleAgentSkillBinding: (agentId: string, skillId: string) => void;
+  onToggleZoneSkillDistribution: (zoneId: string, skillId: string) => void;
+}
+
+type TeamOwnershipTab = 'all' | 'private' | 'external';
+type AgentWorkStatusFilter = 'all' | 'working' | 'idle';
+type AddDrawerMode = 'private' | 'external';
+
+const AGENT_STATUS_OPTIONS: { id: AgentWorkStatusFilter; label: string }[] = [
+  { id: 'all', label: '全部状态' },
+  { id: 'working', label: '工作中' },
+  { id: 'idle', label: '空闲待命' },
+];
+
+const AGENT_CATEGORY_LABELS: Record<AgentCategory, string> = {
+  engineering: '研发开发',
+  design: '设计体验',
+  product: '产品策划',
+  architecture: '架构审查',
+  qa: '测试质量',
+  media: '自媒体运营',
+};
+
+const AGENT_CATEGORY_OPTIONS: { id: 'all' | AgentCategory; label: string }[] = [
+  { id: 'all', label: '全部类目' },
+  { id: 'engineering', label: '研发开发' },
+  { id: 'product', label: '产品策划' },
+  { id: 'design', label: '设计体验' },
+  { id: 'architecture', label: '架构审查' },
+  { id: 'qa', label: '测试质量' },
+  { id: 'media', label: '自媒体运营' },
+];
+
+const ACCENT_PALETTE = ['#0284c7', '#7c3aed', '#0f766e', '#e11d48', '#d97706', '#4338ca'];
+
+export function MyTeamView({
+  zones,
+  allZones,
+  joinedZoneIds,
+  activeZone,
+  communityPosts,
+  zoneProjects,
+  spaceApplications,
+  pendingSpaceApplicationsCount = 0,
+  onOpenAssistant,
+  onResolveSpaceApplication,
+  onApplyToJoinZone,
+  onUpdateZoneInviteCode,
+  onTogglePinPost,
+  onDeleteCommunityPost,
+  onCreateCommunityPost,
+  workspace,
+  workspaces,
+  allAgents,
+  computeNodes,
+  spaceSharedNodes,
+  storageVolumes,
+  humanExperts,
+  agentLeases,
+  teamExperts,
+  hiredAgents,
+  privateAgents,
+  hiredIds,
+  openMountDrawerSignal,
+  teamSectionSeed,
+  onClearTeamSectionSeed,
+  managedZoneId: controlledManagedZoneId,
+  onSelectManagedZone,
+  onBreadcrumbContextChange,
+  onLeaseAgent,
+  onUpdateAgentSliceFirewall,
+  onInviteTeamExpert,
+  onUpdateTeamExpertRelation,
+  onRemoveTeamExpert,
+  onOpenHumanDm,
+  onStartNegotiation,
+  onSavePrivateAgent,
+  onToggleMarketListing,
+  onRecruitCategory,
+  onJumpToMarket,
+  onMountPrivateNode,
+  onProvisionCloudNode,
+  onToggleNodeStatus,
+  onRemoveComputeNode,
+  onAddNodeCli,
+  onUpdateNodeCli,
+  onRemoveNodeCli,
+  onToggleNodeStorageMount,
+  onCreateStorageVolume,
+  onExpandStorageVolume,
+  onToggleJoinZone,
+  onCreateCollabZone,
+  onDeleteCollabZone,
+  onJumpToZoneMarket,
+  onJumpToZoneDiscover,
+  onInviteSpaceMember,
+  onUpdateSpaceMemberRole,
+  onKickSpaceMember,
+  onAddSpaceSharedNode,
+  onToggleSpaceSharedNodeStatus,
+  onUpdateSpaceSharedNode,
+  onRemoveSpaceSharedNode,
+  onToggleSpaceAgentOnline,
+  onPublishAgentToSpace,
+  onRemoveAgentFromSpace,
+  marketSkills,
+  purchasedSkillIds,
+  onAcquireSkill,
+  onCreateSpaceSkill,
+  onToggleAgentSkillBinding,
+  onToggleZoneSkillDistribution,
+}: MyTeamViewProps) {
+  const [teamSection, setTeamSection] = useState<TeamSectionTab>('agents');
+  const [ownershipTab, setOwnershipTab] = useState<TeamOwnershipTab>('all');
+  const [partnerRelationFilter, setPartnerRelationFilter] = useState<'all' | ExpertRelationType>('all');
+  const [principalTypeFilter, setPrincipalTypeFilter] = useState<'all' | PrincipalRoleType>('all');
+  const [expertZoneFilter, setExpertZoneFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<AgentWorkStatusFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | AgentCategory>('all');
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+  const [skillPickerAgentId, setSkillPickerAgentId] = useState<string | null>(null);
+  const [firewallPanelAgentId, setFirewallPanelAgentId] = useState<string | null>(null);
+  const actionMenuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Infrastructure Settings (Agent Nodes, Storage, Skills/MCP) state
+  const [nodeOsFilter, setNodeOsFilter] = useState<'all' | NodeOsType>('all');
+  const [nodeOriginFilter, setNodeOriginFilter] = useState<'all' | 'private' | 'cloud'>('all');
+  const [nodeMountDrawerOpen, setNodeMountDrawerOpen] = useState(false);
+  const [volumeBillingFilter, setVolumeBillingFilter] = useState<'all' | StorageBillingMode>('all');
+  const [volumeDrawerOpen, setVolumeDrawerOpen] = useState(false);
+  const [skillKindFilter, setSkillKindFilter] = useState<'all' | SkillKind>('all');
+  const [skillOriginFilter, setSkillOriginFilter] = useState<'all' | SkillOrigin>('all');
+  const [skillCreateDrawerOpen, setSkillCreateDrawerOpen] = useState(false);
+
+  // Agent Communities (Agent 社区) state
+  const [collabKindFilter, setCollabKindFilter] = useState<'all' | 'official' | 'private'>('all');
+  const [collabRoleFilter, setCollabRoleFilter] = useState<'all' | 'managed' | 'joined'>('all');
+  const [createZoneDrawerOpen, setCreateZoneDrawerOpen] = useState(false);
+  const [internalManagedZoneId, setInternalManagedZoneId] = useState<string | null>(
+    () =>
+      allZones.find(
+        (z) => z.kind === 'private' && (z.createdByMe || z.isCurrentUserPrincipal),
+      )?.id || null,
+  );
+  const managedZoneId =
+    controlledManagedZoneId !== undefined ? controlledManagedZoneId : internalManagedZoneId;
+  const setManagedZoneId = (nextId: string | null) => {
+    setInternalManagedZoneId(nextId);
+    onSelectManagedZone?.(nextId);
+  };
+
+  const onlineNodesCount = computeNodes.filter((n) => n.status === 'online').length;
+  const ownedSpaceSkills = useMemo(() => {
+    const ownedSet = new Set(purchasedSkillIds);
+    return marketSkills.filter((s) => ownedSet.has(s.id) || s.origin === 'custom');
+  }, [marketSkills, purchasedSkillIds]);
+  const managedZones = useMemo(
+    () =>
+      allZones.filter(
+        (z) => z.kind === 'private' && Boolean(z.createdByMe || z.isCurrentUserPrincipal),
+      ),
+    [allZones],
+  );
+  const activeManagedZone = useMemo(
+    () => managedZones.find((z) => z.id === managedZoneId) || managedZones[0] || null,
+    [managedZoneId, managedZones],
+  );
+  const discoverableUnjoinedCount = allZones.filter(
+    (z) => !z.comingSoon && !z.isPlatformDefault && !joinedZoneIds.includes(z.id),
+  ).length;
+
+  useEffect(() => {
+    if (teamSectionSeed) {
+      setTeamSection(teamSectionSeed);
+      onClearTeamSectionSeed?.();
+    }
+  }, [teamSectionSeed, onClearTeamSectionSeed]);
+
+  useEffect(() => {
+    onBreadcrumbContextChange?.({
+      section: teamSection,
+      managedZoneName: teamSection === 'collab_manage' ? activeManagedZone?.name || null : null,
+    });
+  }, [activeManagedZone?.name, onBreadcrumbContextChange, teamSection]);
+
+  // Space Expert Invite Slide-in Drawer State
+  const [inviteDrawerOpen, setInviteDrawerOpen] = useState(false);
+  const [inviteZoneFilter, setInviteZoneFilter] = useState<string>('all');
+  const [invitePrincipalTypeFilter, setInvitePrincipalTypeFilter] = useState<
+    'all' | PrincipalRoleType
+  >('all');
+  const [inviteRelation, setInviteRelation] = useState<ExpertRelationType>('mutual_friend');
+
+  useEffect(() => {
+    if (!openActionMenuId) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        actionMenuContainerRef.current &&
+        !actionMenuContainerRef.current.contains(event.target as Node)
+      ) {
+        setOpenActionMenuId(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenActionMenuId(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openActionMenuId]);
+
+  // Unified "+ 添加 Agent" Drawer State
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<AddDrawerMode>('private');
+  const [editingId, setEditingId] = useState<string | 'new'>('new');
+  const [externalCatFilter, setExternalCatFilter] = useState<'all' | AgentCategory>('all');
+
+  // Private Agent Form State (built on mounted/rented Space Nodes & configured Agent CLIs)
+  const [hostNodeId, setHostNodeId] = useState<string>('');
+  const [hostCliId, setHostCliId] = useState<string>('');
+  const [storageVolumeId, setStorageVolumeId] = useState<string>('');
+  const [handle, setHandle] = useState('@我的私有特工');
+  const [name, setName] = useState('Nova · 领域私有交付 Agent');
+  const [title, setTitle] = useState('自动化工作流执行与专项产出');
+  const [category, setCategory] = useState<AgentCategory>('engineering');
+  const [runtimeAgent, setRuntimeAgent] = useState<string>('Claude Code');
+  const [defaultModel, setDefaultModel] = useState<string>('Claude Opus 5.5');
+  const [region, setRegion] = useState('本地 anx-worker 私有节点');
+  const [projectPriceUsd, setProjectPriceUsd] = useState(1800);
+  const [bio, setBio] = useState(
+    '基于空间已挂载/租用的节点与 CLI 构建的自建专家 Agent，内部项目免费调用，闲时可勾选上架社区服务市场对外租赁。',
+  );
+  const [skills, setSkills] = useState<string[]>(['领域知识库检索', '自动化脚本执行', '产出质量自检']);
+  const [mcpTools, setMcpTools] = useState<string[]>(['Git-PR', 'Sandbox-Runner']);
+  const [installedSkillIds, setInstalledSkillIds] = useState<string[]>([]);
+  const [listedZoneIds, setListedZoneIds] = useState<string[]>([]);
+  const [newSkillInput, setNewSkillInput] = useState('');
+
+  const [aiOptimizing, setAiOptimizing] = useState(false);
+  const [aiAdvice, setAiAdvice] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  const zoneMap = useMemo(() => new Map(zones.map((z) => [z.id, z])), [zones]);
+  const nodeMap = useMemo(() => new Map(computeNodes.map((n) => [n.id, n])), [computeNodes]);
+  const accessibleSharedNodes = useMemo(
+    () =>
+      spaceSharedNodes.filter((n) => {
+        const z = zoneMap.get(n.zoneId);
+        if (!z) return false;
+        if (n.accessPolicy === 'admins_only' && !(z.createdByMe || z.isCurrentUserPrincipal)) {
+          return false;
+        }
+        return true;
+      }),
+    [spaceSharedNodes, zoneMap],
+  );
+  const sharedNodeMap = useMemo(
+    () => new Map(spaceSharedNodes.map((n) => [n.id, n])),
+    [spaceSharedNodes],
+  );
+  const volumeMap = useMemo(() => new Map(storageVolumes.map((v) => [v.id, v])), [storageVolumes]);
+  const getCliUsedSlots = (nodeId: string, cliId: string, excludeAgentId?: string) =>
+    privateAgents.filter(
+      (a) =>
+        a.id !== excludeAgentId &&
+        a.hostNodeId === nodeId &&
+        a.hostCliId === cliId,
+    ).length;
+
+  const excludeEditingId = editingId === 'new' ? undefined : editingId;
+  const selectedHostNode = hostNodeId ? nodeMap.get(hostNodeId) || null : null;
+  const selectedSharedNode = hostNodeId ? sharedNodeMap.get(hostNodeId) || null : null;
+  const selectedSharedZone = selectedSharedNode
+    ? zoneMap.get(selectedSharedNode.zoneId) || null
+    : null;
+  const selectedHostCli =
+    selectedHostNode?.installedClis.find((c) => c.id === hostCliId) || null;
+  const selectedCliUsed =
+    selectedHostNode && selectedHostCli
+      ? getCliUsedSlots(selectedHostNode.id, selectedHostCli.id, excludeEditingId)
+      : 0;
+  const selectedSharedBoundByMe = selectedSharedNode
+    ? privateAgents.filter(
+        (a) => a.id !== excludeEditingId && a.hostNodeId === selectedSharedNode.id,
+      ).length
+    : 0;
+  const selectedSharedUsed = selectedSharedNode
+    ? selectedSharedNode.usedSandboxes + selectedSharedBoundByMe
+    : 0;
+  const selectedCliFull = Boolean(
+    (selectedHostNode &&
+      selectedHostCli &&
+      selectedCliUsed >= selectedHostCli.concurrency) ||
+      (selectedSharedNode && selectedSharedUsed >= selectedSharedNode.sharedSandboxQuota),
+  );
+
+  // All externally hired Agents across any project workspace
+  const externalHiredAgents = useMemo(() => {
+    const hiredAcrossAll = new Set<string>();
+    workspaces.forEach((w) => w.hiredAgentIds.forEach((id) => hiredAcrossAll.add(id)));
+    return allAgents.filter(
+      (a) => a.ownership === 'marketplace' && hiredAcrossAll.has(a.id),
+    );
+  }, [allAgents, workspaces]);
+
+  // Unified deduplicated AGN team roster (working + private + external hired)
+  const teamRoster = useMemo(() => {
+    const map = new Map<string, ExpertAgent>();
+    hiredAgents.forEach((a) => map.set(a.id, a));
+    privateAgents.forEach((a) => map.set(a.id, a));
+    externalHiredAgents.forEach((a) => map.set(a.id, a));
+    return Array.from(map.values());
+  }, [externalHiredAgents, hiredAgents, privateAgents]);
+
+  const humanExpertMap = useMemo(() => {
+    const map = new Map<string, HumanExpert>();
+    humanExperts.forEach((h) => map.set(h.id, h));
+    return map;
+  }, [humanExperts]);
+
+  const skillMap = useMemo(() => {
+    const map = new Map<string, MarketSkill>();
+    marketSkills.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [marketSkills]);
+
+  const normalizedQuery = searchKeyword.trim().toLowerCase();
+
+  const displayedTeamExperts = useMemo(() => {
+    return teamExperts
+      .filter((m) =>
+        expertZoneFilter === 'all'
+          ? true
+          : (m.sourceZoneId || 'zone_public') === expertZoneFilter,
+      )
+      .map((membership) => {
+        const expert = humanExpertMap.get(membership.expertId);
+        const ownedAgents = allAgents.filter(
+          (a) => a.ownerHumanId === membership.expertId && a.isListedInMarket,
+        );
+        return expert ? { membership, expert, ownedAgents } : null;
+      })
+      .filter(
+        (
+          item,
+        ): item is {
+          membership: TeamExpertMembership;
+          expert: HumanExpert;
+          ownedAgents: ExpertAgent[];
+        } => {
+          if (!item) return false;
+          if (partnerRelationFilter !== 'all' && item.membership.relation !== partnerRelationFilter) {
+            return false;
+          }
+          if (principalTypeFilter !== 'all' && item.expert.principalType !== principalTypeFilter) {
+            return false;
+          }
+          if (categoryFilter !== 'all' && item.expert.category !== categoryFilter) {
+            return false;
+          }
+          if (!normalizedQuery) return true;
+          const { expert, membership, ownedAgents } = item;
+          const roleMeta = PRINCIPAL_ROLE_META[expert.principalType];
+          return (
+            expert.name.toLowerCase().includes(normalizedQuery) ||
+            expert.title.toLowerCase().includes(normalizedQuery) ||
+            roleMeta.shortLabel.toLowerCase().includes(normalizedQuery) ||
+            roleMeta.label.toLowerCase().includes(normalizedQuery) ||
+            (expert.outsourcingDomain || '').toLowerCase().includes(normalizedQuery) ||
+            expert.specialties.some((s) => s.toLowerCase().includes(normalizedQuery)) ||
+            (membership.outsourcingScope || '').toLowerCase().includes(normalizedQuery) ||
+            ownedAgents.some((a) => a.handle.toLowerCase().includes(normalizedQuery))
+          );
+        },
+      );
+  }, [
+    allAgents,
+    categoryFilter,
+    expertZoneFilter,
+    humanExpertMap,
+    normalizedQuery,
+    partnerRelationFilter,
+    principalTypeFilter,
+    teamExperts,
+  ]);
+
+  const inviteCandidates = useMemo(() => {
+    return humanExperts
+      .filter((h) => !h.isCurrentUser)
+      .filter((h) => (inviteZoneFilter === 'all' ? true : h.zoneIds.includes(inviteZoneFilter)))
+      .filter((h) =>
+        invitePrincipalTypeFilter === 'all' ? true : h.principalType === invitePrincipalTypeFilter,
+      )
+      .map((expert) => ({
+        expert,
+        ownedAgents: allAgents.filter((a) => a.ownerHumanId === expert.id && a.isListedInMarket),
+        membership: teamExperts.find((m) => m.expertId === expert.id) || null,
+      }));
+  }, [allAgents, humanExperts, invitePrincipalTypeFilter, inviteZoneFilter, teamExperts]);
+
+  const partnerRelationCounts = useMemo(() => {
+    let collab = 0;
+    let friend = 0;
+    teamExperts.forEach((m) => {
+      if (m.relation === 'mutual_friend') friend += 1;
+      else collab += 1;
+    });
+    return {
+      all: teamExperts.length,
+      project_collab: collab,
+      mutual_friend: friend,
+    };
+  }, [teamExperts]);
+
+  const principalTypeCounts = useMemo(() => {
+    const counts: Record<'all' | PrincipalRoleType, number> = {
+      all: 0,
+      fde: 0,
+      opc: 0,
+      aibuilder: 0,
+    };
+    teamExperts
+      .filter((m) => (partnerRelationFilter === 'all' ? true : m.relation === partnerRelationFilter))
+      .forEach((m) => {
+        const exp = humanExpertMap.get(m.expertId);
+        if (!exp) return;
+        counts.all += 1;
+        counts[exp.principalType] += 1;
+      });
+    return counts;
+  }, [humanExpertMap, partnerRelationFilter, teamExperts]);
+
+  const getProjectNamesForAgent = (agentId: string) =>
+    workspaces.filter((w) => w.hiredAgentIds.includes(agentId)).map((w) => w.name);
+
+  const getAgentWorkStatus = (agent: ExpertAgent) => {
+    const projectNames = getProjectNamesForAgent(agent.id);
+
+    if (!agent.isOnlineForOrders) {
+      return {
+        code: 'offline' as const,
+        label: '已离线',
+        subLabel: '节点离线',
+        projectNames,
+      };
+    }
+    if (projectNames.length > 0) {
+      return {
+        code: 'working' as const,
+        label: '工作中',
+        subLabel: '协作运行中',
+        projectNames,
+      };
+    }
+    return {
+      code: 'idle' as const,
+      label: '空闲待命',
+      subLabel: '可随时调用',
+      projectNames,
+    };
+  };
+
+  // Candidates available for adding as external hired Agents inside the unified drawer
+  const externalCandidates = useMemo(() => {
+    return allAgents.filter((a) => {
+      if (a.ownership !== 'marketplace') return false;
+      if (externalCatFilter !== 'all' && a.category !== externalCatFilter) return false;
+      return true;
+    });
+  }, [allAgents, externalCatFilter]);
+
+  const statusCounts = useMemo(() => {
+    let working = 0;
+    let idle = 0;
+    teamRoster.forEach((agent) => {
+      const inAnyProject = workspaces.some((w) => w.hiredAgentIds.includes(agent.id));
+      if (inAnyProject) working += 1;
+      else idle += 1;
+    });
+    return { working, idle };
+  }, [teamRoster, workspaces]);
+
+  const activeCategoryCounts = useMemo(() => {
+    const counts: Record<'all' | AgentCategory, number> = {
+      all: 0,
+      engineering: 0,
+      product: 0,
+      design: 0,
+      architecture: 0,
+      qa: 0,
+      media: 0,
+    };
+    if (teamSection === 'agents') {
+      const source =
+        ownershipTab === 'private'
+          ? privateAgents
+          : ownershipTab === 'external'
+            ? externalHiredAgents
+            : teamRoster;
+      counts.all = source.length;
+      source.forEach((a) => {
+        counts[a.category] = (counts[a.category] || 0) + 1;
+      });
+      return counts;
+    }
+
+    const matchingExperts = teamExperts
+      .filter((m) => (partnerRelationFilter === 'all' ? true : m.relation === partnerRelationFilter))
+      .filter((m) =>
+        expertZoneFilter === 'all'
+          ? true
+          : (m.sourceZoneId || 'zone_public') === expertZoneFilter,
+      )
+      .map((m) => humanExpertMap.get(m.expertId))
+      .filter((exp): exp is HumanExpert => Boolean(exp))
+      .filter((exp) =>
+        principalTypeFilter === 'all' ? true : exp.principalType === principalTypeFilter,
+      );
+
+    counts.all = matchingExperts.length;
+    matchingExperts.forEach((exp) => {
+      counts[exp.category] = (counts[exp.category] || 0) + 1;
+    });
+    return counts;
+  }, [
+    expertZoneFilter,
+    externalHiredAgents,
+    humanExpertMap,
+    ownershipTab,
+    partnerRelationFilter,
+    principalTypeFilter,
+    privateAgents,
+    teamExperts,
+    teamRoster,
+    teamSection,
+  ]);
+
+  const displayedAgents = useMemo(() => {
+    const source =
+      ownershipTab === 'private'
+        ? privateAgents
+        : ownershipTab === 'external'
+          ? externalHiredAgents
+          : teamRoster;
+
+    return source.filter((agent) => {
+      if (categoryFilter !== 'all' && agent.category !== categoryFilter) {
+        return false;
+      }
+      if (statusFilter !== 'all') {
+        const inAnyProject = workspaces.some((w) => w.hiredAgentIds.includes(agent.id));
+        if (statusFilter === 'working' && !inAnyProject) return false;
+        if (statusFilter === 'idle' && inAnyProject) return false;
+      }
+      if (normalizedQuery) {
+        const match =
+          agent.handle.toLowerCase().includes(normalizedQuery) ||
+          agent.name.toLowerCase().includes(normalizedQuery) ||
+          agent.title.toLowerCase().includes(normalizedQuery) ||
+          agent.runtimeAgent.toLowerCase().includes(normalizedQuery) ||
+          agent.defaultModel.toLowerCase().includes(normalizedQuery) ||
+          (agent.ownerHumanName || '').toLowerCase().includes(normalizedQuery) ||
+          agent.skills.some((s) => s.toLowerCase().includes(normalizedQuery));
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [
+    categoryFilter,
+    externalHiredAgents,
+    normalizedQuery,
+    ownershipTab,
+    privateAgents,
+    statusFilter,
+    teamRoster,
+    workspaces,
+  ]);
+
+  const handleSelectHostNode = (nextNodeId: string) => {
+    setHostNodeId(nextNodeId);
+    const node = computeNodes.find((n) => n.id === nextNodeId);
+    if (node) {
+      setRegion(node.name);
+      const defaultCli =
+        node.installedClis.find(
+          (c) => c.enabled && getCliUsedSlots(node.id, c.id, excludeEditingId) < c.concurrency,
+        ) ||
+        node.installedClis.find(
+          (c) => getCliUsedSlots(node.id, c.id, excludeEditingId) < c.concurrency,
+        ) ||
+        node.installedClis.find((c) => c.enabled) ||
+        node.installedClis[0] ||
+        null;
+      if (defaultCli) {
+        setHostCliId(defaultCli.id);
+        setRuntimeAgent(defaultCli.runtimeAgent);
+        if (!defaultModel) {
+          setDefaultModel(getRuntimePreset(defaultCli.runtimeAgent).defaultModel);
+        }
+      } else {
+        setHostCliId('');
+      }
+      if (node.mountedStorageIds.length > 0) {
+        setStorageVolumeId(node.mountedStorageIds[0]);
+      }
+      return;
+    }
+    const shared = sharedNodeMap.get(nextNodeId);
+    if (shared) {
+      const z = zoneMap.get(shared.zoneId);
+      setRegion(`${z ? `${z.shortCode}共享 · ` : '空间共享 · '}${shared.name}`);
+      setHostCliId('');
+      const firstCli = shared.supportedClis[0] || 'Claude Code';
+      setRuntimeAgent(firstCli);
+      if (!defaultModel) {
+        setDefaultModel(getRuntimePreset(firstCli).models[0] || 'Claude Opus 5.5');
+      }
+      return;
+    }
+    setHostCliId('');
+  };
+
+  const handleSelectHostCli = (nextCliId: string) => {
+    setHostCliId(nextCliId);
+    const cli = selectedHostNode?.installedClis.find((c) => c.id === nextCliId);
+    if (cli) {
+      setRuntimeAgent(cli.runtimeAgent);
+    }
+  };
+
+  const openAddDrawer = (mode: AddDrawerMode = 'private', defaultZones: string[] = []) => {
+    setDrawerMode(mode);
+    setEditingId('new');
+    const preferredNode =
+      computeNodes.find(
+        (n) =>
+          n.status === 'online' &&
+          n.installedClis.some(
+            (c) => c.enabled && getCliUsedSlots(n.id, c.id) < c.concurrency,
+          ),
+      ) ||
+      computeNodes.find((n) => n.status === 'online' && n.installedClis.length > 0) ||
+      computeNodes[0] ||
+      null;
+    const preferredCli =
+      preferredNode?.installedClis.find(
+        (c) => c.enabled && getCliUsedSlots(preferredNode.id, c.id) < c.concurrency,
+      ) ||
+      preferredNode?.installedClis.find((c) => c.enabled) ||
+      preferredNode?.installedClis[0] ||
+      null;
+    setHostNodeId(preferredNode?.id || '');
+    setHostCliId(preferredCli?.id || '');
+    setStorageVolumeId(
+      preferredNode?.mountedStorageIds[0] || storageVolumes[0]?.id || '',
+    );
+    const initialRuntime = preferredCli?.runtimeAgent || 'Claude Code';
+    setHandle('@私有专项特工');
+    setName('Kestrel · 领域专项私有 Agent');
+    setTitle('自动化任务执行、内容生成与质量校验');
+    setCategory('engineering');
+    setRuntimeAgent(initialRuntime);
+    setDefaultModel(getRuntimePreset(initialRuntime).defaultModel);
+    setRegion(preferredNode?.name || '个人节点');
+    setProjectPriceUsd(1800);
+    setBio('基于空间节点 + CLI 底座 + 指定模型 + Skills 组装的自建专家 Agent。内部项目免租调用，按需勾选上架至市场对外租赁。');
+    setSkills(['接口契约联调', '边界单测补全', '自动化产出校验']);
+    setMcpTools(['Git-PR', 'Sandbox-Runner', 'TypeCheck-CLI']);
+    setInstalledSkillIds([]);
+    setListedZoneIds(defaultZones);
+    setAiAdvice(null);
+    setAiError(null);
+    setDrawerOpen(true);
+  };
+
+  const openEditDrawer = (agent: ExpertAgent) => {
+    setDrawerMode('private');
+    setEditingId(agent.id);
+    const boundNode = agent.hostNodeId ? nodeMap.get(agent.hostNodeId) || null : null;
+    const boundSharedNode = agent.hostNodeId ? sharedNodeMap.get(agent.hostNodeId) || null : null;
+    const matchedCli =
+      boundNode?.installedClis.find((c) => c.id === agent.hostCliId) ||
+      boundNode?.installedClis.find((c) => c.runtimeAgent === agent.runtimeAgent) ||
+      boundNode?.installedClis[0] ||
+      null;
+    setHostNodeId(boundNode?.id || boundSharedNode?.id || '');
+    setHostCliId(matchedCli?.id || '');
+    setStorageVolumeId(
+      agent.storageVolumeId ||
+        agent.cliConfig?.storageVolumeId ||
+        boundNode?.mountedStorageIds[0] ||
+        '',
+    );
+    setHandle(agent.handle);
+    setName(agent.name);
+    setTitle(agent.title);
+    setCategory(agent.category);
+    setRuntimeAgent(matchedCli?.runtimeAgent || agent.runtimeAgent);
+    setDefaultModel(agent.defaultModel);
+    setRegion(boundNode?.name || boundSharedNode?.name || agent.region);
+    setProjectPriceUsd(agent.projectPriceUsd);
+    setBio(agent.bio);
+    setSkills([...agent.skills]);
+    setMcpTools([...agent.mcpTools]);
+    setInstalledSkillIds([...(agent.installedSkillIds || [])]);
+    setListedZoneIds([...agent.listedZoneIds]);
+    setAiAdvice(null);
+    setAiError(null);
+    setDrawerOpen(true);
+  };
+
+  useEffect(() => {
+    if (openMountDrawerSignal > 0) {
+      openAddDrawer('private', [activeZone.id]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openMountDrawerSignal]);
+
+  const toggleDrawerZone = (zoneId: string) => {
+    setListedZoneIds((prev) =>
+      prev.includes(zoneId) ? prev.filter((id) => id !== zoneId) : [...prev, zoneId],
+    );
+  };
+
+  const toggleDrawerSpaceSkill = (skill: MarketSkill) => {
+    const isEquipped = installedSkillIds.includes(skill.id);
+    const mcpLabel = skill.slug.split('/')[1] || skill.slug;
+    if (isEquipped) {
+      setInstalledSkillIds((prev) => prev.filter((id) => id !== skill.id));
+      setSkills((prev) => prev.filter((s) => s !== skill.name));
+      if (skill.kind === 'mcp') {
+        setMcpTools((prev) => prev.filter((m) => m !== mcpLabel));
+      }
+    } else {
+      setInstalledSkillIds((prev) => [...prev, skill.id]);
+      setSkills((prev) => (prev.includes(skill.name) ? prev : [...prev, skill.name]));
+      if (skill.kind === 'mcp') {
+        setMcpTools((prev) => (prev.includes(mcpLabel) ? prev : [...prev, mcpLabel]));
+      }
+    }
+  };
+
+  const handleAddSkill = () => {
+    const cleaned = newSkillInput.trim();
+    if (!cleaned || skills.includes(cleaned)) return;
+    setSkills((prev) => [...prev, cleaned]);
+    setNewSkillInput('');
+  };
+
+  const handleAiOptimize = async () => {
+    setAiOptimizing(true);
+    setAiError(null);
+    try {
+      const targetZoneNames = listedZoneIds
+        .map((id) => zones.find((z) => z.id === id)?.name)
+        .filter((v): v is string => Boolean(v));
+      const res = await optimizeExpertProfile({
+        name,
+        title,
+        category,
+        serviceMode: 'pure-agent',
+        skills,
+        bio,
+        targetZoneNames,
+      });
+      setBio(res.optimizedBio || bio);
+      if (res.recommendedSkills?.length) setSkills(res.recommendedSkills);
+      if (res.recommendedMcpTools?.length) setMcpTools(res.recommendedMcpTools);
+      if (res.suggestedProjectPriceUsd) {
+        setProjectPriceUsd(Math.round(res.suggestedProjectPriceUsd));
+      }
+      setAiAdvice(res.marketAdvice);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'AI 优化失败');
+    } finally {
+      setAiOptimizing(false);
+    }
+  };
+
+  const handleSaveDrawer = (e: FormEvent) => {
+    e.preventDefault();
+    if (selectedCliFull) return;
+    const isNew = editingId === 'new';
+    const existing = isNew ? null : privateAgents.find((a) => a.id === editingId) || null;
+    const normalizedHandle = handle.startsWith('@') ? handle.trim() : `@${handle.trim()}`;
+    const resolvedNode = hostNodeId ? nodeMap.get(hostNodeId) || null : null;
+    const resolvedSharedNode = hostNodeId ? sharedNodeMap.get(hostNodeId) || null : null;
+    const resolvedSharedZone = resolvedSharedNode
+      ? zoneMap.get(resolvedSharedNode.zoneId) || null
+      : null;
+    const resolvedCli =
+      resolvedNode?.installedClis.find((c) => c.id === hostCliId) || null;
+    const effectiveRuntime = resolvedCli?.runtimeAgent || runtimeAgent;
+    const effectiveModel = defaultModel;
+    const effectiveStorageId = storageVolumeId || undefined;
+    const resolvedRegionLabel = resolvedNode
+      ? resolvedNode.name
+      : resolvedSharedNode
+        ? `${resolvedSharedZone ? `${resolvedSharedZone.shortCode}共享 · ` : '空间共享 · '}${resolvedSharedNode.name}`
+        : region.trim() || '个人节点';
+
+    const nextAgent: ExpertAgent = {
+      id: isNew ? `agent_priv_${Date.now().toString().slice(-4)}` : editingId,
+      handle: normalizedHandle,
+      name: name.trim() || '自建专家 Agent',
+      title: title.trim() || '专业领域自主交付',
+      category,
+      region: resolvedRegionLabel,
+      nodeTier:
+        resolvedNode?.origin === 'cloud' || resolvedSharedNode?.origin === 'cloud'
+          ? 'official-cloud'
+          : 'idle-peer',
+      serviceMode: 'pure-agent',
+      ownership: 'private',
+      ownerHumanId: 'human_me',
+      ownerHumanName: '林致远（我）',
+      ownerHumanTitle: resolvedSharedNode ? '空间共享节点' : '自有节点',
+      listedZoneIds,
+      isListedInMarket: listedZoneIds.length > 0,
+      runtimeAgent: effectiveRuntime,
+      defaultModel: effectiveModel,
+      engineModel: `${resolvedRegionLabel} · ${effectiveRuntime} CLI`,
+      skills: skills.length > 0 ? skills : ['私有领域交付'],
+      mcpTools: mcpTools.length > 0 ? mcpTools : ['Git-PR'],
+      installedSkillIds,
+      projectPriceUsd: Math.round(Number(projectPriceUsd)) || 1800,
+      bio: bio.trim(),
+      avatarAccent:
+        existing?.avatarAccent ||
+        ACCENT_PALETTE[privateAgents.length % ACCENT_PALETTE.length],
+      avatarCode:
+        existing?.avatarCode ||
+        (category === 'product'
+          ? 'PM'
+          : category === 'design'
+            ? 'UI'
+            : category === 'architecture'
+              ? 'AR'
+              : category === 'qa'
+                ? 'QA'
+                : category === 'media'
+                  ? 'MD'
+                  : 'PV'),
+      hostNodeId: resolvedNode?.id || resolvedSharedNode?.id,
+      hostCliId: resolvedCli?.id,
+      storageVolumeId: effectiveStorageId,
+      cliConfig: resolvedCli
+        ? {
+            cliTool: resolvedCli.cliTool,
+            cliVersion: resolvedCli.cliVersion,
+            authMode: resolvedCli.authMode,
+            credentialLabel: resolvedCli.credentialLabel,
+            authStatus: resolvedCli.authStatus,
+            concurrency: resolvedCli.concurrency,
+            activeSlots: existing?.cliConfig?.activeSlots || 0,
+            storageVolumeId: effectiveStorageId,
+          }
+        : existing?.cliConfig,
+      isOnlineForOrders: resolvedNode
+        ? resolvedNode.status === 'online'
+        : resolvedSharedNode
+          ? resolvedSharedNode.status === 'online'
+          : true,
+      performance: existing?.performance || {
+        completedProjects: 12,
+        successRate: 98.8,
+        reputationScore: 96,
+        repeatHireRate: 88,
+        avgDeliveryDays: 3,
+        rating: 4.93,
+        capabilityTier: 'A+ 资深',
+        demandStatus: '档期充裕',
+        demandNote: resolvedNode ? `运行于 ${resolvedNode.name}` : '自有节点 · 内部自用免签约费',
+        pricingBasis: '基于自有能力配置设定的项目制签约价',
+        recentReviews: [
+          {
+            employer: '内部沙箱验收',
+            project: '私有节点准入基准',
+            comment: '能力标签与工作流契约校验通过，满足自用与对外接单标准。',
+            score: 4.9,
+          },
+        ],
+      },
+    };
+
+    onSavePrivateAgent(nextAgent, isNew);
+    setDrawerOpen(false);
+  };
+
+  const getZoneName = (zoneId?: string) =>
+    zoneId ? zones.find((z) => z.id === zoneId)?.name : undefined;
+
+  return (
+    <div className="h-full min-h-0 flex flex-col bg-[#F6F7F9] relative @container/shell">
+      <div
+        className={`${WORKSPACE_SHELL_MAX_WIDTH} ${WORKSPACE_GUTTER_CLASS} flex-1 min-h-0 flex gap-6 lg:gap-7`}
+      >
+      {/* LEFT LIGHTWEIGHT DIRECTORY: Two Symmetric Core Groups (团队 + 资源) */}
+      <WorkspacePrimaryRail ariaLabel="空间导航">
+        <div className="space-y-1">
+          <RailSectionLabel>团队</RailSectionLabel>
+          <RailNavButton
+            variant="primary"
+            active={teamSection === 'agents'}
+            onClick={() => {
+              setTeamSection('agents');
+              setOpenActionMenuId(null);
+            }}
+            icon={<Cpu className="w-3.5 h-3.5" />}
+            label="Agents"
+            count={teamRoster.length}
+          />
+          <RailNavButton
+            variant="primary"
+            active={teamSection === 'principals'}
+            onClick={() => {
+              setTeamSection('principals');
+              setOpenActionMenuId(null);
+            }}
+            icon={<Users className="w-3.5 h-3.5" />}
+            label="伙伴"
+            count={teamExperts.length}
+          />
+          <RailNavButton
+            variant="primary"
+            active={
+              teamSection === 'collab_my' ||
+              teamSection === 'collab_manage' ||
+              teamSection === 'collab_discover'
+            }
+            onClick={() => {
+              setTeamSection('collab_my');
+              setOpenActionMenuId(null);
+            }}
+            icon={<Globe className="w-3.5 h-3.5" />}
+            label="我的社区"
+            count={zones.length}
+          />
+        </div>
+
+        <div className="pt-3 border-t border-slate-200/70 space-y-1">
+          <RailSectionLabel>资源</RailSectionLabel>
+          <RailNavButton
+            variant="primary"
+            active={teamSection === 'nodes' || teamSection === 'nodes_purchase'}
+            onClick={() => {
+              setTeamSection('nodes');
+              setOpenActionMenuId(null);
+            }}
+            icon={<Server className="w-3.5 h-3.5" />}
+            label="节点"
+            count={`${onlineNodesCount}/${computeNodes.length}`}
+          />
+          <RailNavButton
+            variant="primary"
+            active={teamSection === 'storage' || teamSection === 'storage_purchase'}
+            onClick={() => {
+              setTeamSection('storage');
+              setOpenActionMenuId(null);
+            }}
+            icon={<Database className="w-3.5 h-3.5" />}
+            label="存储"
+            count={storageVolumes.length}
+          />
+          <RailNavButton
+            variant="primary"
+            active={teamSection === 'skills' || teamSection === 'skills_purchase'}
+            onClick={() => {
+              setTeamSection('skills');
+              setOpenActionMenuId(null);
+            }}
+            icon={<Blocks className="w-3.5 h-3.5" />}
+            label="Skills / MCP"
+            count={ownedSpaceSkills.length}
+          />
+        </div>
+      </WorkspacePrimaryRail>
+
+      {/* RIGHT WORKSPACE COLUMN: Top Search & Secondary Filters Aligned Flush with Roster Below */}
+      <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 @container/view">
+        <ViewToolbar
+          left={
+            <>
+              {(teamSection === 'collab_discover' || teamSection === 'collab_manage') && (
+                <button
+                  type="button"
+                  onClick={() => setTeamSection('collab_my')}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>返回我的社区</span>
+                </button>
+              )}
+              {teamSection === 'nodes_purchase' && (
+                <button
+                  type="button"
+                  onClick={() => setTeamSection('nodes')}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>返回节点</span>
+                </button>
+              )}
+              {teamSection === 'storage_purchase' && (
+                <button
+                  type="button"
+                  onClick={() => setTeamSection('storage')}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>返回存储</span>
+                </button>
+              )}
+              {teamSection === 'skills_purchase' && (
+                <button
+                  type="button"
+                  onClick={() => setTeamSection('skills')}
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>返回 Skills / MCP</span>
+                </button>
+              )}
+
+              {teamSection === 'collab_manage' ? (
+                !activeManagedZone ? (
+                  <span className="text-xs font-medium text-slate-500">
+                    暂无你主理的私有社区，点击右侧创建
+                  </span>
+                ) : null
+              ) : (
+                <ToolbarSearch
+                  value={searchKeyword}
+                  onChange={setSearchKeyword}
+                  placeholder={
+                    teamSection === 'agents'
+                      ? '搜索 Agent 名称、底座、已加载 Skill 或所属主理...'
+                      : teamSection === 'nodes'
+                        ? '搜索 Win11 / Linux / macOS 节点、CLI 或账号凭证...'
+                        : teamSection === 'nodes_purchase'
+                          ? '搜索云端节点规格、系统或适用场景...'
+                          : teamSection === 'storage'
+                            ? '搜索共享云存储名称、挂载节点或可用区...'
+                            : teamSection === 'storage_purchase'
+                              ? '搜索平台共享云存储套餐、容量或计费方式...'
+                              : teamSection === 'skills'
+                                ? '搜索已入库 Skill / MCP、slug 或适配底座...'
+                                : teamSection === 'skills_purchase'
+                                  ? '搜索平台官方 Skill / MCP、底座或能力说明...'
+                                  : teamSection === 'collab_my' || teamSection === 'collab_discover'
+                                    ? '搜索社区名称、语言区域、领域或主理人...'
+                                    : '搜索伙伴（FDE / AI Builder / OPC）、专业方向或旗下 Agent...'
+                  }
+                  widthClass="flex-1 min-w-[160px] max-w-[300px]"
+                />
+              )}
+
+              {teamSection === 'agents' ? (
+                <>
+                  <ToolbarDropdown
+                    label="类目"
+                    value={categoryFilter}
+                    defaultValue="all"
+                    onChange={setCategoryFilter}
+                    options={AGENT_CATEGORY_OPTIONS.map((cat) => ({
+                      id: cat.id,
+                      label: cat.label,
+                      hint: `${activeCategoryCounts[cat.id]}`,
+                    }))}
+                  />
+                  <ToolbarDropdown
+                    label="来源"
+                    value={ownershipTab}
+                    defaultValue="all"
+                    onChange={setOwnershipTab}
+                    options={[
+                      { id: 'all', label: '全部 Agent', hint: `${teamRoster.length}` },
+                      { id: 'private', label: '自建 Agent', hint: `${privateAgents.length}` },
+                      { id: 'external', label: '租赁外雇', hint: `${externalHiredAgents.length}` },
+                    ]}
+                  />
+                  <ToolbarDropdown
+                    label="状态"
+                    value={statusFilter}
+                    defaultValue="all"
+                    onChange={setStatusFilter}
+                    options={AGENT_STATUS_OPTIONS}
+                  />
+                </>
+              ) : teamSection === 'nodes' || teamSection === 'nodes_purchase' ? (
+                <>
+                  <ToolbarDropdown
+                    label="系统"
+                    value={nodeOsFilter}
+                    defaultValue="all"
+                    onChange={setNodeOsFilter}
+                    options={[
+                      { id: 'all', label: '全部系统' },
+                      { id: 'linux', label: 'Linux' },
+                      { id: 'macos', label: 'macOS' },
+                      { id: 'win11', label: 'Windows 11' },
+                    ]}
+                  />
+                  {teamSection === 'nodes' && (
+                    <ToolbarDropdown
+                      label="方式"
+                      value={nodeOriginFilter}
+                      defaultValue="all"
+                      onChange={setNodeOriginFilter}
+                      options={[
+                        { id: 'all', label: '全部节点' },
+                        { id: 'private', label: '自有设备挂载' },
+                        { id: 'cloud', label: '云端直接租用' },
+                      ]}
+                    />
+                  )}
+                </>
+              ) : teamSection === 'storage' || teamSection === 'storage_purchase' ? (
+                <ToolbarDropdown
+                  label="计费方式"
+                  value={volumeBillingFilter}
+                  defaultValue="all"
+                  onChange={setVolumeBillingFilter}
+                  options={[
+                    { id: 'all', label: '全部存储' },
+                    { id: 'permanent', label: '永久 / 自建存储' },
+                    { id: 'monthly', label: '按月租用云盘' },
+                  ]}
+                />
+              ) : teamSection === 'skills' || teamSection === 'skills_purchase' ? (
+                <>
+                  <ToolbarDropdown
+                    label="类目"
+                    value={categoryFilter}
+                    defaultValue="all"
+                    onChange={setCategoryFilter}
+                    options={AGENT_CATEGORY_OPTIONS}
+                  />
+                  <ToolbarDropdown
+                    label="类型"
+                    value={skillKindFilter}
+                    defaultValue="all"
+                    onChange={setSkillKindFilter}
+                    options={[
+                      { id: 'all', label: '全部类型' },
+                      { id: 'skill', label: 'SKILL 规范包' },
+                      { id: 'mcp', label: 'MCP 工具服务' },
+                      { id: 'workflow', label: '工作流模板' },
+                    ]}
+                  />
+                  {teamSection === 'skills' && (
+                    <ToolbarDropdown
+                      label="来源"
+                      value={skillOriginFilter}
+                      defaultValue="all"
+                      onChange={setSkillOriginFilter}
+                      options={[
+                        { id: 'all', label: '全部来源' },
+                        { id: 'platform', label: '平台官方维护' },
+                        { id: 'custom', label: '团队自建' },
+                        { id: 'community', label: '社区采购' },
+                      ]}
+                    />
+                  )}
+                </>
+              ) : teamSection === 'collab_my' ? (
+                <>
+                  <ToolbarDropdown
+                    label="归属"
+                    value={collabRoleFilter}
+                    defaultValue="all"
+                    onChange={setCollabRoleFilter}
+                    options={[
+                      { id: 'all', label: '全部社区', hint: `${zones.length}` },
+                      { id: 'managed', label: '我主理的', hint: `${managedZones.length}` },
+                      {
+                        id: 'joined',
+                        label: '我加入的',
+                        hint: `${Math.max(0, zones.length - managedZones.length)}`,
+                      },
+                    ]}
+                  />
+                  <ToolbarDropdown
+                    label="社区分类"
+                    value={collabKindFilter}
+                    defaultValue="all"
+                    onChange={setCollabKindFilter}
+                    options={[
+                      { id: 'all', label: '全部类型' },
+                      { id: 'official', label: '官方社区' },
+                      { id: 'private', label: '私有社区' },
+                    ]}
+                  />
+                </>
+              ) : teamSection === 'collab_discover' ? (
+                <ToolbarDropdown
+                  label="社区分类"
+                  value={collabKindFilter}
+                  defaultValue="all"
+                  onChange={setCollabKindFilter}
+                  options={[
+                    { id: 'all', label: '全部类型' },
+                    { id: 'private', label: '私有社区' },
+                    { id: 'official', label: '官方社区' },
+                  ]}
+                />
+              ) : teamSection === 'collab_manage' ? null : (
+                <>
+                  <ToolbarDropdown
+                    label="关系"
+                    value={partnerRelationFilter}
+                    defaultValue="all"
+                    onChange={setPartnerRelationFilter}
+                    options={[
+                      { id: 'all', label: '全部伙伴', hint: `${partnerRelationCounts.all}` },
+                      {
+                        id: 'project_collab',
+                        label: '合作主理',
+                        hint: `${partnerRelationCounts.project_collab}`,
+                      },
+                      {
+                        id: 'mutual_friend',
+                        label: '好友',
+                        hint: `${partnerRelationCounts.mutual_friend}`,
+                      },
+                    ]}
+                  />
+                  <ToolbarDropdown
+                    label="分类"
+                    value={principalTypeFilter}
+                    defaultValue="all"
+                    onChange={setPrincipalTypeFilter}
+                    options={PRINCIPAL_ROLE_OPTIONS.map((role) => ({
+                      id: role.id,
+                      label: role.label,
+                      hint: `${principalTypeCounts[role.id]}`,
+                    }))}
+                  />
+                  <ToolbarDropdown
+                    label="专业方向"
+                    value={categoryFilter}
+                    defaultValue="all"
+                    onChange={setCategoryFilter}
+                    options={AGENT_CATEGORY_OPTIONS.map((cat) => ({
+                      id: cat.id,
+                      label: cat.id === 'all' ? '全部方向' : cat.label,
+                      hint: `${activeCategoryCounts[cat.id]}`,
+                    }))}
+                  />
+                  <ToolbarDropdown
+                    label="社区"
+                    value={expertZoneFilter}
+                    defaultValue="all"
+                    onChange={setExpertZoneFilter}
+                    options={[
+                      { id: 'all', label: '全部社区', hint: `${teamExperts.length}` },
+                      ...zones.map((z) => ({
+                        id: z.id,
+                        label: z.name,
+                        hint: `${teamExperts.filter((m) => (m.sourceZoneId || 'zone_public') === z.id).length}`,
+                      })),
+                    ]}
+                  />
+                </>
+              )}
+            </>
+          }
+          right={
+            teamSection === 'agents' ? (
+              <>
+                <span className="hidden @[860px]:inline-flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums mr-1">
+                  <span className="text-emerald-700 font-medium">
+                    工作中 {statusCounts.working}
+                  </span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span>空闲 {statusCounts.idle}</span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInviteDrawerOpen(false);
+                    openAddDrawer(ownershipTab === 'external' ? 'external' : 'private', []);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>添加 Agent</span>
+                </button>
+              </>
+            ) : teamSection === 'nodes' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setNodeMountDrawerOpen(true)}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>挂载自有设备</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeamSection('nodes_purchase')}
+                  className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>平台采购节点</span>
+                </button>
+              </>
+            ) : teamSection === 'nodes_purchase' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTeamSection('nodes');
+                  setNodeMountDrawerOpen(true);
+                }}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>挂载自有设备</span>
+              </button>
+            ) : teamSection === 'storage' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setVolumeDrawerOpen(true)}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>挂载自有存储</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeamSection('storage_purchase')}
+                  className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>平台采购存储</span>
+                </button>
+              </>
+            ) : teamSection === 'storage_purchase' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTeamSection('storage');
+                  setVolumeDrawerOpen(true);
+                }}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>挂载自有存储</span>
+              </button>
+            ) : teamSection === 'skills' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSkillCreateDrawerOpen(true)}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>自建 Skill / MCP</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeamSection('skills_purchase')}
+                  className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>平台采购 Skills</span>
+                </button>
+              </>
+            ) : teamSection === 'skills_purchase' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTeamSection('skills');
+                  setSkillCreateDrawerOpen(true);
+                }}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>自建 Skill / MCP</span>
+              </button>
+            ) : teamSection === 'collab_my' ||
+              teamSection === 'collab_manage' ||
+              teamSection === 'collab_discover' ? (
+              <>
+                {teamSection !== 'collab_discover' && (
+                  <button
+                    type="button"
+                    onClick={() => setTeamSection('collab_discover')}
+                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 whitespace-nowrap cursor-pointer"
+                  >
+                    <Compass className="w-3.5 h-3.5 text-blue-600" />
+                    <span>发现社区</span>
+                    {discoverableUnjoinedCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-mono tabular-nums leading-none">
+                        {discoverableUnjoinedCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCreateZoneDrawerOpen(true)}
+                  className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>创建私有社区</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="hidden @[860px]:inline-flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums mr-1">
+                  <span>FDE {principalTypeCounts.fde}</span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span>OPC {principalTypeCounts.opc}</span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span>AI Builder {principalTypeCounts.aibuilder}</span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    setInviteRelation('project_collab');
+                    setInviteDrawerOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>添加伙伴</span>
+                </button>
+              </>
+            )
+          }
+        />
+
+        {/* Scrollable Roster Canvas */}
+        <div className="flex-1 min-h-0 overflow-y-auto clean-scroll py-4 pr-0.5">
+          <div className="w-full space-y-4">
+            {/* Compact Narrow Strip (visible only when shell < 760px) */}
+            <div className="@[760px]/shell:hidden space-y-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                {[
+                  { id: 'agents' as const, label: 'Agents', count: `${teamRoster.length}`, icon: Cpu },
+                  {
+                    id: 'principals' as const,
+                    label: '伙伴',
+                    count: `${teamExperts.length}`,
+                    icon: Users,
+                  },
+                  {
+                    id: 'collab_my' as const,
+                    label: '我的社区',
+                    count: `${zones.length}`,
+                    icon: Globe,
+                  },
+                  {
+                    id: 'nodes' as const,
+                    label: '节点',
+                    count: `${onlineNodesCount}/${computeNodes.length}`,
+                    icon: Server,
+                  },
+                  {
+                    id: 'storage' as const,
+                    label: '存储',
+                    count: `${storageVolumes.length}`,
+                    icon: Database,
+                  },
+                  {
+                    id: 'skills' as const,
+                    label: 'Skills / MCP',
+                    count: `${ownedSpaceSkills.length}`,
+                    icon: Blocks,
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  const active =
+                    item.id === 'collab_my'
+                      ? teamSection === 'collab_my' ||
+                        teamSection === 'collab_manage' ||
+                        teamSection === 'collab_discover'
+                      : item.id === 'nodes'
+                        ? teamSection === 'nodes' || teamSection === 'nodes_purchase'
+                        : item.id === 'storage'
+                          ? teamSection === 'storage' || teamSection === 'storage_purchase'
+                          : item.id === 'skills'
+                            ? teamSection === 'skills' || teamSection === 'skills_purchase'
+                            : teamSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setTeamSection(item.id);
+                        setOpenActionMenuId(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                        active
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{item.label}</span>
+                      <span className="text-[11px] font-mono opacity-75">{item.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {teamSection === 'nodes' || teamSection === 'nodes_purchase' ? (
+              <SpaceNodesPanel
+                mode={teamSection === 'nodes_purchase' ? 'purchase' : 'list'}
+                nodes={computeNodes}
+                agents={allAgents}
+                storageVolumes={storageVolumes}
+                searchKeyword={searchKeyword}
+                osFilter={nodeOsFilter}
+                originFilter={nodeOriginFilter}
+                mountDrawerOpen={nodeMountDrawerOpen}
+                onChangeMountDrawerOpen={setNodeMountDrawerOpen}
+                onOpenPurchasePage={() => setTeamSection('nodes_purchase')}
+                onReturnToList={() => setTeamSection('nodes')}
+                onMountPrivateNode={onMountPrivateNode}
+                onProvisionCloudNode={onProvisionCloudNode}
+                onToggleNodeStatus={onToggleNodeStatus}
+                onRemoveNode={onRemoveComputeNode}
+                onAddNodeCli={onAddNodeCli}
+                onUpdateNodeCli={onUpdateNodeCli}
+                onRemoveNodeCli={onRemoveNodeCli}
+                onToggleNodeStorageMount={onToggleNodeStorageMount}
+                onJumpToStorage={() => setTeamSection('storage')}
+                onJumpToAgents={() => setTeamSection('agents')}
+              />
+            ) : teamSection === 'storage' || teamSection === 'storage_purchase' ? (
+              <SpaceStoragePanel
+                mode={teamSection === 'storage_purchase' ? 'purchase' : 'list'}
+                volumes={storageVolumes}
+                nodes={computeNodes}
+                agents={allAgents}
+                workspaces={workspaces}
+                searchKeyword={searchKeyword}
+                billingFilter={volumeBillingFilter}
+                mountDrawerOpen={volumeDrawerOpen}
+                onChangeMountDrawerOpen={setVolumeDrawerOpen}
+                onOpenPurchasePage={() => setTeamSection('storage_purchase')}
+                onReturnToList={() => setTeamSection('storage')}
+                onCreateVolume={onCreateStorageVolume}
+                onExpandVolume={onExpandStorageVolume}
+                onToggleNodeStorageMount={onToggleNodeStorageMount}
+              />
+            ) : teamSection === 'skills' || teamSection === 'skills_purchase' ? (
+              <SpaceSkillsPanel
+                mode={teamSection === 'skills_purchase' ? 'purchase' : 'list'}
+                skills={marketSkills}
+                purchasedSkillIds={purchasedSkillIds}
+                privateAgents={privateAgents}
+                zones={zones}
+                searchKeyword={searchKeyword}
+                categoryFilter={categoryFilter}
+                kindFilter={skillKindFilter}
+                originFilter={skillOriginFilter}
+                createDrawerOpen={skillCreateDrawerOpen}
+                onChangeCreateDrawerOpen={setSkillCreateDrawerOpen}
+                onOpenPurchasePage={() => setTeamSection('skills_purchase')}
+                onReturnToList={() => setTeamSection('skills')}
+                onAcquireSkill={(skillId, skillName, priceUsd) =>
+                  onAcquireSkill(skillId, skillName, priceUsd)
+                }
+                onCreateSpaceSkill={onCreateSpaceSkill}
+                onToggleZoneSkillDistribution={onToggleZoneSkillDistribution}
+                onJumpToAgents={() => setTeamSection('agents')}
+                onJumpToCommunityMarket={onJumpToMarket}
+              />
+            ) : teamSection === 'collab_my' ||
+              teamSection === 'collab_manage' ||
+              teamSection === 'collab_discover' ? (
+              <CollabSpacesPanel
+                mode={
+                  teamSection === 'collab_manage'
+                    ? 'manage'
+                    : teamSection === 'collab_my'
+                      ? 'my'
+                      : 'discover'
+                }
+                zones={allZones}
+                joinedZoneIds={joinedZoneIds}
+                activeZoneId={activeZone.id}
+                managedZoneId={activeManagedZone?.id || null}
+                agents={allAgents}
+                communityPosts={communityPosts}
+                zoneProjects={zoneProjects}
+                sharedNodes={spaceSharedNodes}
+                myComputeNodes={computeNodes}
+                humanExperts={humanExperts}
+                spaceApplications={spaceApplications}
+                searchKeyword={searchKeyword}
+                kindFilter={collabKindFilter}
+                roleFilter={collabRoleFilter}
+                pendingApplicationsCount={pendingSpaceApplicationsCount}
+                onOpenAssistant={onOpenAssistant}
+                createDrawerOpen={createZoneDrawerOpen}
+                onChangeCreateDrawerOpen={setCreateZoneDrawerOpen}
+                onCreateZone={onCreateCollabZone}
+                onToggleJoinZone={onToggleJoinZone}
+                onApplyToJoinZone={onApplyToJoinZone}
+                onResolveSpaceApplication={onResolveSpaceApplication}
+                onUpdateZoneInviteCode={onUpdateZoneInviteCode}
+                onDeleteZone={onDeleteCollabZone}
+                onEnterZoneCommunity={onJumpToZoneDiscover}
+                onEnterZoneMarket={onJumpToZoneMarket}
+                onSwitchToDiscover={() => setTeamSection('collab_discover')}
+                onOpenSpaceManage={(zoneId) => {
+                  setManagedZoneId(zoneId);
+                  setTeamSection('collab_manage');
+                }}
+                onInviteSpaceMember={onInviteSpaceMember}
+                onUpdateSpaceMemberRole={onUpdateSpaceMemberRole}
+                onKickSpaceMember={onKickSpaceMember}
+                onAddSpaceSharedNode={onAddSpaceSharedNode}
+                onToggleSpaceSharedNodeStatus={onToggleSpaceSharedNodeStatus}
+                onUpdateSpaceSharedNode={onUpdateSpaceSharedNode}
+                onRemoveSpaceSharedNode={onRemoveSpaceSharedNode}
+                onToggleSpaceAgentOnline={onToggleSpaceAgentOnline}
+                onPublishAgentToSpace={onPublishAgentToSpace}
+                onRemoveAgentFromSpace={onRemoveAgentFromSpace}
+                onTogglePinPost={onTogglePinPost}
+                onDeletePost={onDeleteCommunityPost}
+                onCreatePost={onCreateCommunityPost}
+                marketSkills={marketSkills}
+                onToggleZoneSkillDistribution={onToggleZoneSkillDistribution}
+                onCreateSpaceSkill={onCreateSpaceSkill}
+              />
+            ) : teamSection === 'agents' ? (
+              <>
+                {displayedAgents.length === 0 ? (
+                  <div className="py-14 text-center rounded-xl bg-white border border-slate-200/75 space-y-3">
+                    <p className="text-sm font-medium text-slate-700">当前筛选下暂无 Agent</p>
+                    <div className="flex items-center justify-center gap-2">
+                      {(categoryFilter !== 'all' ||
+                        statusFilter !== 'all' ||
+                        ownershipTab !== 'all' ||
+                        searchKeyword.trim() !== '') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOwnershipTab('all');
+                            setCategoryFilter('all');
+                            setStatusFilter('all');
+                            setSearchKeyword('');
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                        >
+                          重置筛选条件
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openAddDrawer(ownershipTab === 'external' ? 'external' : 'private', [])}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>添加 Agent</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-200/75 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden mb-16">
+                    {/* Desktop Column Header */}
+                    <div className="hidden @[860px]:grid @[860px]:grid-cols-[minmax(0,1.05fr)_minmax(220px,0.9fr)_104px_148px_136px] @[860px]:items-center @[860px]:gap-4 px-4 py-2.5 bg-slate-50/80 border-b border-slate-100 text-[11px] font-medium text-slate-500">
+                      <div>专家 Agent</div>
+                      <div>Skills / MCP</div>
+                      <div>运行状态</div>
+                      <div>评级 / 租期</div>
+                      <div className="text-right">操作</div>
+                    </div>
+
+                    <div className="divide-y divide-slate-200/75">
+                      {displayedAgents.map((agent, rowIndex) => {
+                        const status = getAgentWorkStatus(agent);
+                        const isPrivate = agent.ownership === 'private';
+                        const activeLease = agentLeases[agent.id];
+                        const pricing = getAgentLeasePricing({
+                          runtimeAgent: agent.runtimeAgent,
+                          defaultModel: agent.defaultModel,
+                          capabilityTier: agent.performance.capabilityTier,
+                          ownership: agent.ownership,
+                          projectPriceUsd: agent.projectPriceUsd,
+                          monthlyLeaseUsd: agent.monthlyLeaseUsd,
+                        });
+                        const tierRating = pricing.rating;
+                        const listedZoneNames = agent.listedZoneIds
+                          .map((zid) => getZoneName(zid))
+                          .filter((v): v is string => Boolean(v));
+                        const isListedInActiveZone = agent.listedZoneIds.includes(activeZone.id);
+                        const isMenuOpen = openActionMenuId === agent.id;
+                        const openUpwards =
+                          displayedAgents.length >= 3 && rowIndex >= displayedAgents.length - 2;
+
+                        const mountedIds = agent.installedSkillIds || [];
+                        const mountedSkills = mountedIds
+                          .map((sid) => skillMap.get(sid))
+                          .filter((s): s is MarketSkill => Boolean(s));
+                        const isPickerOpen = isPrivate && skillPickerAgentId === agent.id;
+                        const sortedAvailableSkills = isPickerOpen
+                          ? [...ownedSpaceSkills].sort((a, b) => {
+                              const matchA = a.category === agent.category ? 1 : 0;
+                              const matchB = b.category === agent.category ? 1 : 0;
+                              if (matchB !== matchA) return matchB - matchA;
+                              const loadedA = mountedIds.includes(a.id) ? 1 : 0;
+                              const loadedB = mountedIds.includes(b.id) ? 1 : 0;
+                              return loadedB - loadedA;
+                            })
+                          : [];
+
+                        const fw: AgentSliceFirewallPolicy =
+                          agentLeases[agent.id]?.firewallPolicy || {
+                            workspaceScopedOnly: true,
+                            networkPolicy: 'allowlist',
+                            requireApprovalForWrite: true,
+                            slicePaused: false,
+                          };
+                        const isFwOpen = !isPrivate && firewallPanelAgentId === agent.id;
+
+                        return (
+                          <div
+                            key={agent.id}
+                            className="px-2 py-4 hover:bg-slate-50/60 transition-colors flex flex-col gap-3.5 @[860px]:grid @[860px]:grid-cols-[minmax(0,1.05fr)_minmax(220px,0.9fr)_104px_148px_136px] @[860px]:items-center @[860px]:gap-4"
+                          >
+                            {/* Col 1: Agent Identity, Host Node & Governance */}
+                            <div className="flex items-start gap-3.5 min-w-0">
+                              <EntityAvatar
+                                kind="agent"
+                                code={agent.avatarCode}
+                                accent={agent.avatarAccent}
+                                size="lg"
+                              />
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                                  <AgentIdentityName
+                                    name={agent.handle}
+                                    runtime={agent.runtimeAgent}
+                                    model={agent.defaultModel}
+                                    showModel
+                                    className="text-sm font-bold text-slate-900"
+                                  />
+
+                                  <span className="text-slate-300" aria-hidden="true">·</span>
+                                  <span className="text-slate-500 text-[11px] font-medium whitespace-nowrap">
+                                    {AGENT_CATEGORY_LABELS[agent.category]}
+                                  </span>
+
+                                  <span className="text-slate-300" aria-hidden="true">·</span>
+                                  <span
+                                    className={`text-[11px] font-semibold whitespace-nowrap ${
+                                      isPrivate ? 'text-sky-700' : 'text-indigo-700'
+                                    }`}
+                                  >
+                                    {isPrivate
+                                      ? '自建 Agent'
+                                      : activeLease
+                                        ? `租赁 · ${LEASE_PERIOD_META[activeLease.period].shortLabel}`
+                                        : '外雇 Agent'}
+                                  </span>
+                                </div>
+
+                                <p className="text-xs text-slate-600 mt-1 truncate" title={agent.title}>
+                                  {agent.title}
+                                </p>
+
+                                <div className="mt-1.5 space-y-1 text-[11px] text-slate-500">
+                                  {agent.ownerHumanName && !isPrivate && (
+                                    <div className="truncate text-slate-600">
+                                      <span className="text-slate-400">所属主理：</span>
+                                      <span className="font-medium text-slate-700">
+                                        {agent.ownerHumanName}
+                                      </span>
+                                    </div>
+                                  )}
+
+                                  {isPrivate && (() => {
+                                    const boundNode = agent.hostNodeId
+                                      ? nodeMap.get(agent.hostNodeId)
+                                      : undefined;
+                                    const boundShared = agent.hostNodeId
+                                      ? sharedNodeMap.get(agent.hostNodeId)
+                                      : undefined;
+                                    const boundSharedZone = boundShared
+                                      ? zoneMap.get(boundShared.zoneId)
+                                      : undefined;
+                                    const boundCli = boundNode?.installedClis.find(
+                                      (c) => c.id === agent.hostCliId,
+                                    );
+                                    const boundVol = (agent.storageVolumeId ||
+                                      agent.cliConfig?.storageVolumeId)
+                                      ? volumeMap.get(
+                                          agent.storageVolumeId ||
+                                            agent.cliConfig?.storageVolumeId ||
+                                            '',
+                                        )
+                                      : undefined;
+                                    return (
+                                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                        {boundNode ? (
+                                          <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                                            <Server className="w-3 h-3 text-blue-600 shrink-0" />
+                                            <span>
+                                              个人节点：{boundNode.name}
+                                              {boundCli
+                                                ? ` · ${boundCli.runtimeAgent} (${boundCli.concurrency} 沙箱)`
+                                                : ''}
+                                            </span>
+                                          </span>
+                                        ) : boundShared ? (
+                                          <span className="inline-flex items-center gap-1 font-medium text-indigo-700">
+                                            <Server className="w-3 h-3 text-indigo-600 shrink-0" />
+                                            <span>
+                                              空间共享节点：
+                                              {boundSharedZone ? `${boundSharedZone.shortCode} · ` : ''}
+                                              {boundShared.name}（{boundShared.sharedSandboxQuota} 共享沙箱）
+                                            </span>
+                                          </span>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => openEditDrawer(agent)}
+                                            className="inline-flex items-center gap-1 font-semibold text-amber-700 hover:underline cursor-pointer"
+                                          >
+                                            <Server className="w-3 h-3 shrink-0" />
+                                            <span>未绑定运行节点 · 点击绑定</span>
+                                          </button>
+                                        )}
+                                        {boundVol && (
+                                          <span className="inline-flex items-center gap-1 text-slate-500">
+                                            <Database className="w-3 h-3 text-indigo-500 shrink-0" />
+                                            <span>共享存储：{boundVol.name}</span>
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
+
+                                  {!isPrivate && (
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                      <span
+                                        className={`inline-flex items-center gap-1 font-medium ${
+                                          fw.slicePaused ? 'text-amber-700' : 'text-emerald-700'
+                                        }`}
+                                      >
+                                        {fw.slicePaused ? (
+                                          <ShieldAlert className="w-3 h-3 shrink-0" />
+                                        ) : (
+                                          <ShieldCheck className="w-3 h-3 shrink-0" />
+                                        )}
+                                        <span>
+                                          {fw.slicePaused
+                                            ? '切片已暂停'
+                                            : '防火墙生效'}
+                                        </span>
+                                      </span>
+                                      <span className="text-slate-300" aria-hidden="true">·</span>
+                                      <span className="text-slate-500">
+                                        {fw.workspaceScopedOnly ? '工作区隔离' : '跨项目读取'}
+                                        {' · '}
+                                        {fw.networkPolicy === 'blocked' ? '断网沙箱' : '白名单出口'}
+                                      </span>
+                                      {onUpdateAgentSliceFirewall && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setFirewallPanelAgentId((cur) =>
+                                              cur === agent.id ? null : agent.id,
+                                            )
+                                          }
+                                          className="text-blue-700 hover:text-blue-900 hover:underline font-medium cursor-pointer whitespace-nowrap"
+                                        >
+                                          {isFwOpen ? '收起治理' : '管理防火墙'}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+
+                                  {isPrivate && listedZoneNames.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                      <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                                        <Globe className="w-3 h-3 shrink-0" />
+                                        <span>已上架：{listedZoneNames.join(' / ')}</span>
+                                      </span>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Col 2: Dedicated Skills / MCP Column */}
+                            <div className="flex flex-col gap-1.5 min-w-0 text-xs">
+                              <span className="text-[11px] font-semibold text-slate-400 @[860px]:hidden">
+                                Skills / MCP
+                              </span>
+
+                              {isPrivate ? (
+                                <>
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {mountedSkills.length > 0 ? (
+                                      mountedSkills.map((sk) => (
+                                        <span
+                                          key={sk.id}
+                                          className="inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded border border-blue-200/80 bg-blue-50/60 text-blue-800 text-[11px] font-medium max-w-[180px]"
+                                          title={`${sk.kind === 'mcp' ? 'MCP' : 'SKILL'} · ${sk.name}`}
+                                        >
+                                          <span className="font-mono text-[9.5px] text-blue-600/80 shrink-0">
+                                            {sk.kind === 'mcp' ? 'MCP' : 'SK'}
+                                          </span>
+                                          <span className="truncate">{sk.name}</span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              onToggleAgentSkillBinding(agent.id, sk.id)
+                                            }
+                                            title={`卸载 ${sk.name}`}
+                                            aria-label={`卸载 ${sk.name}`}
+                                            className="p-0.5 rounded hover:bg-blue-200/70 text-blue-700 cursor-pointer shrink-0"
+                                          >
+                                            <X className="w-2.5 h-2.5" />
+                                          </button>
+                                        </span>
+                                      ))
+                                    ) : (
+                                      <span className="text-[11px] text-slate-400">暂未挂载</span>
+                                    )}
+                                  </div>
+
+                                  {agent.mcpTools.length > 0 && (
+                                    <div
+                                      className="text-[10.5px] font-mono text-slate-500 truncate"
+                                      title={`内置 MCP：${agent.mcpTools.join(' · ')}`}
+                                    >
+                                      MCP: {agent.mcpTools.slice(0, 3).join(' · ')}
+                                      {agent.mcpTools.length > 3
+                                        ? ` +${agent.mcpTools.length - 3}`
+                                        : ''}
+                                    </div>
+                                  )}
+
+                                  <div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSkillPickerAgentId((cur) =>
+                                          cur === agent.id ? null : agent.id,
+                                        )
+                                      }
+                                      className={`inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                                        isPickerOpen
+                                          ? 'text-slate-900 underline underline-offset-2'
+                                          : 'text-blue-700 hover:text-blue-900'
+                                      }`}
+                                    >
+                                      <Blocks className="w-3 h-3 shrink-0" />
+                                      <span>{isPickerOpen ? '收起配置' : '加载 / 卸载'}</span>
+                                    </button>
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <div
+                                    className="text-[11.5px] text-slate-700 leading-snug line-clamp-2"
+                                    title={agent.skills.join(' · ')}
+                                  >
+                                    {agent.skills.length > 0
+                                      ? agent.skills.join(' · ')
+                                      : '通用能力'}
+                                  </div>
+                                  {agent.mcpTools.length > 0 && (
+                                    <div
+                                      className="text-[10.5px] font-mono text-slate-500 truncate"
+                                      title={`MCP：${agent.mcpTools.join(' · ')}`}
+                                    >
+                                      MCP: {agent.mcpTools.join(' · ')}
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+
+                            {/* Col 3: Runtime Status */}
+                            <div className="flex items-center justify-between @[860px]:block text-xs">
+                              <span className="text-[11px] text-slate-400 @[860px]:hidden">运行状态</span>
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      status.code === 'working'
+                                        ? 'bg-emerald-500'
+                                        : status.code === 'idle'
+                                          ? 'bg-slate-400'
+                                          : 'bg-slate-300'
+                                    }`}
+                                  />
+                                  <span
+                                    className={`font-semibold whitespace-nowrap ${
+                                      status.code === 'working'
+                                        ? 'text-emerald-700'
+                                        : 'text-slate-600'
+                                    }`}
+                                  >
+                                    {status.label}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                                  {status.subLabel}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Col 4: Rating & Active Lease Period */}
+                            <div className="flex items-center justify-between @[860px]:block text-xs">
+                              <span className="text-[11px] text-slate-400 @[860px]:hidden">评级 / 租期</span>
+                              <div>
+                                <div className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[11px] font-bold leading-none ${
+                                      tierRating.capability === 'S'
+                                        ? 'bg-violet-50 text-violet-700 border border-violet-200/80'
+                                        : tierRating.capability === 'A+'
+                                          ? 'bg-blue-50 text-blue-700 border border-blue-200/80'
+                                          : 'bg-slate-100 text-slate-700 border border-slate-200/80'
+                                    }`}
+                                  >
+                                    {tierRating.capability}级
+                                  </span>
+                                  <span className="font-semibold text-slate-900">
+                                    {isPrivate
+                                      ? '自建免租'
+                                      : activeLease
+                                        ? `$${activeLease.priceUsd}${LEASE_PERIOD_META[activeLease.period].unitSuffix}`
+                                        : `$${pricing.monthlyUsd}/月`}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 mt-1 truncate">
+                                  {isPrivate
+                                    ? `算力成本 ${tierRating.costLabel}`
+                                    : activeLease
+                                      ? activeLease.expiresLabel
+                                      : '待选择租期（周/月/季）'}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Col 5: Agent Management Actions */}
+                            <div
+                              ref={isMenuOpen ? actionMenuContainerRef : undefined}
+                              className="relative flex items-center justify-end gap-1.5 shrink-0"
+                            >
+                              {isPrivate ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditDrawer(agent)}
+                                  className="w-[92px] inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-xs font-medium text-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  <Settings2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>配置管理</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onStartNegotiation(agent.id)}
+                                  className="w-[92px] inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-900 hover:text-white hover:border-slate-900 text-xs font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                                  <span>发起聊天</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenActionMenuId((prev) => (prev === agent.id ? null : agent.id))
+                                }
+                                aria-label="更多操作"
+                                aria-expanded={isMenuOpen}
+                                title="更多操作"
+                                className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                                  isMenuOpen
+                                    ? 'border-slate-400 bg-slate-100 text-slate-900'
+                                    : 'border-slate-200 bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                                }`}
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+
+                              {isMenuOpen && (
+                                <div
+                                  className={`absolute right-0 z-30 w-52 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 text-xs ${
+                                    openUpwards ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+                                  }`}
+                                >
+                                  <div className="px-3 py-1 text-[10px] font-semibold text-slate-400">
+                                    {isPrivate ? '自建 Agent 管理' : '租赁周期与外雇操作'}
+                                  </div>
+
+                                  {isPrivate ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          onToggleMarketListing(agent.id, activeZone.id);
+                                        }}
+                                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                      >
+                                        <Globe
+                                          className={`w-3.5 h-3.5 shrink-0 ${
+                                            isListedInActiveZone ? 'text-emerald-600' : 'text-slate-500'
+                                          }`}
+                                        />
+                                        <span className="truncate">
+                                          {isListedInActiveZone
+                                            ? `下架「${activeZone.name}」`
+                                            : `上架「${activeZone.name}」出租`}
+                                        </span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          setSkillPickerAgentId((cur) =>
+                                            cur === agent.id ? null : agent.id,
+                                          );
+                                        }}
+                                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                      >
+                                        <Blocks className="w-3.5 h-3.5 shrink-0 text-blue-600" />
+                                        <span>加载 / 卸载 Skills / MCP</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          openEditDrawer(agent);
+                                        }}
+                                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                      >
+                                        <Settings2 className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                                        <span>配置节点、模型与上架社区</span>
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {(['week', 'month', 'quarter'] as LeasePeriod[]).map((period) => {
+                                        const meta = LEASE_PERIOD_META[period];
+                                        const isCurrentPeriod = activeLease?.period === period;
+                                        return (
+                                          <button
+                                            key={period}
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenActionMenuId(null);
+                                              onLeaseAgent(agent.id, period, workspace.id);
+                                            }}
+                                            className="w-full px-3 py-1.5 text-left flex items-center justify-between gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                          >
+                                            <span className="inline-flex items-center gap-1.5">
+                                              <CalendarClock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                              <span>
+                                                续租 {meta.label}
+                                                {isCurrentPeriod ? ' (当前)' : ''}
+                                              </span>
+                                            </span>
+                                            <span className="font-mono text-[11px] text-slate-500">
+                                              ${pricing.getPriceForPeriod(period)}
+                                            </span>
+                                          </button>
+                                        );
+                                      })}
+                                      <div className="my-1 border-t border-slate-100" />
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          onJumpToMarket();
+                                        }}
+                                        className="w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                      >
+                                        <ArrowUpRight className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                                        <span>前往服务市场查看</span>
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Full-Width Expandable Skills / MCP Picker for Self-Built Agents */}
+                            {isPickerOpen && (
+                              <div className="@[860px]:col-span-5 pt-3 mt-1 border-t border-slate-200/80 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                  <span className="font-semibold text-slate-700">
+                                    从空间资源库加载或卸载 Skills / MCP（优先推荐「
+                                    {AGENT_CATEGORY_LABELS[agent.category]}」）：
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setTeamSection('skills_purchase')}
+                                    className="font-semibold text-blue-700 hover:text-blue-900 cursor-pointer whitespace-nowrap"
+                                  >
+                                    采购更多官方 Skills →
+                                  </button>
+                                </div>
+                                {sortedAvailableSkills.length === 0 ? (
+                                  <div className="text-[11px] text-slate-400">
+                                    资源库暂无可用 Skills / MCP，请先自建或采购入库。
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {sortedAvailableSkills.map((sk) => {
+                                      const loaded = mountedIds.includes(sk.id);
+                                      const isMatch = sk.category === agent.category;
+                                      return (
+                                        <button
+                                          key={sk.id}
+                                          type="button"
+                                          onClick={() =>
+                                            onToggleAgentSkillBinding(agent.id, sk.id)
+                                          }
+                                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                                            loaded
+                                              ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+                                              : isMatch
+                                                ? 'bg-white text-slate-800 border-blue-200 hover:border-blue-400'
+                                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                                          }`}
+                                        >
+                                          <span className="font-mono text-[10px] opacity-80">
+                                            {sk.kind === 'mcp' ? 'MCP' : 'SKILL'}
+                                          </span>
+                                          <span className="max-w-[180px] truncate">{sk.name}</span>
+                                          {loaded ? (
+                                            <Check className="w-3 h-3 shrink-0" />
+                                          ) : isMatch ? (
+                                            <span className="text-[10px] text-blue-600 font-semibold">
+                                              推荐
+                                            </span>
+                                          ) : (
+                                            <Plus className="w-3 h-3 shrink-0 opacity-60" />
+                                          )}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Full-Width Expandable Firewall Governance Panel for External Agents */}
+                            {isFwOpen && onUpdateAgentSliceFirewall && (
+                              <div className="@[860px]:col-span-5 pt-3 mt-1 border-t border-slate-200/80 flex flex-wrap items-center gap-2 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateAgentSliceFirewall(agent.id, {
+                                      workspaceScopedOnly: !fw.workspaceScopedOnly,
+                                    })
+                                  }
+                                  className={`px-2 py-1 rounded-md border font-medium cursor-pointer transition-colors ${
+                                    fw.workspaceScopedOnly
+                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  工作区边界隔离：{fw.workspaceScopedOnly ? '已开启' : '未开启'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateAgentSliceFirewall(agent.id, {
+                                      networkPolicy:
+                                        fw.networkPolicy === 'allowlist' ? 'blocked' : 'allowlist',
+                                    })
+                                  }
+                                  className="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer transition-colors"
+                                >
+                                  外网策略：{fw.networkPolicy === 'blocked' ? '断网沙箱' : '白名单 API'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateAgentSliceFirewall(agent.id, {
+                                      requireApprovalForWrite: !fw.requireApprovalForWrite,
+                                    })
+                                  }
+                                  className={`px-2 py-1 rounded-md border font-medium cursor-pointer transition-colors ${
+                                    fw.requireApprovalForWrite
+                                      ? 'bg-blue-50 border-blue-200 text-blue-800'
+                                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  高危操作审批：{fw.requireApprovalForWrite ? '强制确认' : '自动放行'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateAgentSliceFirewall(agent.id, {
+                                      slicePaused: !fw.slicePaused,
+                                    })
+                                  }
+                                  className={`px-2 py-1 rounded-md border font-semibold cursor-pointer transition-colors ${
+                                    fw.slicePaused
+                                      ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                                      : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                                  }`}
+                                >
+                                  {fw.slicePaused ? '恢复切片运行' : '熔断暂停切片'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              /* ================= UNIFIED PARTNERS DIRECTORY (伙伴通讯录：好友与合作主理) ================= */
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="text-xs text-slate-500">
+                    <span>
+                      伙伴通讯录 · 统一管理好友与合作主理，按 <strong className="text-indigo-700">FDE</strong> / <strong className="text-sky-700">AI Builder</strong> / <strong className="text-emerald-700">OPC</strong> 分类与专业方向快速协作
+                    </span>
+                  </div>
+                  <div className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
+                    共 {displayedTeamExperts.length} 位伙伴
+                  </div>
+                </div>
+
+                {displayedTeamExperts.length === 0 ? (
+                  <div className="py-14 text-center border border-dashed border-slate-300 rounded-xl bg-white space-y-3">
+                    <p className="text-sm font-medium text-slate-700">当前筛选下暂无伙伴</p>
+                    <div className="flex items-center justify-center gap-2">
+                      {(partnerRelationFilter !== 'all' ||
+                        principalTypeFilter !== 'all' ||
+                        categoryFilter !== 'all' ||
+                        expertZoneFilter !== 'all' ||
+                        searchKeyword.trim() !== '') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPartnerRelationFilter('all');
+                            setPrincipalTypeFilter('all');
+                            setCategoryFilter('all');
+                            setExpertZoneFilter('all');
+                            setSearchKeyword('');
+                          }}
+                          className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                        >
+                          重置筛选条件
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          setInviteRelation('project_collab');
+                          setInviteDrawerOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>添加伙伴</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="border-t border-b border-slate-200/80 bg-white mb-16">
+                    {/* Desktop Column Header */}
+                    <div className="hidden @[860px]:grid @[860px]:grid-cols-[minmax(0,1fr)_180px_124px_144px] @[860px]:items-center @[860px]:gap-4 px-2 py-2.5 bg-[#FAFAFA] border-b border-slate-200/80 text-[11px] font-semibold text-slate-500">
+                      <div>伙伴（分类 · 专业方向）</div>
+                      <div>关系 / 来源社区</div>
+                      <div>评级 / 履约</div>
+                      <div className="text-right">操作</div>
+                    </div>
+
+                    <div className="divide-y divide-slate-200/75">
+                      {displayedTeamExperts.map(({ membership, expert, ownedAgents }, rowIndex) => {
+                        const sourceZoneName = getZoneName(membership.sourceZoneId) || '中文 AI 社区';
+                        const isMenuOpen = openActionMenuId === `exp_${expert.id}`;
+                        const openUpwards =
+                          displayedTeamExperts.length >= 3 &&
+                          rowIndex >= displayedTeamExperts.length - 2;
+                        const primaryAgent = ownedAgents[0];
+                        const roleMeta = PRINCIPAL_ROLE_META[expert.principalType];
+
+                        return (
+                          <div
+                            key={expert.id}
+                            className="px-2 py-4 hover:bg-slate-50/60 transition-colors flex flex-col gap-3.5 @[860px]:grid @[860px]:grid-cols-[minmax(0,1fr)_180px_124px_144px] @[860px]:items-center @[860px]:gap-4"
+                          >
+                            {/* Col 1: Principal Identity, Role Type, Domain Direction & Built-in Agents */}
+                            <div className="flex items-start gap-3.5 min-w-0">
+                              <EntityAvatar
+                                kind="human"
+                                code={expert.avatarInitials}
+                                accent={expert.avatarAccent}
+                                size="lg"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                                  <span className="text-sm font-bold text-slate-900">
+                                    {expert.name}
+                                  </span>
+                                  <span className={`font-semibold ${roleMeta.textCls}`}>
+                                    {roleMeta.label}
+                                  </span>
+                                  <span className="text-slate-300" aria-hidden="true">·</span>
+                                  <span className="text-slate-600">
+                                    方向：{AGENT_CATEGORY_LABELS[expert.category]}
+                                  </span>
+                                  <span className="text-slate-300" aria-hidden="true">·</span>
+                                  <span className="font-mono font-semibold text-violet-700">
+                                    {expert.ratingTier || 'A+'}级
+                                  </span>
+                                </div>
+
+                                <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-700">
+                                  <Briefcase className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <span className="truncate font-medium">
+                                    专注方向：{membership.outsourcingScope || expert.outsourcingDomain || expert.specialties[0] || ''}
+                                  </span>
+                                </div>
+
+                                <div className="mt-1.5 text-[11px] text-slate-500 truncate">
+                                  旗下 {ownedAgents.length} 个专家 Agent：
+                                  {ownedAgents.length > 0
+                                    ? ownedAgents.map((a) => displayEntityName(a.handle)).join('、')
+                                    : '按需配置'}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Col 2: Relation & Source Community */}
+                            <div className="flex items-center justify-between @[860px]:block text-xs">
+                              <span className="text-[11px] text-slate-400 @[860px]:hidden">关系 / 来源社区</span>
+                              <div>
+                                <div
+                                  className={`text-xs font-semibold ${
+                                    membership.relation === 'mutual_friend'
+                                      ? 'text-emerald-700'
+                                      : 'text-blue-700'
+                                  }`}
+                                >
+                                  {membership.relation === 'mutual_friend' ? '互关好友' : '项目合作'}
+                                </div>
+                                <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                  社区：{sourceZoneName}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Col 3: Rating & Track Record */}
+                            <div className="flex items-center justify-between @[860px]:block text-xs font-mono tabular-nums">
+                              <span className="text-[11px] font-sans text-slate-400 @[860px]:hidden">评级 / 履约</span>
+                              <div>
+                                <div className="font-semibold text-slate-900">
+                                  信誉 {expert.reputationScore}
+                                </div>
+                                <div className="text-[11px] text-slate-500 mt-0.5">
+                                  {expert.completedProjects} 交付
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Col 4: Contact Actions */}
+                            <div
+                              ref={isMenuOpen ? actionMenuContainerRef : undefined}
+                              className="relative flex items-center justify-end gap-1.5 shrink-0"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onOpenHumanDm) {
+                                    onOpenHumanDm(expert.id);
+                                  } else if (primaryAgent) {
+                                    onStartNegotiation(primaryAgent.id);
+                                  }
+                                }}
+                                className="w-[96px] inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-900 hover:text-white hover:border-slate-900 text-xs font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span>发起聊天</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenActionMenuId((prev) =>
+                                    prev === `exp_${expert.id}` ? null : `exp_${expert.id}`,
+                                  )
+                                }
+                                aria-label="主理更多操作"
+                                aria-expanded={isMenuOpen}
+                                className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                                  isMenuOpen
+                                    ? 'border-slate-400 bg-slate-100 text-slate-900'
+                                    : 'border-slate-200 bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                                }`}
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+
+                              {isMenuOpen && (
+                                <div
+                                  className={`absolute right-0 z-30 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 text-xs ${
+                                    openUpwards ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+                                  }`}
+                                >
+                                  <div className="px-3 py-1 text-[10px] font-semibold text-slate-400">
+                                    通讯录关系管理
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      onUpdateTeamExpertRelation(
+                                        expert.id,
+                                        membership.relation === 'mutual_friend'
+                                          ? 'project_collab'
+                                          : 'mutual_friend',
+                                      );
+                                    }}
+                                    className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                  >
+                                    <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                    <span>
+                                      {membership.relation === 'mutual_friend'
+                                        ? '标记为项目合作'
+                                        : '标记为互关好友'}
+                                    </span>
+                                  </button>
+
+                                  {primaryAgent && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionMenuId(null);
+                                        onStartNegotiation(primaryAgent.id);
+                                      }}
+                                      className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                    >
+                                      <MessageCircle className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                      <span>联系旗下 Agent</span>
+                                    </button>
+                                  )}
+
+                                  <div className="my-1 border-t border-slate-100" />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      onRemoveTeamExpert(expert.id);
+                                    }}
+                                    className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-red-50 transition-colors cursor-pointer text-red-600"
+                                  >
+                                    <UserMinus className="w-3.5 h-3.5 shrink-0" />
+                                    <span>解除关系</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+        {/* Unified Centered Modal: Single Entry for Adding / Editing Private or External Agents */}
+        <ModalShell
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          icon={<Cpu className="w-4 h-4 text-blue-600" />}
+          title={
+            editingId !== 'new'
+              ? `配置自建 Agent · ${displayEntityName(handle)}`
+              : '添加 Agent'
+          }
+          subtitle="基于已挂载/租用的节点与 CLI 切片配置自建专家 Agent，或引入市场租赁专家 Agent。"
+          maxWidthClass="max-w-xl"
+          onSubmit={
+            drawerMode === 'external' && editingId === 'new' ? undefined : handleSaveDrawer
+          }
+          footer={
+            drawerMode === 'external' && editingId === 'new' ? (
+              <>
+                <span className="text-[11px] text-slate-500">想按社区深度筛选或先议价？</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    if (externalCatFilter !== 'all') {
+                      onRecruitCategory(externalCatFilter);
+                    } else {
+                      onJumpToMarket();
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 cursor-pointer whitespace-nowrap"
+                >
+                  <span>去市场浏览更多</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="text-[11px] text-slate-500">
+                  {selectedCliFull
+                    ? '当前 CLI 沙箱已满，请先在节点页扩容'
+                    : '保存后立即同步至团队与项目可用列表'}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={selectedCliFull}
+                    className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed text-white cursor-pointer whitespace-nowrap"
+                  >
+                    {selectedCliFull
+                      ? '沙箱已满 · 请调大配额'
+                      : listedZoneIds.length > 0
+                        ? `保存并上架 (${listedZoneIds.length} 个社区)`
+                        : '保存自建 Agent'}
+                  </button>
+                </div>
+              </>
+            )
+          }
+        >
+          <div className="space-y-4">
+            {editingId === 'new' && (
+              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode('private')}
+                  className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    drawerMode === 'private'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  配置自建专家 Agent
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDrawerMode('external')}
+                  className={`py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                    drawerMode === 'external'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  租赁外部 Agent
+                </button>
+              </div>
+            )}
+
+            {drawerMode === 'external' && editingId === 'new' ? (
+              /* Mode B: Browse & Add External Agents by Category */
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <select
+                    value={externalCatFilter}
+                    onChange={(e) => setExternalCatFilter(e.target.value as 'all' | AgentCategory)}
+                    aria-label="筛选外雇 Agent 类目"
+                    className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  >
+                    {AGENT_CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {externalCandidates.length} 个可选节点
+                  </span>
+                </div>
+
+                <div className="space-y-2.5">
+                  {externalCandidates.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-500">
+                      该类目暂无外雇 Agent
+                    </div>
+                  ) : (
+                    externalCandidates.map((cand) => {
+                      const alreadyWorking = hiredIds.includes(cand.id);
+                      const candPricing = getAgentLeasePricing({
+                        runtimeAgent: cand.runtimeAgent,
+                        defaultModel: cand.defaultModel,
+                        capabilityTier: cand.performance.capabilityTier,
+                        ownership: cand.ownership,
+                        projectPriceUsd: cand.projectPriceUsd,
+                        monthlyLeaseUsd: cand.monthlyLeaseUsd,
+                      });
+                      return (
+                        <div
+                          key={cand.id}
+                          className="rounded-xl border border-slate-200 p-3.5 bg-white hover:border-slate-300 transition-colors space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <EntityAvatar
+                                kind="agent"
+                                code={cand.avatarCode}
+                                accent={cand.avatarAccent}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <AgentIdentityName
+                                  name={cand.handle}
+                                  runtime={cand.runtimeAgent}
+                                  model={cand.defaultModel}
+                                  showModel
+                                  className="text-xs font-bold text-slate-900"
+                                />
+                                <div className="text-[11px] text-slate-500 truncate mt-0.5 font-mono tabular-nums">
+                                  <span className="font-sans">{AGENT_CATEGORY_LABELS[cand.category]}</span> ·{' '}
+                                  {candPricing.rating.capability}级 · ${candPricing.monthlyUsd}/月
+                                </div>
+                              </div>
+                            </div>
+
+                            {alreadyWorking ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0 whitespace-nowrap">
+                                <Check className="w-3.5 h-3.5" />
+                                已在项目
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onLeaseAgent(cand.id, 'month', workspace.id)}
+                                className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] font-semibold text-white cursor-pointer shrink-0 whitespace-nowrap"
+                              >
+                                按月租赁
+                              </button>
+                            )}
+                          </div>
+
+                          <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
+                            {cand.title}
+                          </p>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* Mode A: Mount / Edit Private Agent */
+              <div className="space-y-4">
+                {/* Node & Installed Agent CLI Binding (from Agent Space) */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <Server className="w-3.5 h-3.5 text-blue-600" />
+                      <span>依托个人节点或社区共享节点</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setTeamSection('nodes');
+                      }}
+                      className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 cursor-pointer whitespace-nowrap"
+                    >
+                      管理节点 →
+                    </button>
+                  </div>
+
+                  <label className="block">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      承载节点（个人节点 / 社区共享节点）
+                    </span>
+                    <select
+                      value={hostNodeId}
+                      onChange={(e) => handleSelectHostNode(e.target.value)}
+                      className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    >
+                      <option value="">暂不绑定运行节点</option>
+                      <optgroup label="个人节点">
+                        {computeNodes.map((n) => {
+                          const nodeCap = n.installedClis
+                            .filter((c) => c.enabled)
+                            .reduce((s, c) => s + c.concurrency, 0);
+                          const nodeUsed = privateAgents.filter(
+                            (a) => a.id !== excludeEditingId && a.hostNodeId === n.id,
+                          ).length;
+                          return (
+                            <option key={n.id} value={n.id}>
+                              {n.name}（{n.origin === 'cloud' ? '云端租用' : '自有挂载'} · 沙箱{' '}
+                              {nodeUsed}/{nodeCap}）
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+                      {accessibleSharedNodes.length > 0 && (
+                        <optgroup label="社区共享节点">
+                          {accessibleSharedNodes.map((sn) => {
+                            const z = zoneMap.get(sn.zoneId);
+                            const myBound = privateAgents.filter(
+                              (a) => a.id !== excludeEditingId && a.hostNodeId === sn.id,
+                            ).length;
+                            return (
+                              <option key={sn.id} value={sn.id}>
+                                [{z?.shortCode || '共享'}·{z?.name || '社区'}] {sn.name}（共享沙箱{' '}
+                                {sn.usedSandboxes + myBound}/{sn.sharedSandboxQuota}）
+                              </option>
+                            );
+                          })}
+                        </optgroup>
+                      )}
+                    </select>
+                  </label>
+
+                  {selectedSharedNode && (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="rounded-lg bg-indigo-50/70 border border-indigo-200 px-3 py-2 text-[11px] text-indigo-900 flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">
+                          来自私有社区「{selectedSharedZone?.name || '私有社区'}」共享算力 ·{' '}
+                          {selectedSharedNode.osVersion} ({selectedSharedNode.cpuCores}C/
+                          {selectedSharedNode.memoryGb}G)
+                        </span>
+                        <span className="font-mono font-bold">
+                          共享沙箱 {selectedSharedUsed}/{selectedSharedNode.sharedSandboxQuota}
+                        </span>
+                      </div>
+
+                      {selectedSharedUsed >= selectedSharedNode.sharedSandboxQuota && (
+                        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            该社区共享节点的并发沙箱配额已满，请在「空间 → 团队 → 我的社区 → 主理人管理」调大配额。
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrawerOpen(false);
+                              if (selectedSharedZone) setManagedZoneId(selectedSharedZone.id);
+                              setTeamSection('collab_manage');
+                            }}
+                            className="font-semibold text-amber-950 underline hover:text-blue-700 cursor-pointer shrink-0"
+                          >
+                            前往空间管理
+                          </button>
+                        </div>
+                      )}
+
+                      <label className="block">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          选择该共享节点支持的 Agent CLI
+                        </span>
+                        <select
+                          value={runtimeAgent}
+                          onChange={(e) => {
+                            const nextRt = e.target.value;
+                            setRuntimeAgent(nextRt);
+                            setDefaultModel(getRuntimePreset(nextRt).models[0] || defaultModel);
+                          }}
+                          className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                        >
+                          {selectedSharedNode.supportedClis.map((cliName) => (
+                            <option key={cliName} value={cliName}>
+                              {cliName} CLI（空间共享配额）
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+
+                  {selectedHostNode && (
+                    <>
+                      {selectedHostNode.installedClis.length === 0 ? (
+                        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800 flex items-center justify-between gap-2">
+                          <span>该节点尚未配置 Agent CLI，请先安装 Claude Code / Antigravity / Codex。</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrawerOpen(false);
+                              setTeamSection('nodes');
+                            }}
+                            className="font-semibold underline whitespace-nowrap cursor-pointer"
+                          >
+                            去配置
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="block">
+                          <span className="text-[11px] font-semibold text-slate-600">
+                            选择该节点已配置的 Agent CLI（按并发沙箱上限分配）
+                          </span>
+                          <select
+                            value={hostCliId}
+                            onChange={(e) => handleSelectHostCli(e.target.value)}
+                            className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                          >
+                            {selectedHostNode.installedClis.map((cli) => {
+                              const used = getCliUsedSlots(
+                                selectedHostNode.id,
+                                cli.id,
+                                excludeEditingId,
+                              );
+                              const remaining = Math.max(0, cli.concurrency - used);
+                              const disabledOption = remaining <= 0 && cli.id !== hostCliId;
+                              return (
+                                <option key={cli.id} value={cli.id} disabled={disabledOption}>
+                                  {cli.runtimeAgent} CLI · 凭证 {cli.credentialLabel} · 沙箱 {used}/
+                                  {cli.concurrency}（{remaining > 0 ? `余 ${remaining} 席位` : '已满'}）
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </label>
+                      )}
+
+                      {selectedHostCli && selectedCliFull && (
+                        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 flex items-center justify-between gap-2">
+                          <span>
+                            该 CLI 并发沙箱已满（{selectedCliUsed}/{selectedHostCli.concurrency}），无法再绑定新的专家 Agent。
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrawerOpen(false);
+                              setTeamSection('nodes');
+                            }}
+                            className="font-semibold underline whitespace-nowrap cursor-pointer shrink-0"
+                          >
+                            调大沙箱数 →
+                          </button>
+                        </div>
+                      )}
+
+                      <label className="block">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          挂载的 Agent 共享存储（云存储）
+                        </span>
+                        <select
+                          value={storageVolumeId}
+                          onChange={(e) => setStorageVolumeId(e.target.value)}
+                          className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                        >
+                          <option value="">仅使用节点本地盘</option>
+                          {storageVolumes.map((v) => {
+                            const isMountedOnNode = selectedHostNode.mountedStorageIds.includes(v.id);
+                            return (
+                              <option key={v.id} value={v.id}>
+                                {v.name} ({v.quotaGb}GB)
+                                {isMountedOnNode ? ' · 节点已挂载' : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </label>
+
+                      {selectedHostCli && !selectedCliFull && (
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600 pt-0.5">
+                          <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                            <Terminal className="w-3 h-3 text-blue-600" />
+                            <span>{selectedHostCli.runtimeAgent} CLI</span>
+                          </span>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span className="font-mono text-slate-500">
+                            {selectedHostCli.credentialLabel}
+                          </span>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span className="font-mono text-emerald-700 font-semibold">
+                            并发沙箱 {selectedCliUsed}/{selectedHostCli.concurrency}（余{' '}
+                            {Math.max(0, selectedHostCli.concurrency - selectedCliUsed)} 席位）
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Concise Formula Summary: Expert = Node + CLI Base + Model + Skills */}
+                <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-0.5">
+                  <span className="font-semibold text-slate-700">专家配方：</span>
+                  <span>{selectedHostNode?.name || region || '未选节点'}</span>
+                  <span aria-hidden="true">+</span>
+                  <span className="font-semibold text-slate-800">{runtimeAgent}</span>
+                  <span aria-hidden="true">+</span>
+                  <span className="font-mono font-semibold text-blue-700">{defaultModel}</span>
+                  <span aria-hidden="true">+</span>
+                  <span>{installedSkillIds.length} 项 Skills</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">专家 Agent 名称</span>
+                    <input
+                      type="text"
+                      value={handle}
+                      onChange={(e) => setHandle(e.target.value)}
+                      required
+                      className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="text-xs font-medium text-slate-700">专业类目</span>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value as AgentCategory)}
+                      className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    >
+                      <option value="engineering">研发开发</option>
+                      <option value="product">产品策划</option>
+                      <option value="design">设计体验</option>
+                      <option value="architecture">架构审查</option>
+                      <option value="qa">测试质量</option>
+                      <option value="media">自媒体运营</option>
+                    </select>
+                  </label>
+
+                  {!selectedHostCli && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-slate-700">Agent CLI 底座</span>
+                      <select
+                        value={runtimeAgent}
+                        onChange={(e) => setRuntimeAgent(e.target.value)}
+                        className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                      >
+                        {AGENT_RUNTIME_PRESETS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <label className={`block ${selectedHostCli ? 'col-span-2' : ''}`}>
+                    <span className="text-xs font-medium text-slate-700">
+                      专家指定模型（独立于节点，同 CLI 可自由配旗舰或高速模型）
+                    </span>
+                    <select
+                      value={defaultModel}
+                      onChange={(e) => setDefaultModel(e.target.value)}
+                      className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    >
+                      {Array.from(
+                        new Set([
+                          defaultModel,
+                          'Claude Opus 5.5',
+                          'Claude Sonnet 5.5',
+                          'GPT-6.2',
+                          'Gemini 4 Neon',
+                          'Gemini 4 Flash',
+                          'DeepSeek-R2',
+                          'Qwen3-Coder-Max',
+                          ...getRuntimePreset(runtimeAgent).models,
+                        ]),
+                      ).map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block col-span-2">
+                    <span className="text-xs font-medium text-slate-700">核心能力定位</span>
+                    <input
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      required
+                      className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    />
+                  </label>
+
+                  <label className="block col-span-2">
+                    <span className="text-xs font-medium text-slate-700">
+                      对外项目挂牌价 (USD · 仅上架市场时生效，内部自用免租)
+                    </span>
+                    <input
+                      type="number"
+                      step="100"
+                      min="500"
+                      max="20000"
+                      value={projectPriceUsd}
+                      onChange={(e) => setProjectPriceUsd(Number(e.target.value))}
+                      className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    />
+                  </label>
+                </div>
+
+                {/* Multi-Zone Market Listing Selector */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      可选：对外上架社区服务市场（不选则仅私有自用）
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    {zones.map((z) => {
+                      const checked = listedZoneIds.includes(z.id);
+                      return (
+                        <label
+                          key={z.id}
+                          className={`flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                            checked
+                              ? 'bg-white border-blue-300'
+                              : 'bg-white/60 border-slate-200 hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleDrawerZone(z.id)}
+                              className="rounded border-slate-300 text-blue-600 focus:ring-blue-600/20"
+                            />
+                            <span
+                              className="w-5 h-5 rounded text-[10px] font-bold text-white inline-flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: z.accentColor }}
+                            >
+                              {z.shortCode}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-900 truncate">
+                              {z.name}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-500 shrink-0 whitespace-nowrap">
+                            {z.typeLabel}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Space Resources: Load / Unload Skills / MCP for this Agent */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <Blocks className="w-3.5 h-3.5 text-blue-600" />
+                      <span>
+                        加载 / 卸载空间 Skills / MCP（已加载 {installedSkillIds.length}）
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerOpen(false);
+                        setTeamSection('skills_purchase');
+                      }}
+                      className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 cursor-pointer whitespace-nowrap"
+                    >
+                      采购官方 Skills →
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    按「{AGENT_CATEGORY_LABELS[category]}」专长优先推荐资源库中已拥有或自建的 Skills / MCP，勾选加载、取消即卸载。
+                  </p>
+                  {ownedSpaceSkills.length === 0 ? (
+                    <div className="text-xs text-slate-400 py-1">
+                      空间库暂无可用 Skills / MCP，点击右上角前往购买平台官方能力包或新建自建包。
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto clean-scroll pr-0.5">
+                      {[...ownedSpaceSkills]
+                        .sort((a, b) => {
+                          const matchA = a.category === category ? 1 : 0;
+                          const matchB = b.category === category ? 1 : 0;
+                          return matchB - matchA;
+                        })
+                        .map((skill) => {
+                          const checked = installedSkillIds.includes(skill.id);
+                          const isDomainMatch = skill.category === category;
+                          return (
+                            <label
+                              key={skill.id}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+                                checked
+                                  ? 'bg-blue-50/70 border-blue-300'
+                                  : 'bg-white border-slate-200 hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleDrawerSpaceSkill(skill)}
+                                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-600/20"
+                                />
+                                <span className="px-1 py-0.5 rounded bg-slate-100 text-[9px] font-mono font-semibold text-slate-600 shrink-0">
+                                  {skill.kind === 'mcp' ? 'MCP' : 'SKILL'}
+                                </span>
+                                <span className="text-xs font-semibold text-slate-900 truncate">
+                                  {skill.name}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {isDomainMatch && (
+                                  <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                    {AGENT_CATEGORY_LABELS[category]}推荐
+                                  </span>
+                                )}
+                                <span className="text-[10px] text-slate-400">
+                                  {skill.origin === 'platform'
+                                    ? '平台官方'
+                                    : skill.origin === 'custom'
+                                      ? '自建'
+                                      : '社区'}
+                                </span>
+                              </div>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Capability Tags */}
+                <div>
+                  <span className="text-xs font-medium text-slate-700">能力标签</span>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5 mb-2">
+                    {skills.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 text-xs text-slate-800 border border-slate-200"
+                      >
+                        <span>{tag}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSkills((prev) => prev.filter((s) => s !== tag))}
+                          className="text-slate-400 hover:text-red-600 cursor-pointer"
+                          aria-label={`移除 ${tag}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newSkillInput}
+                      onChange={(e) => setNewSkillInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddSkill();
+                        }
+                      }}
+                      placeholder="添加技能标签..."
+                      className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddSkill}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 cursor-pointer whitespace-nowrap"
+                    >
+                      添加
+                    </button>
+                  </div>
+                </div>
+
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-700">节点简介</span>
+                  <textarea
+                    rows={3}
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    className="mt-1 w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  />
+                </label>
+
+                {aiAdvice && (
+                  <div className="px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900">
+                    AI 优化建议：{aiAdvice}
+                  </div>
+                )}
+                {aiError && (
+                  <div className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                    {aiError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleAiOptimize}
+                  disabled={aiOptimizing}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-blue-700 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{aiOptimizing ? 'AI 正在优化...' : 'AI 优化能力简介、标签与定价'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </ModalShell>
+
+      {/* Community Invite Agent Principal Modal */}
+      <ModalShell
+        open={inviteDrawerOpen}
+        onClose={() => setInviteDrawerOpen(false)}
+        icon={<UserPlus className="w-4 h-4 text-blue-600" />}
+        title="添加伙伴"
+        subtitle="按分类（FDE / AI Builder / OPC）与来源社区筛选好友或合作主理并收录至通讯录。"
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <select
+              value={invitePrincipalTypeFilter}
+              onChange={(e) =>
+                setInvitePrincipalTypeFilter(e.target.value as 'all' | PrincipalRoleType)
+              }
+              aria-label="筛选伙伴分类"
+              className="h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            >
+              {PRINCIPAL_ROLE_OPTIONS.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={inviteZoneFilter}
+              onChange={(e) => setInviteZoneFilter(e.target.value)}
+              aria-label="筛选来源社区"
+              className="h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            >
+              <option value="all">全部社区</option>
+              {zones.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={inviteRelation}
+              onChange={(e) => setInviteRelation(e.target.value as ExpertRelationType)}
+              aria-label="选择关系类型"
+              className="h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            >
+              <option value="project_collab">关系：项目合作</option>
+              <option value="mutual_friend">关系：互关好友</option>
+            </select>
+          </div>
+
+          <div className="divide-y divide-slate-200/75 border-t border-slate-200/75">
+            {inviteCandidates.map(({ expert, ownedAgents, membership }) => {
+              const zoneNames = expert.zoneIds
+                .map((id) => getZoneName(id))
+                .filter(Boolean)
+                .slice(0, 2)
+                .join(' / ');
+              const roleMeta = PRINCIPAL_ROLE_META[expert.principalType];
+
+              return (
+                <div
+                  key={expert.id}
+                  className="py-3 px-1 hover:bg-slate-50/70 transition-colors space-y-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <EntityAvatar
+                        kind="human"
+                        code={expert.avatarInitials}
+                        accent={expert.avatarAccent}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-bold text-slate-900">{expert.name}</span>
+                          <span className={`text-[11px] font-semibold ${roleMeta.textCls}`}>
+                            {roleMeta.label}
+                          </span>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span className="text-[11px] text-slate-500">
+                            {AGENT_CATEGORY_LABELS[expert.category]}
+                          </span>
+                          <span className="text-[10.5px] font-mono font-bold text-violet-700">
+                            {expert.ratingTier || 'A+'}级
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                          社区：{zoneNames} · 旗下 {ownedAgents.length} 个 Agent
+                        </div>
+                      </div>
+                    </div>
+
+                    {membership ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0 whitespace-nowrap">
+                        <Check className="w-3.5 h-3.5" />
+                        <span>{membership.relation === 'mutual_friend' ? '互关好友' : '项目合作'}</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onInviteTeamExpert({
+                            expertId: expert.id,
+                            relation: inviteRelation,
+                            sourceZoneId:
+                              inviteZoneFilter !== 'all' ? inviteZoneFilter : expert.zoneIds[0],
+                            outsourcingScope: expert.outsourcingDomain || expert.specialties[0] || '',
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] font-semibold text-white cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        {inviteRelation === 'mutual_friend' ? '互关加入' : '加入合作'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="text-[11px] text-slate-600 truncate pl-9">
+                    专注方向：{expert.outsourcingDomain || expert.specialties[0] || ''}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </ModalShell>
+    </div>
+  );
+}
