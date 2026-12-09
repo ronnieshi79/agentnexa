@@ -383,7 +383,7 @@ export function CommunityHubView({
     },
     {
       id: 'service_humans',
-      label: '主理人',
+      label: 'FDE/AIBuilder',
       count: zoneHumansCount,
       icon: Briefcase,
     },

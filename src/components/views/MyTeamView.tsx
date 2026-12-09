@@ -34,6 +34,8 @@ import { optimizeExpertProfile } from '../../services/api';
 import {
   AGENT_RUNTIME_PRESETS,
   AgentIdentityName,
+  EXPERT_RELATION_META,
+  EXPERT_RELATION_ORDER,
   EntityAvatar,
   LEASE_PERIOD_META,
   PRINCIPAL_ROLE_META,
@@ -695,14 +697,17 @@ export function MyTeamView({
   }, [allAgents, humanExperts, invitePrincipalTypeFilter, inviteZoneFilter, teamExperts]);
 
   const partnerRelationCounts = useMemo(() => {
+    let colleague = 0;
     let collab = 0;
     let friend = 0;
     teamExperts.forEach((m) => {
-      if (m.relation === 'mutual_friend') friend += 1;
+      if (m.relation === 'colleague') colleague += 1;
+      else if (m.relation === 'mutual_friend') friend += 1;
       else collab += 1;
     });
     return {
       all: teamExperts.length,
+      colleague,
       project_collab: collab,
       mutual_friend: friend,
     };
@@ -1214,7 +1219,7 @@ export function MyTeamView({
               setOpenActionMenuId(null);
             }}
             icon={<Users className="w-3.5 h-3.5" />}
-            label="伙伴"
+            label="我的伙伴"
             count={teamExperts.length}
           />
           <RailNavButton
@@ -1330,7 +1335,7 @@ export function MyTeamView({
                   onChange={setSearchKeyword}
                   placeholder={
                     teamSection === 'agents'
-                      ? '搜索 Agent 名称、底座、已加载 Skill 或所属主理...'
+                      ? '搜索 Agent 名称、底座、已加载 Skill 或所属 FDE/AIBuilder...'
                       : teamSection === 'nodes'
                         ? '搜索 Win11 / Linux / macOS 节点、CLI 或账号凭证...'
                         : teamSection === 'nodes_purchase'
@@ -1345,7 +1350,7 @@ export function MyTeamView({
                                   ? '搜索平台官方 Skill / MCP、底座或能力说明...'
                                   : teamSection === 'collab_my' || teamSection === 'collab_discover'
                                     ? '搜索社区名称、语言区域、领域或主理人...'
-                                    : '搜索伙伴（FDE / AI Builder / OPC）、专业方向或旗下 Agent...'
+                                    : '搜索我的伙伴（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
                   }
                   widthClass="flex-1 min-w-[160px] max-w-[300px]"
                 />
@@ -1510,8 +1515,13 @@ export function MyTeamView({
                     options={[
                       { id: 'all', label: '全部伙伴', hint: `${partnerRelationCounts.all}` },
                       {
+                        id: 'colleague',
+                        label: '同事',
+                        hint: `${partnerRelationCounts.colleague}`,
+                      },
+                      {
                         id: 'project_collab',
-                        label: '合作主理',
+                        label: '项目合作',
                         hint: `${partnerRelationCounts.project_collab}`,
                       },
                       {
@@ -1708,18 +1718,20 @@ export function MyTeamView({
             ) : (
               <>
                 <span className="hidden @[860px]:inline-flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums mr-1">
+                  <span>同事 {partnerRelationCounts.colleague}</span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
                   <span>FDE {principalTypeCounts.fde}</span>
                   <span className="text-slate-300" aria-hidden="true">·</span>
-                  <span>OPC {principalTypeCounts.opc}</span>
+                  <span>AIBuilder {principalTypeCounts.aibuilder}</span>
                   <span className="text-slate-300" aria-hidden="true">·</span>
-                  <span>AI Builder {principalTypeCounts.aibuilder}</span>
+                  <span>OPC {principalTypeCounts.opc}</span>
                 </span>
 
                 <button
                   type="button"
                   onClick={() => {
                     setDrawerOpen(false);
-                    setInviteRelation('project_collab');
+                    setInviteRelation('colleague');
                     setInviteDrawerOpen(true);
                   }}
                   className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
@@ -1742,7 +1754,7 @@ export function MyTeamView({
                   { id: 'agents' as const, label: 'Agents', count: `${teamRoster.length}`, icon: Cpu },
                   {
                     id: 'principals' as const,
-                    label: '伙伴',
+                    label: '我的伙伴',
                     count: `${teamExperts.length}`,
                     icon: Users,
                   },
@@ -2071,7 +2083,7 @@ export function MyTeamView({
                                 <div className="mt-1.5 space-y-1 text-[11px] text-slate-500">
                                   {agent.ownerHumanName && !isPrivate && (
                                     <div className="truncate text-slate-600">
-                                      <span className="text-slate-400">所属主理：</span>
+                                      <span className="text-slate-400">归属：</span>
                                       <span className="font-medium text-slate-700">
                                         {agent.ownerHumanName}
                                       </span>
@@ -2624,12 +2636,12 @@ export function MyTeamView({
                 )}
               </>
             ) : (
-              /* ================= UNIFIED PARTNERS DIRECTORY (伙伴通讯录：好友与合作主理) ================= */
+              /* ================= UNIFIED PARTNERS DIRECTORY (我的伙伴：同事、项目合作与好友) ================= */
               <>
                 <div className="flex items-center justify-between gap-3">
                   <div className="text-xs text-slate-500">
                     <span>
-                      伙伴通讯录 · 统一管理好友与合作主理，按 <strong className="text-indigo-700">FDE</strong> / <strong className="text-sky-700">AI Builder</strong> / <strong className="text-emerald-700">OPC</strong> 分类与专业方向快速协作
+                      我的伙伴 · 统一管理同事、项目合作与好友，按 <strong className="text-indigo-700">FDE</strong> / <strong className="text-sky-700">AIBuilder</strong> / <strong className="text-emerald-700">OPC</strong> 分类与专业方向快速协作
                     </span>
                   </div>
                   <div className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
@@ -2746,13 +2758,9 @@ export function MyTeamView({
                               <span className="text-[11px] text-slate-400 @[860px]:hidden">关系 / 来源社区</span>
                               <div>
                                 <div
-                                  className={`text-xs font-semibold ${
-                                    membership.relation === 'mutual_friend'
-                                      ? 'text-emerald-700'
-                                      : 'text-blue-700'
-                                  }`}
+                                  className={`text-xs font-semibold ${EXPERT_RELATION_META[membership.relation].textCls}`}
                                 >
-                                  {membership.relation === 'mutual_friend' ? '互关好友' : '项目合作'}
+                                  {EXPERT_RELATION_META[membership.relation].label}
                                 </div>
                                 <div className="text-[11px] text-slate-500 mt-0.5 truncate">
                                   社区：{sourceZoneName}
@@ -2800,7 +2808,7 @@ export function MyTeamView({
                                     prev === `exp_${expert.id}` ? null : `exp_${expert.id}`,
                                   )
                                 }
-                                aria-label="主理更多操作"
+                                aria-label="伙伴更多操作"
                                 aria-expanded={isMenuOpen}
                                 className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${
                                   isMenuOpen
@@ -2818,29 +2826,25 @@ export function MyTeamView({
                                   }`}
                                 >
                                   <div className="px-3 py-1 text-[10px] font-semibold text-slate-400">
-                                    通讯录关系管理
+                                    伙伴关系管理
                                   </div>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenActionMenuId(null);
-                                      onUpdateTeamExpertRelation(
-                                        expert.id,
-                                        membership.relation === 'mutual_friend'
-                                          ? 'project_collab'
-                                          : 'mutual_friend',
-                                      );
-                                    }}
-                                    className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
-                                  >
-                                    <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                    <span>
-                                      {membership.relation === 'mutual_friend'
-                                        ? '标记为项目合作'
-                                        : '标记为互关好友'}
-                                    </span>
-                                  </button>
+                                  {EXPERT_RELATION_ORDER.filter(
+                                    (rel) => rel !== membership.relation,
+                                  ).map((nextRel) => (
+                                    <button
+                                      key={nextRel}
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionMenuId(null);
+                                        onUpdateTeamExpertRelation(expert.id, nextRel);
+                                      }}
+                                      className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                    >
+                                      <UserCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                      <span>标记为{EXPERT_RELATION_META[nextRel].label}</span>
+                                    </button>
+                                  ))}
 
                                   {primaryAgent && (
                                     <button
@@ -3622,7 +3626,7 @@ export function MyTeamView({
         onClose={() => setInviteDrawerOpen(false)}
         icon={<UserPlus className="w-4 h-4 text-blue-600" />}
         title="添加伙伴"
-        subtitle="按分类（FDE / AI Builder / OPC）与来源社区筛选好友或合作主理并收录至通讯录。"
+        subtitle="按分类（FDE / AIBuilder / OPC）与来源社区筛选同事、项目合作或好友并收录至我的伙伴。"
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3.5">
@@ -3662,8 +3666,9 @@ export function MyTeamView({
               aria-label="选择关系类型"
               className="h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
             >
+              <option value="colleague">关系：同事</option>
               <option value="project_collab">关系：项目合作</option>
-              <option value="mutual_friend">关系：互关好友</option>
+              <option value="mutual_friend">关系：好友</option>
             </select>
           </div>
 
@@ -3712,7 +3717,7 @@ export function MyTeamView({
                     {membership ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0 whitespace-nowrap">
                         <Check className="w-3.5 h-3.5" />
-                        <span>{membership.relation === 'mutual_friend' ? '互关好友' : '项目合作'}</span>
+                        <span>{EXPERT_RELATION_META[membership.relation].label}</span>
                       </span>
                     ) : (
                       <button
@@ -3728,7 +3733,7 @@ export function MyTeamView({
                         }
                         className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] font-semibold text-white cursor-pointer shrink-0 whitespace-nowrap"
                       >
-                        {inviteRelation === 'mutual_friend' ? '互关加入' : '加入合作'}
+                        {EXPERT_RELATION_META[inviteRelation].actionLabel}
                       </button>
                     )}
                   </div>

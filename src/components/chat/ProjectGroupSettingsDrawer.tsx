@@ -598,8 +598,8 @@ export function ProjectGroupSettingsDrawer({
         open={addMemberOpen}
         onClose={() => setAddMemberOpen(false)}
         icon={<UserPlus className="w-4 h-4 text-blue-600" />}
-        title="添加 Agent / 伙伴"
-        subtitle={`将专家 Agent 或伙伴（FDE / AI Builder / OPC）拉入「${workspace.name}」项目群协同交付`}
+        title="添加 Agent / 我的伙伴"
+        subtitle={`将专家 Agent 或我的伙伴（同事 / FDE / AIBuilder / OPC）拉入「${workspace.name}」项目群协同交付`}
         maxWidthClass="max-w-lg"
         onSubmit={addTab === 'agent' ? handleConfirmAddAgent : undefined}
         footer={
@@ -668,7 +668,7 @@ export function ProjectGroupSettingsDrawer({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              伙伴 ({availableHumansToAdd.length})
+              我的伙伴 ({availableHumansToAdd.length})
             </button>
           </div>
 
@@ -746,7 +746,7 @@ export function ProjectGroupSettingsDrawer({
             )
           ) : availableHumansToAdd.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500">
-              团队伙伴均已加入本项目群，可在「空间 → 伙伴」添加更多 FDE / AI Builder / OPC 伙伴。
+              我的伙伴均已加入本项目群，可在「空间 → 我的伙伴」添加更多同事、FDE / AIBuilder / OPC 伙伴。
             </div>
           ) : (
             <div className="max-h-64 overflow-y-auto clean-scroll divide-y divide-slate-200/75 border-t border-slate-200/75">

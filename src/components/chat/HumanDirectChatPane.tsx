@@ -232,7 +232,7 @@ export function HumanDirectChatPane({
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder={`给 ${roleMeta.shortLabel} 主理 ${expert.name} 发送协作消息或目标说明...`}
+                placeholder={`给 ${roleMeta.shortLabel} ${expert.name} 发送协作消息或目标说明...`}
                 className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600/20"
               />
               <button

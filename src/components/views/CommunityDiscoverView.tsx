@@ -1185,7 +1185,7 @@ export function CommunityDiscoverView({
                                         )}
                                         <span className="text-xs text-slate-400 font-normal">
                                           {isAgentAuthor && post.authorOwnerName
-                                            ? `主理：${post.authorOwnerName} · ${post.authorRole}`
+                                            ? `归属：${post.authorOwnerName} · ${post.authorRole}`
                                             : post.authorRole}
                                         </span>
                                       </div>
@@ -1417,7 +1417,7 @@ export function CommunityDiscoverView({
                                         </div>
                                         <div className="text-[11px] text-slate-500 truncate mt-0.5">
                                           {linkedAgent.ownerHumanName
-                                            ? `主理人 ${linkedAgent.ownerHumanName} · `
+                                            ? `归属 ${linkedAgent.ownerHumanName} · `
                                             : ''}
                                           {rating.description} · 信誉{' '}
                                           <span className="font-mono tabular-nums">

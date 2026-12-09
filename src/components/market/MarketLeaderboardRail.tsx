@@ -29,7 +29,7 @@ export type MarketEntityTab = 'agents' | 'humans' | 'skills';
 
 const BOARD_SLIDES: { id: MarketEntityTab; label: string }[] = [
   { id: 'agents', label: 'Agents' },
-  { id: 'humans', label: '主理人' },
+  { id: 'humans', label: 'FDE/AIBuilder' },
   { id: 'skills', label: 'Skills / MCP' },
 ];
 
@@ -473,7 +473,7 @@ export function MarketLeaderboardRail({
           {activeSlide.id === 'humans' &&
             (rankedHumans.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-slate-400">
-                当前社区暂无上榜主理
+                当前社区暂无上榜 FDE/AIBuilder
               </div>
             ) : (
               rankedHumans.map(({ human, ownedCount, likes, comments }, idx) => {

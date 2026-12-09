@@ -75,7 +75,7 @@ export interface AgentLeaseRecord {
   firewallPolicy?: AgentSliceFirewallPolicy;
 }
 
-export type ExpertRelationType = 'project_collab' | 'mutual_friend';
+export type ExpertRelationType = 'colleague' | 'project_collab' | 'mutual_friend';
 
 export interface TeamExpertMembership {
   expertId: string;
@@ -94,7 +94,7 @@ export interface HumanExpert {
   id: string;
   name: string;
   title: string;
-  /** Agent 主理人角色类型：FDE 前线部署工程师 / OPC 一人公司主理 / AI Builder 超级创客 */
+  /** 角色分类：FDE / AIBuilder / OPC */
   principalType: PrincipalRoleType;
   /** 专业方向（研发开发 / 设计体验 / 产品策划 / 架构审查 / 测试质量 / 自媒体运营） */
   category: AgentCategory;

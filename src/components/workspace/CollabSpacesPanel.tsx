@@ -1013,7 +1013,7 @@ export function CollabSpacesPanel({
                   {
                     id: 'opc',
                     label: 'OPC 创业社区',
-                    desc: '适合一人公司、FDE 与独立开发者圈层运营',
+                    desc: '适合 OPC、FDE 与 AIBuilder 圈层运营',
                     defaultRegion: '中文 · OPC 社区',
                   },
                   {

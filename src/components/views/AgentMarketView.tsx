@@ -29,6 +29,7 @@ import {
   AgentIdentityName,
   DOMAIN_CATEGORY_LABELS,
   DOMAIN_CATEGORY_OPTIONS,
+  EXPERT_RELATION_META,
   EntityAvatar,
   LEASE_PERIOD_META,
   PRINCIPAL_ROLE_META,
@@ -866,7 +867,7 @@ export function AgentMarketView({
             <RailSectionLabel>服务类型</RailSectionLabel>
             {[
               { id: 'agents' as const, label: 'Agents', count: agents.length, icon: Cpu, tint: 'text-indigo-500' },
-              { id: 'humans' as const, label: '主理人', count: zoneHumansAllCount, icon: Briefcase, tint: 'text-emerald-600' },
+              { id: 'humans' as const, label: 'FDE/AIBuilder', count: zoneHumansAllCount, icon: Briefcase, tint: 'text-emerald-600' },
               { id: 'skills' as const, label: 'Skills / MCP', count: zoneSkillsAll.length, icon: Blocks, tint: 'text-amber-600' },
             ].map((item) => {
               const Icon = item.icon;
@@ -908,7 +909,7 @@ export function AgentMarketView({
                 widthClass="w-full sm:w-56 lg:w-64"
                 placeholder={
                   entityTab === 'humans'
-                    ? '搜索主理人（FDE / AI Builder / OPC）、专业方向或擅长领域...'
+                    ? '搜索 FDE / AIBuilder / OPC、专业方向或擅长领域...'
                     : entityTab === 'skills'
                       ? '搜索 Skill、MCP、适配底座...'
                       : '搜索 Agents、底座(CC/Codex/Qoder)...'
@@ -1055,12 +1056,12 @@ export function AgentMarketView({
                 {activeOwnerFilter && (
                   <div className="flex items-center gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium">
-                      <span>主理人：{activeOwnerFilter.name}</span>
+                      <span>归属：{activeOwnerFilter.name}</span>
                       <button
                         type="button"
                         onClick={() => setOwnerFilterId(null)}
                         className="text-emerald-600 hover:text-emerald-900 cursor-pointer"
-                        aria-label="清除主理人筛选"
+                        aria-label="清除归属筛选"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -1088,7 +1089,7 @@ export function AgentMarketView({
                         <span>AI 服务组合推荐</span>
                         <span aria-hidden="true">·</span>
                         <span className="text-blue-700 font-normal">
-                          具体费用需结合项目范围向主理人询价评估
+                          具体费用需结合项目范围向 FDE/AIBuilder 询价评估
                         </span>
                       </div>
                       <p className="text-xs text-slate-700 mt-0.5">{matchResult.summary}</p>
@@ -1116,7 +1117,7 @@ export function AgentMarketView({
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                   {[
                     { id: 'agents' as const, label: 'Agents', count: agents.length, icon: Cpu },
-                    { id: 'humans' as const, label: '主理人', count: zoneHumansAllCount, icon: Briefcase },
+                    { id: 'humans' as const, label: 'FDE/AIBuilder', count: zoneHumansAllCount, icon: Briefcase },
                     { id: 'skills' as const, label: 'Skills / MCP', count: zoneSkillsAll.length, icon: Blocks },
                   ].map((item) => {
                     const Icon = item.icon;
@@ -1258,7 +1259,7 @@ export function AgentMarketView({
                               {agent.ownerHumanName && (
                                 <>
                                   <span className="inline-flex items-center gap-1">
-                                    <span>主理 {agent.ownerHumanName}</span>
+                                    <span>归属 {agent.ownerHumanName}</span>
                                     {agent.ownerHumanId && (
                                       <button
                                         type="button"
@@ -1379,12 +1380,12 @@ export function AgentMarketView({
               </div>
             )}
 
-            {/* TAB 2: AGENT PRINCIPALS (FDE / OPC / AI Builder × 专业方向) */}
+            {/* TAB 2: FDE / AIBuilder / OPC */}
             {entityTab === 'humans' && (
               <div className="rounded-xl bg-white border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] divide-y divide-slate-100 px-5">
                 {zoneHumans.length === 0 ? (
                   <div className="py-12 text-center">
-                    <p className="text-sm font-medium text-slate-700">当前筛选条件下暂无匹配主理</p>
+                    <p className="text-sm font-medium text-slate-700">当前筛选条件下暂无匹配的 FDE / AIBuilder</p>
                     {hasActiveFilters && (
                       <button
                         type="button"
@@ -1480,14 +1481,14 @@ export function AgentMarketView({
 
                           <div className="flex items-center gap-2 shrink-0">
                             {human.isCurrentUser ? (
-                              <span className="text-[11px] text-slate-400">公开主理名片</span>
+                              <span className="text-[11px] text-slate-400">公开名片</span>
                             ) : (
                               <>
                                 {teamMember ? (
                                   <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 whitespace-nowrap">
                                     <UserCheck className="w-3.5 h-3.5" />
                                     <span>
-                                      {teamMember.relation === 'mutual_friend' ? '互关好友' : '项目合作'}
+                                      {EXPERT_RELATION_META[teamMember.relation].label}
                                     </span>
                                   </span>
                                 ) : (
@@ -2039,7 +2040,7 @@ export function AgentMarketView({
                       {drawerAgent.mcpTools.length} 个 MCP 工具链
                     </li>
                     <li>租期内项目群任务协同、代码/文档产物交付与租户可管理防火墙策略</li>
-                    <li>如需结果导向的整包交付，可随时向所属主理人 {drawerAgent.ownerHumanName || '主理人'} 发起沟通</li>
+                    <li>如需结果导向的整包交付，可随时向所属 FDE/AIBuilder {drawerAgent.ownerHumanName || ''} 发起沟通</li>
                   </ul>
                 </div>
               </div>
@@ -2047,7 +2048,7 @@ export function AgentMarketView({
               <div className="flex-1 min-h-0 flex flex-col">
                 <div className="px-4 py-2 bg-blue-50/70 border-b border-blue-100 text-[11px] text-blue-900 flex items-center justify-between gap-2">
                   <span>
-                    当前对接所属专家 <strong>{drawerAgent.ownerHumanName || '官方服务主理人'}</strong>，支持租赁答疑、方案讨论与合作评估
+                    当前对接所属 FDE/AIBuilder <strong>{drawerAgent.ownerHumanName || '官方专家'}</strong>，支持租赁答疑、方案讨论与合作评估
                   </span>
                 </div>
 
@@ -2066,7 +2067,7 @@ export function AgentMarketView({
                         drawerAgent.runtimeAgent,
                         drawerAgent.defaultModel,
                       )}{' '}
-                      的所属主理
+                      的所属 FDE/AIBuilder
                       {drawerAgent.ownerHumanName ? ` ${drawerAgent.ownerHumanName}` : ''}。该
                       Agent 评级为 {rating.capability} 级（月租 ${pricing.monthlyUsd}/月，支持周租与季租），可以直接在「按期租赁」一键启用；如果需要方案探讨或由我带队合作，欢迎直接说明场景与目标。
                     </div>
@@ -2320,7 +2321,7 @@ export function AgentMarketView({
                   type="button"
                   onClick={() => setActiveDrawer(null)}
                   className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 cursor-pointer shrink-0"
-                  aria-label="关闭主理沟通"
+                  aria-label="关闭沟通"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2329,13 +2330,13 @@ export function AgentMarketView({
               {!drawerHuman.isCurrentUser && (
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] text-slate-500 truncate">
-                    可加入伙伴通讯录或邀请进入项目群协同
+                    可加入我的伙伴或邀请进入项目群协同
                   </span>
                   {drawerTeamMember ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
                       <UserCheck className="w-3.5 h-3.5" />
                       <span>
-                        已合作({drawerTeamMember.relation === 'mutual_friend' ? '互关好友' : '项目合作'})
+                        已添加({EXPERT_RELATION_META[drawerTeamMember.relation].label})
                       </span>
                     </span>
                   ) : (

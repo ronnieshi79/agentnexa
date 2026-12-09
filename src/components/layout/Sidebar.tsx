@@ -536,7 +536,7 @@ export function Sidebar({
       id: 'community',
       label: '社区',
       icon: Compass,
-      tooltip: '社区 · FDE / AI Builder / OPC 协作与服务市场',
+      tooltip: '社区 · FDE / AIBuilder / OPC 协作与服务市场',
     },
   ];
 
@@ -1015,7 +1015,7 @@ export function Sidebar({
                 <div className="min-w-0">
                   <div className="font-medium text-slate-800">发起伙伴单聊</div>
                   <div className="text-[10.5px] text-slate-400 truncate">
-                    1v1 对接好友与合作主理的目标协作
+                    1v1 对接同事、好友与项目合作伙伴
                   </div>
                 </div>
               </button>
@@ -1160,7 +1160,7 @@ export function Sidebar({
             onClose={() => setShowDmPicker(false)}
             icon={<MessageSquare className="w-4 h-4 text-blue-600" />}
             title="发起 1v1 单聊"
-            subtitle="选择在线伙伴（FDE / AI Builder / OPC）或专家 Agent 建立直连对话"
+            subtitle="选择在线伙伴（同事 / FDE / AIBuilder / OPC）或专家 Agent 建立直连对话"
             maxWidthClass="max-w-md"
           >
             <div className="space-y-3">

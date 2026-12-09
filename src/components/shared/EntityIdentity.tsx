@@ -1,5 +1,9 @@
 import { Bot, Cpu, FolderKanban, Terminal, User, Users } from 'lucide-react';
-import type { AgentCategory, PrincipalRoleType } from '../../types/agentnexus';
+import type {
+  AgentCategory,
+  ExpertRelationType,
+  PrincipalRoleType,
+} from '../../types/agentnexus';
 
 export const PRINCIPAL_ROLE_META: Record<
   PrincipalRoleType,
@@ -12,29 +16,60 @@ export const PRINCIPAL_ROLE_META: Record<
 > = {
   fde: {
     shortLabel: 'FDE',
-    label: 'FDE 前线工程师',
+    label: 'FDE',
     description: '面向一线业务场景，对话驱动方案拆解、系统落地与项目协同',
+    textCls: 'text-slate-600',
+  },
+  aibuilder: {
+    shortLabel: 'AIBuilder',
+    label: 'AIBuilder',
+    description: '围绕 AI 原生应用、机器人与智能体工具开展快速构建与运营探索',
     textCls: 'text-slate-600',
   },
   opc: {
     shortLabel: 'OPC',
-    label: 'OPC 一人公司',
-    description: '一人统筹多路异构 Agent 矩阵，独立推进产品交付与业务运营',
-    textCls: 'text-slate-600',
-  },
-  aibuilder: {
-    shortLabel: 'AI Builder',
-    label: 'AI Builder 创客',
-    description: '围绕 AI 原生应用、机器人与智能体工具开展快速构建与运营探索',
+    label: 'OPC',
+    description: '独立统筹多路异构 Agent 矩阵，推进产品交付与业务运营',
     textCls: 'text-slate-600',
   },
 };
 
 export const PRINCIPAL_ROLE_OPTIONS: { id: 'all' | PrincipalRoleType; label: string }[] = [
   { id: 'all', label: '全部类型' },
-  { id: 'fde', label: 'FDE 前线工程师' },
-  { id: 'opc', label: 'OPC 一人公司' },
-  { id: 'aibuilder', label: 'AI Builder 创客' },
+  { id: 'fde', label: 'FDE' },
+  { id: 'aibuilder', label: 'AIBuilder' },
+  { id: 'opc', label: 'OPC' },
+];
+
+export const EXPERT_RELATION_META: Record<
+  ExpertRelationType,
+  {
+    label: string;
+    actionLabel: string;
+    textCls: string;
+  }
+> = {
+  colleague: {
+    label: '同事',
+    actionLabel: '加为同事',
+    textCls: 'text-indigo-700',
+  },
+  project_collab: {
+    label: '项目合作',
+    actionLabel: '加入合作',
+    textCls: 'text-blue-700',
+  },
+  mutual_friend: {
+    label: '好友',
+    actionLabel: '加为好友',
+    textCls: 'text-emerald-700',
+  },
+};
+
+export const EXPERT_RELATION_ORDER: ExpertRelationType[] = [
+  'colleague',
+  'project_collab',
+  'mutual_friend',
 ];
 
 export const DOMAIN_CATEGORY_LABELS: Record<AgentCategory, string> = {

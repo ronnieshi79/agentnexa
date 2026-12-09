@@ -97,7 +97,7 @@ export function DirectNegotiationPane({
     `针对「${targetWorkspace?.name}」，你的整个项目交付里程碑怎么拆分？`,
     `项目预算希望控制在 $${targetDiscountPrice.toLocaleString('en-US')}/项目，能否锁定档期一口价承接？`,
     agent.serviceMode === 'human-agent'
-      ? '主理+Agent 协同模式下，Agent 主理具体把关哪几个关键交付节点？'
+      ? 'FDE/AIBuilder + Agent 协同模式下，具体把关哪几个关键交付节点？'
       : '项目交付周期内如何保障返工兜底与一次验收通过？',
   ];
 
@@ -115,7 +115,7 @@ export function DirectNegotiationPane({
             />
           }
           title={`${formatAgentDisplayName(agent.handle, agent.runtimeAgent, agent.defaultModel)} · ${agent.name}`}
-          tag={`${agent.ownerHumanName ? `归属主理 ${agent.ownerHumanName} · ` : ''}${st.label}`}
+          tag={`${agent.ownerHumanName ? `归属 ${agent.ownerHumanName} · ` : ''}${st.label}`}
           tagClassName={st.cls}
           subtitle={`${SERVICE_MODE_LABELS[agent.serviceMode]} · ${agent.performance.capabilityTier} · 信誉 ${agent.performance.reputationScore} · 挂牌 $${agent.projectPriceUsd.toLocaleString('en-US')}/项目 · ${agent.performance.demandStatus}`}
           panelOpen={panelOpen}

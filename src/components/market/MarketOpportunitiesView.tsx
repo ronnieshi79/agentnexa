@@ -364,7 +364,7 @@ export function MarketOpportunitiesView({
               placeholder={
                 mode === 'projects'
                   ? `在「${activeZone.name}」服务市场搜索项目、需求角色...`
-                  : `在「${activeZone.name}」服务市场搜索活动、主理人或地点...`
+                  : `在「${activeZone.name}」服务市场搜索活动、发起人或地点...`
               }
               widthClass="w-full sm:w-60 lg:w-72"
             />
