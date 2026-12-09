@@ -40,7 +40,6 @@ import {
   isCommunityCurrentUser,
   type MyCommentsFilter,
 } from '../community/MyCommentsPanel';
-import { PinnedPostsCarousel } from '../community/PinnedPostsCarousel';
 import { PostAdminMenu } from '../community/PostAdminMenu';
 import {
   AgentIdentityName,
@@ -279,7 +278,7 @@ export function CommunityDiscoverView({
   const [favoritesSubFilter, setFavoritesSubFilter] = useState<'all' | 'bookmarks' | 'likes'>('all');
   const [commentsSubFilter, setCommentsSubFilter] = useState<MyCommentsFilter>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
-  const [rankingTab, setRankingTab] = useState<'users' | 'posts'>('users');
+  const [rankingTab, setRankingTab] = useState<'posts' | 'users'>('posts');
   const [copiedSkillId, setCopiedSkillId] = useState<string | null>(null);
   const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
   const [replyTargets, setReplyTargets] = useState<
@@ -436,11 +435,6 @@ export function CommunityDiscoverView({
         return false;
       }).length,
     [followedSet, zonePosts],
-  );
-
-  const pinnedPosts = useMemo(
-    () => zonePosts.filter((p) => Boolean(p.pinned)),
-    [zonePosts],
   );
 
   const myPublishedCount = useMemo(
@@ -1792,13 +1786,7 @@ export function CommunityDiscoverView({
                 </div>
               </section>
 
-              {/* Right-Rail Compact Principal-Pinned Carousel */}
-              <PinnedPostsCarousel
-                pinnedPosts={pinnedPosts}
-                onFocusPost={(postId) => handleFocusPost(postId, false)}
-              />
-
-              {/* Invariant Activity Leaderboard: Active Members & Trending Feed */}
+              {/* Invariant Activity Leaderboard: Trending Posts & Active Members */}
               <section className="rounded-xl bg-white border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[13px] font-semibold text-slate-900 flex items-center gap-1.5">
@@ -1806,17 +1794,6 @@ export function CommunityDiscoverView({
                     <span>活跃排行</span>
                   </h3>
                   <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setRankingTab('users')}
-                      className={`px-2 py-0.5 rounded-md font-medium cursor-pointer transition-colors ${
-                        rankingTab === 'users'
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      成员
-                    </button>
                     <button
                       type="button"
                       onClick={() => setRankingTab('posts')}
@@ -1827,6 +1804,17 @@ export function CommunityDiscoverView({
                       }`}
                     >
                       热帖
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRankingTab('users')}
+                      className={`px-2 py-0.5 rounded-md font-medium cursor-pointer transition-colors ${
+                        rankingTab === 'users'
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      成员
                     </button>
                   </div>
                 </div>
