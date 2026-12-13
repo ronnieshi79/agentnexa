@@ -61,6 +61,10 @@ import {
   PRINCIPAL_ROLE_META,
 } from '../shared/EntityIdentity';
 import { ModalShell } from '../shared/UiPrimitives';
+import {
+  CommunityDynamicTicker,
+  type CommunityTickerItem,
+} from './CommunityDynamicTicker';
 
 const POST_DISTRIBUTION_META: {
   id: CommunityPostType;
@@ -108,6 +112,8 @@ const CLI_CHOICES = ['Claude Code', 'Antigravity', 'Codex', 'Gemini CLI', 'Qoder
 interface CollabSpaceManagePanelProps {
   zone: CommunityZone;
   canManage?: boolean;
+  isJoined?: boolean;
+  hasPendingApplication?: boolean;
   sharedNodes: SpaceSharedNode[];
   myComputeNodes: ComputeNode[];
   allAgents: ExpertAgent[];
@@ -118,6 +124,8 @@ interface CollabSpaceManagePanelProps {
   onBack?: () => void;
   onRequestDeleteZone?: (zone: CommunityZone) => void;
   onLeaveZone?: (zoneId: string) => void;
+  onToggleJoinZone?: (zoneId: string) => void;
+  onApplyToJoinZone?: (zoneId: string, note: string) => void;
   onEnterCommunity: (zoneId: string) => void;
   onEnterMarket?: (zoneId: string) => void;
   onInviteMember: (
@@ -189,6 +197,8 @@ interface CollabSpaceManagePanelProps {
 export function CollabSpaceManagePanel({
   zone,
   canManage = true,
+  isJoined = true,
+  hasPendingApplication = false,
   sharedNodes,
   myComputeNodes,
   allAgents,
@@ -199,6 +209,8 @@ export function CollabSpaceManagePanel({
   onBack,
   onRequestDeleteZone,
   onLeaveZone,
+  onToggleJoinZone,
+  onApplyToJoinZone,
   onEnterCommunity,
   onInviteMember,
   onUpdateMemberRole,
@@ -223,6 +235,11 @@ export function CollabSpaceManagePanel({
   const [serviceSubTab, setServiceSubTab] = useState<ServiceSubTab>('agents');
   const [copiedCode, setCopiedCode] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [showJoinBox, setShowJoinBox] = useState(false);
+  const [joinMethod, setJoinMethod] = useState<'invite' | 'apply'>('invite');
+  const [joinInviteDraft, setJoinInviteDraft] = useState(zone.inviteCode || '');
+  const [joinInviteError, setJoinInviteError] = useState<string | null>(null);
+  const [joinApplyNote, setJoinApplyNote] = useState('');
 
   // Invite code edit state
   const [editingCode, setEditingCode] = useState(false);
@@ -352,6 +369,182 @@ export function CollabSpaceManagePanel({
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [onlineAgents]);
 
+  const zoneOpenProjects = useMemo(
+    () => zoneProjects.filter((p) => p.zoneId === zone.id && p.status === 'open'),
+    [zone.id, zoneProjects],
+  );
+
+  // Unified multi-dimensional ticker items (governance actions + open projects + skills/MCP + posts + new members)
+  const tickerItems = useMemo<CommunityTickerItem[]>(() => {
+    const items: CommunityTickerItem[] = [];
+
+    const openCommunityOrJoin = () => {
+      if (isJoined && !zone.comingSoon) {
+        onEnterCommunity(zone.id);
+        return;
+      }
+      if (!isJoined && !zone.comingSoon && !hasPendingApplication) {
+        if (zone.kind === 'official') {
+          onToggleJoinZone?.(zone.id);
+        } else {
+          setShowJoinBox(true);
+          setJoinInviteDraft(zone.inviteCode || '');
+          setJoinInviteError(null);
+        }
+      }
+    };
+
+    const communityActionLabel = zone.comingSoon
+      ? '筹备中'
+      : isJoined
+        ? '进入社区'
+        : hasPendingApplication
+          ? '申请审批中'
+          : zone.kind === 'official'
+            ? '立即加入'
+            : '申请加入';
+
+    const canTriggerCommunityAction =
+      !zone.comingSoon && (isJoined || !hasPendingApplication);
+
+    // 1. Principal governance & ops alerts (highest priority)
+    if (canManage && pendingZoneApps.length > 0) {
+      const applicantPreview = pendingZoneApps
+        .slice(0, 2)
+        .map((a) => a.applicantName)
+        .join('、');
+      items.push({
+        id: `tick_apps_${zone.id}`,
+        dimension: 'todo',
+        label: '入驻申请',
+        title: `有 ${pendingZoneApps.length} 条社区入驻申请待审批`,
+        meta: applicantPreview ? `申请人：${applicantPreview}${pendingZoneApps.length > 2 ? ' 等' : ''}` : undefined,
+        urgent: true,
+        actionLabel: '去审批入驻',
+        actionTone: 'amber',
+        onAction: () => setActiveTab('members'),
+      });
+    }
+
+    if (canManage && offlineAgentCount > 0) {
+      items.push({
+        id: `tick_agent_offline_${zone.id}`,
+        dimension: 'todo',
+        label: '服务运维',
+        title: `${offlineAgentCount} 个社区 Agent 当前处于下线状态`,
+        meta: `在线 ${onlineAgentCount} / 共 ${publishedAgents.length}`,
+        actionLabel: '管理服务',
+        actionTone: 'slate',
+        onAction: () => {
+          setActiveTab('services');
+          setServiceSubTab('agents');
+        },
+      });
+    }
+
+    // 2. Open commercial projects
+    zoneOpenProjects.slice(0, 3).forEach((proj) => {
+      items.push({
+        id: `tick_proj_${proj.id}`,
+        dimension: 'project',
+        label: '新项目',
+        title: proj.title,
+        meta: `${proj.publisher} · 需 ${proj.requiredRoles.slice(0, 2).join(' / ')}`,
+        metric: `$${proj.budgetUsd.toLocaleString('en-US')} · ${proj.durationDays}天`,
+        actionLabel: communityActionLabel,
+        actionTone: isJoined ? 'blue' : 'slate',
+        onAction: canTriggerCommunityAction ? openCommunityOrJoin : undefined,
+      });
+    });
+
+    // 3. Skills / MCP releases
+    zoneSkills.slice(0, 2).forEach((sk) => {
+      items.push({
+        id: `tick_skill_${sk.id}`,
+        dimension: 'skill',
+        label: sk.kind === 'mcp' ? 'MCP 能力' : 'Skill 上新',
+        title: sk.name,
+        meta: sk.summary,
+        metric: `${sk.installs} 安装`,
+        actionLabel: canManage ? '管理能力' : communityActionLabel,
+        actionTone: canManage ? 'slate' : isJoined ? 'blue' : 'slate',
+        onAction: canManage
+          ? () => {
+              setActiveTab('services');
+              setServiceSubTab('skills');
+            }
+          : canTriggerCommunityAction
+            ? openCommunityOrJoin
+            : undefined,
+      });
+    });
+
+    // 4. Community shares, events, recommendations
+    zonePosts.slice(0, 3).forEach((post) => {
+      items.push({
+        id: `tick_post_${post.id}`,
+        dimension: 'share',
+        label: POST_TYPE_LABELS[post.type].label,
+        title: post.title,
+        meta: `${post.authorName} · ${post.createdAt}`,
+        metric: `${post.likes} 赞 · ${post.comments.length} 评`,
+        actionLabel: communityActionLabel,
+        actionTone: isJoined ? 'blue' : 'slate',
+        onAction: canTriggerCommunityAction ? openCommunityOrJoin : undefined,
+      });
+    });
+
+    // 5. Recent member joins
+    const recentMember =
+      members.find((m) => m.role !== 'owner') ||
+      (zoneHumans.find((h) => !h.isCurrentUser)
+        ? {
+            id: zoneHumans.find((h) => !h.isCurrentUser)!.id,
+            name: zoneHumans.find((h) => !h.isCurrentUser)!.name,
+            title: `${PRINCIPAL_ROLE_META[zoneHumans.find((h) => !h.isCurrentUser)!.principalType].shortLabel} · ${DOMAIN_CATEGORY_LABELS[zoneHumans.find((h) => !h.isCurrentUser)!.category]}`,
+            joinedAt: '近期加入',
+          }
+        : null);
+    if (recentMember) {
+      items.push({
+        id: `tick_mem_${recentMember.id}`,
+        dimension: 'member',
+        label: '新成员',
+        title: `${recentMember.name} 加入社区`,
+        meta: recentMember.title,
+        metric: recentMember.joinedAt,
+        actionLabel: canManage ? '查看成员' : communityActionLabel,
+        actionTone: canManage ? 'slate' : isJoined ? 'blue' : 'slate',
+        onAction: canManage
+          ? () => setActiveTab('members')
+          : canTriggerCommunityAction
+            ? openCommunityOrJoin
+            : undefined,
+      });
+    }
+
+    return items;
+  }, [
+    canManage,
+    hasPendingApplication,
+    isJoined,
+    members,
+    offlineAgentCount,
+    onEnterCommunity,
+    onToggleJoinZone,
+    onlineAgentCount,
+    pendingZoneApps,
+    publishedAgents.length,
+    zone.comingSoon,
+    zone.id,
+    zone.inviteCode,
+    zone.kind,
+    zoneHumans,
+    zoneOpenProjects,
+    zonePosts,
+    zoneSkills,
+  ]);
+
   const principalExpert = useMemo(
     () =>
       humanExperts.find(
@@ -395,7 +588,7 @@ export function CollabSpaceManagePanel({
       });
     }
 
-    if (canManage || memberAccessibleNodes.length > 0) {
+    if (canManage || (isJoined && memberAccessibleNodes.length > 0)) {
       tabs.push({
         id: 'nodes',
         label: '社区资源',
@@ -636,62 +829,187 @@ export function CollabSpaceManagePanel({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onEnterCommunity(zone.id)}
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
-            >
-              <span>进入社区</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-
-            {canManage && zone.createdByMe && onRequestDeleteZone && (
-              <button
-                type="button"
-                onClick={() => onRequestDeleteZone(zone)}
-                title="删除此私有社区"
-                className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-slate-400 cursor-pointer shrink-0 transition-colors"
-                aria-label="删除私有社区"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {!canManage && zone.kind === 'private' && onLeaveZone && (
-              confirmLeave ? (
-                <div className="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmLeave(false);
-                      onLeaveZone(zone.id);
-                    }}
-                    className="h-8 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-                  >
-                    确认退出
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmLeave(false)}
-                    className="h-8 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 cursor-pointer whitespace-nowrap"
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : (
+            {zone.comingSoon ? (
+              <span className="h-8 px-3 rounded-lg bg-slate-100 text-xs font-medium text-slate-400 inline-flex items-center whitespace-nowrap">
+                即将开放
+              </span>
+            ) : isJoined ? (
+              <>
                 <button
                   type="button"
-                  onClick={() => setConfirmLeave(true)}
-                  title="退出该私有社区"
-                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-xs font-medium text-slate-500 cursor-pointer whitespace-nowrap transition-colors"
+                  onClick={() => onEnterCommunity(zone.id)}
+                  className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>退出</span>
+                  <span>进入社区</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-              )
+
+                {canManage && zone.createdByMe && onRequestDeleteZone && (
+                  <button
+                    type="button"
+                    onClick={() => onRequestDeleteZone(zone)}
+                    title="删除此私有社区"
+                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-slate-400 cursor-pointer shrink-0 transition-colors"
+                    aria-label="删除私有社区"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {!canManage && zone.kind === 'private' && onLeaveZone && (
+                  confirmLeave ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmLeave(false);
+                          onLeaveZone(zone.id);
+                        }}
+                        className="h-8 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                      >
+                        确认退出
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmLeave(false)}
+                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 cursor-pointer whitespace-nowrap"
+                      >
+                        取消
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLeave(true)}
+                      title="退出该私有社区"
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-xs font-medium text-slate-500 cursor-pointer whitespace-nowrap transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>退出</span>
+                    </button>
+                  )
+                )}
+              </>
+            ) : hasPendingApplication ? (
+              <span className="h-8 px-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-700 inline-flex items-center whitespace-nowrap">
+                入驻申请待审批
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowJoinBox((prev) => !prev);
+                  setJoinInviteDraft(zone.inviteCode || '');
+                  setJoinInviteError(null);
+                }}
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>{showJoinBox ? '收起申请' : '申请 / 邀请码加入'}</span>
+              </button>
             )}
           </div>
         </div>
+
+        {/* Inline Join / Apply Panel for Unjoined Communities */}
+        {!isJoined && !zone.comingSoon && !hasPendingApplication && showJoinBox && (
+          <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-white border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJoinMethod('invite');
+                    setJoinInviteError(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                    joinMethod === 'invite'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  邀请码入驻
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJoinMethod('apply');
+                    setJoinInviteError(null);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${
+                    joinMethod === 'apply'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  提交申请审批
+                </button>
+              </div>
+              {zone.inviteCode && joinMethod === 'invite' && (
+                <span className="text-[11px] font-mono text-slate-500">
+                  示例邀请码：{zone.inviteCode}
+                </span>
+              )}
+            </div>
+
+            {joinMethod === 'invite' ? (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={joinInviteDraft}
+                    onChange={(e) => {
+                      setJoinInviteDraft(e.target.value);
+                      setJoinInviteError(null);
+                    }}
+                    placeholder="输入私有社区邀请码..."
+                    className="h-8 w-52 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const expected = (zone.inviteCode || '').trim().toUpperCase();
+                      const entered = joinInviteDraft.trim().toUpperCase();
+                      if (expected && entered !== expected) {
+                        setJoinInviteError(
+                          `邀请码不匹配，请输入 ${expected} 或切换至「提交申请审批」`,
+                        );
+                        return;
+                      }
+                      onToggleJoinZone?.(zone.id);
+                      setShowJoinBox(false);
+                    }}
+                    className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                  >
+                    验证并加入
+                  </button>
+                </div>
+                {joinInviteError && <p className="text-[11px] text-red-600">{joinInviteError}</p>}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={joinApplyNote}
+                  onChange={(e) => setJoinApplyNote(e.target.value)}
+                  placeholder="简要说明个人方向或希望参与的社区协作..."
+                  className="h-8 flex-1 min-w-[220px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onApplyToJoinZone?.(zone.id, joinApplyNote.trim() || '申请加入社区协同共创');
+                    setJoinApplyNote('');
+                    setShowJoinBox(false);
+                  }}
+                  className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                >
+                  提交申请
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Clean Role-Gated Internal Tab Strip (Zero Negative Margin -> Zero Clipping) */}
         <div className="px-5 border-t border-slate-100 bg-white flex items-center gap-6 overflow-x-auto clean-scroll">
@@ -733,49 +1051,8 @@ export function CollabSpaceManagePanel({
       {/* ================= TAB 0: COMMUNITY OVERVIEW (ALL MEMBERS) ================= */}
       {effectiveTab === 'overview' && (
         <div className="space-y-4">
-          {/* Principal-only compact governance action strip when there are pending items */}
-          {canManage && (pendingZoneApps.length > 0 || offlineAgentCount > 0) && (
-            <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700">
-                {pendingZoneApps.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-amber-900">
-                    <UserCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span>
-                      有 <strong className="font-mono tabular-nums">{pendingZoneApps.length}</strong> 条社区入驻申请待审批
-                    </span>
-                  </span>
-                )}
-                {offlineAgentCount > 0 && (
-                  <span className="text-slate-600">
-                    <strong className="font-mono tabular-nums text-slate-900">{offlineAgentCount}</strong> 个 Agent 当前下线
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                {pendingZoneApps.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('members')}
-                    className="font-semibold text-amber-800 hover:text-amber-950 cursor-pointer whitespace-nowrap"
-                  >
-                    去审批入驻 →
-                  </button>
-                )}
-                {offlineAgentCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('services');
-                      setServiceSubTab('agents');
-                    }}
-                    className="font-medium text-slate-700 hover:text-slate-950 cursor-pointer whitespace-nowrap"
-                  >
-                    管理服务 →
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
+          {/* Unified Multi-Dimensional Rotating Community Activity & Governance Strip (2-3 compact rows) */}
+          <CommunityDynamicTicker key={zone.id} items={tickerItems} />
 
           {/* 4-Column Tabular KPI Strip */}
           <section className="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
@@ -1013,6 +1290,7 @@ export function CollabSpaceManagePanel({
               </div>
             </section>
           </div>
+
         </div>
       )}
 

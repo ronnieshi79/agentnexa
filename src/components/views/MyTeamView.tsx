@@ -1263,19 +1263,12 @@ export function MyTeamView({
 
       {/* RIGHT WORKSPACE COLUMN: Top Search & Secondary Filters Aligned Flush with Roster Below */}
       <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 @container/view">
+        {teamSection !== 'collab_my' &&
+          teamSection !== 'collab_manage' &&
+          teamSection !== 'collab_discover' && (
         <ViewToolbar
           left={
             <>
-              {teamSection === 'collab_discover' && (
-                <button
-                  type="button"
-                  onClick={() => setTeamSection('collab_my')}
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 whitespace-nowrap cursor-pointer shrink-0"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>返回我的社区</span>
-                </button>
-              )}
               {teamSection === 'nodes_purchase' && (
                 <button
                   type="button"
@@ -1307,34 +1300,28 @@ export function MyTeamView({
                 </button>
               )}
 
-              {teamSection === 'collab_my' || teamSection === 'collab_manage' ? (
-                <span className="text-xs font-semibold text-slate-900">我的社区</span>
-              ) : (
-                <ToolbarSearch
-                  value={searchKeyword}
-                  onChange={setSearchKeyword}
-                  placeholder={
-                    teamSection === 'agents'
-                      ? '搜索 Agent 名称、底座、已加载 Skill 或所属 FDE/AIBuilder...'
-                      : teamSection === 'nodes'
-                        ? '搜索 Win11 / Linux / macOS 节点、CLI 或账号凭证...'
-                        : teamSection === 'nodes_purchase'
-                          ? '搜索云端节点规格、系统或适用场景...'
-                          : teamSection === 'storage'
-                            ? '搜索共享云存储名称、挂载节点或可用区...'
-                            : teamSection === 'storage_purchase'
-                              ? '搜索平台共享云存储套餐、容量或计费方式...'
-                              : teamSection === 'skills'
-                                ? '搜索已入库 Skill / MCP、slug 或适配底座...'
-                                : teamSection === 'skills_purchase'
-                                  ? '搜索平台官方 Skill / MCP、底座或能力说明...'
-                                  : teamSection === 'collab_discover'
-                                    ? '搜索社区名称、语言区域、领域或主理人...'
-                                    : '搜索合伙人（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
-                  }
-                  widthClass="flex-1 min-w-[160px] max-w-[300px]"
-                />
-              )}
+              <ToolbarSearch
+                value={searchKeyword}
+                onChange={setSearchKeyword}
+                placeholder={
+                  teamSection === 'agents'
+                    ? '搜索 Agent 名称、底座、已加载 Skill 或所属 FDE/AIBuilder...'
+                    : teamSection === 'nodes'
+                      ? '搜索 Win11 / Linux / macOS 节点、CLI 或账号凭证...'
+                      : teamSection === 'nodes_purchase'
+                        ? '搜索云端节点规格、系统或适用场景...'
+                        : teamSection === 'storage'
+                          ? '搜索共享云存储名称、挂载节点或可用区...'
+                          : teamSection === 'storage_purchase'
+                            ? '搜索平台共享云存储套餐、容量或计费方式...'
+                            : teamSection === 'skills'
+                              ? '搜索已入库 Skill / MCP、slug 或适配底座...'
+                              : teamSection === 'skills_purchase'
+                                ? '搜索平台官方 Skill / MCP、底座或能力说明...'
+                                : '搜索合伙人（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
+                }
+                widthClass="flex-1 min-w-[160px] max-w-[300px]"
+              />
 
               {teamSection === 'agents' ? (
                 <>
@@ -1444,18 +1431,6 @@ export function MyTeamView({
                     />
                   )}
                 </>
-              ) : teamSection === 'collab_my' || teamSection === 'collab_manage' ? null : teamSection === 'collab_discover' ? (
-                <ToolbarDropdown
-                  label="社区分类"
-                  value={collabKindFilter}
-                  defaultValue="all"
-                  onChange={setCollabKindFilter}
-                  options={[
-                    { id: 'all', label: '全部类型' },
-                    { id: 'private', label: '私有社区' },
-                    { id: 'official', label: '官方社区' },
-                  ]}
-                />
               ) : (
                 <>
                   <ToolbarDropdown
@@ -1624,34 +1599,6 @@ export function MyTeamView({
                 <Plus className="w-3.5 h-3.5" />
                 <span>自建 Skill / MCP</span>
               </button>
-            ) : teamSection === 'collab_my' ||
-              teamSection === 'collab_manage' ||
-              teamSection === 'collab_discover' ? (
-              <>
-                {teamSection !== 'collab_discover' && (
-                  <button
-                    type="button"
-                    onClick={() => setTeamSection('collab_discover')}
-                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 whitespace-nowrap cursor-pointer"
-                  >
-                    <Compass className="w-3.5 h-3.5 text-blue-600" />
-                    <span>发现社区</span>
-                    {discoverableUnjoinedCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-mono tabular-nums leading-none">
-                        {discoverableUnjoinedCount}
-                      </span>
-                    )}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setCreateZoneDrawerOpen(true)}
-                  className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>创建私有社区</span>
-                </button>
-              </>
             ) : (
               <>
                 <span className="hidden @[860px]:inline-flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums mr-1">
@@ -1680,9 +1627,18 @@ export function MyTeamView({
             )
           }
         />
+        )}
 
         {/* Scrollable Roster Canvas */}
-        <div className="flex-1 min-h-0 overflow-y-auto clean-scroll py-4 pr-0.5">
+        <div
+          className={`flex-1 min-h-0 overflow-y-auto clean-scroll pr-0.5 ${
+            teamSection === 'collab_my' ||
+            teamSection === 'collab_manage' ||
+            teamSection === 'collab_discover'
+              ? 'pb-4'
+              : 'py-4'
+          }`}
+        >
           <div className="w-full space-y-4">
             {/* Compact Narrow Strip (visible only when shell < 760px) */}
             <div className="@[760px]/shell:hidden space-y-2">
