@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   Cloud,
+  Compass,
   Copy,
   Cpu,
   FileText,
@@ -13,11 +14,13 @@ import {
   KeyRound,
   Laptop,
   LayoutGrid,
+  Link2,
   Lock,
   LogOut,
   Megaphone,
   Minus,
   Monitor,
+  MoreHorizontal,
   PauseCircle,
   Pin,
   PinOff,
@@ -122,6 +125,11 @@ interface CollabSpaceManagePanelProps {
   zoneProjects?: ZoneProjectOpportunity[];
   spaceApplications: SpaceJoinApplication[];
   onBack?: () => void;
+  /** Optional interactive community context-switcher title slot (Scheme 2 merged header) */
+  titleSwitcherSlot?: ReactNode;
+  moreZonesCount?: number;
+  onOpenMoreCommunities?: () => void;
+  onOpenCreateCommunity?: () => void;
   onRequestDeleteZone?: (zone: CommunityZone) => void;
   onLeaveZone?: (zoneId: string) => void;
   onToggleJoinZone?: (zoneId: string) => void;
@@ -207,6 +215,10 @@ export function CollabSpaceManagePanel({
   zoneProjects = [],
   spaceApplications,
   onBack,
+  titleSwitcherSlot,
+  moreZonesCount,
+  onOpenMoreCommunities,
+  onOpenCreateCommunity,
   onRequestDeleteZone,
   onLeaveZone,
   onToggleJoinZone,
@@ -234,12 +246,37 @@ export function CollabSpaceManagePanel({
   const [activeTab, setActiveTab] = useState<CommunityDetailTab>('overview');
   const [serviceSubTab, setServiceSubTab] = useState<ServiceSubTab>('agents');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [showJoinBox, setShowJoinBox] = useState(false);
   const [joinMethod, setJoinMethod] = useState<'invite' | 'apply'>('invite');
   const [joinInviteDraft, setJoinInviteDraft] = useState(zone.inviteCode || '');
   const [joinInviteError, setJoinInviteError] = useState<string | null>(null);
   const [joinApplyNote, setJoinApplyNote] = useState('');
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+        setConfirmLeave(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMoreMenuOpen(false);
+        setConfirmLeave(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreMenuOpen]);
 
   // Invite code edit state
   const [editingCode, setEditingCode] = useState(false);
@@ -648,6 +685,21 @@ export function CollabSpaceManagePanel({
     setTimeout(() => setCopiedCode(false), 1600);
   };
 
+  const handleCopyInviteLink = () => {
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://agentnexus.ai';
+    const inviteUrl = `${origin}/?community=${encodeURIComponent(zone.id)}${
+      zone.inviteCode ? `&invite=${encodeURIComponent(zone.inviteCode)}` : ''
+    }`;
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(inviteUrl).catch(() => {});
+    }
+    setCopiedInviteLink(true);
+    setTimeout(() => setCopiedInviteLink(false), 2000);
+  };
+
   const handleSaveInviteCode = () => {
     const clean = codeDraft.trim().toUpperCase();
     if (!clean || !onUpdateInviteCode) return;
@@ -775,17 +827,24 @@ export function CollabSpaceManagePanel({
     setShowNewSkillForm(false);
   };
 
+  const hasOverflowActions = Boolean(
+    !zone.comingSoon ||
+      onOpenCreateCommunity ||
+      (canManage && zone.createdByMe && onRequestDeleteZone) ||
+      (!canManage && isJoined && zone.kind === 'private' && onLeaveZone),
+  );
+
   return (
     <div className="space-y-4 pb-8">
-      {/* Unified Community Header & Role-Gated Internal Tab Bar */}
-      <section className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
-        <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Scheme 2 Single-Layer Merged Community Header: Switcher Title + Quiet Meta (Left) | More + Single Primary CTA + Overflow Menu (Right) */}
+      <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-xs pt-3.5 pb-3 border-b border-slate-200/80 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             {onBack && (
               <button
                 type="button"
                 onClick={onBack}
-                className="mt-0.5 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer shrink-0"
+                className="mt-0.5 inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>返回</span>
@@ -799,7 +858,11 @@ export function CollabSpaceManagePanel({
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <h2 className="text-base font-bold text-slate-950 truncate">{zone.name}</h2>
+                {titleSwitcherSlot ? (
+                  titleSwitcherSlot
+                ) : (
+                  <h2 className="text-base font-bold text-slate-950 truncate">{zone.name}</h2>
+                )}
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
                   {renderZoneKindIcon()}
                   <span>{zone.typeLabel}</span>
@@ -808,88 +871,43 @@ export function CollabSpaceManagePanel({
                 <span className="text-xs text-slate-500">
                   {zone.kind === 'official' ? '平台官方运营' : `主理人：${zone.principalName}`}
                 </span>
-                {canManage && zone.inviteCode && (
-                  <button
-                    type="button"
-                    onClick={handleCopyInvite}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[11px] font-mono font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
-                  >
-                    <KeyRound className="w-3 h-3" />
-                    <span>邀请码 {zone.inviteCode}</span>
-                    {copiedCode ? (
-                      <Check className="w-3 h-3 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-3 h-3" />
-                    )}
-                  </button>
-                )}
               </div>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed line-clamp-1">{zone.tagline}</p>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed line-clamp-1">
+                {zone.tagline}
+              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {onOpenMoreCommunities && (
+              <button
+                type="button"
+                onClick={onOpenMoreCommunities}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-950 hover:bg-slate-200/60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Compass className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <span>更多社区</span>
+                {typeof moreZonesCount === 'number' && moreZonesCount > 0 && (
+                  <span className="font-mono tabular-nums text-[11px] text-slate-400">
+                    +{moreZonesCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             {zone.comingSoon ? (
               <span className="h-8 px-3 rounded-lg bg-slate-100 text-xs font-medium text-slate-400 inline-flex items-center whitespace-nowrap">
                 即将开放
               </span>
             ) : isJoined ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onEnterCommunity(zone.id)}
-                  className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
-                >
-                  <span>进入社区</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-
-                {canManage && zone.createdByMe && onRequestDeleteZone && (
-                  <button
-                    type="button"
-                    onClick={() => onRequestDeleteZone(zone)}
-                    title="删除此私有社区"
-                    className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-slate-400 cursor-pointer shrink-0 transition-colors"
-                    aria-label="删除私有社区"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {!canManage && zone.kind === 'private' && onLeaveZone && (
-                  confirmLeave ? (
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setConfirmLeave(false);
-                          onLeaveZone(zone.id);
-                        }}
-                        className="h-8 px-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-                      >
-                        确认退出
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmLeave(false)}
-                        className="h-8 px-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 cursor-pointer whitespace-nowrap"
-                      >
-                        取消
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmLeave(true)}
-                      title="退出该私有社区"
-                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-xs font-medium text-slate-500 cursor-pointer whitespace-nowrap transition-colors"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>退出</span>
-                    </button>
-                  )
-                )}
-              </>
+              <button
+                type="button"
+                onClick={() => onEnterCommunity(zone.id)}
+                className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
+              >
+                <span>进入社区</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             ) : hasPendingApplication ? (
               <span className="h-8 px-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-700 inline-flex items-center whitespace-nowrap">
                 入驻申请待审批
@@ -908,14 +926,132 @@ export function CollabSpaceManagePanel({
                 <span>{showJoinBox ? '收起申请' : '申请 / 邀请码加入'}</span>
               </button>
             )}
+
+            {hasOverflowActions && (
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen((prev) => !prev);
+                    setConfirmLeave(false);
+                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={moreMenuOpen}
+                  aria-label="更多社区操作"
+                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </button>
+
+                {moreMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-1.5 w-48 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 z-30 text-xs"
+                  >
+                    {!zone.comingSoon && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleCopyInviteLink}
+                        className="w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-slate-700 hover:bg-slate-50 hover:text-slate-950 font-medium cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {copiedInviteLink ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Link2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          )}
+                          <span className={copiedInviteLink ? 'text-emerald-700 font-semibold' : ''}>
+                            {copiedInviteLink ? '已复制邀请链接' : '发送邀请链接'}
+                          </span>
+                        </span>
+                      </button>
+                    )}
+
+                    {onOpenCreateCommunity && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onOpenCreateCommunity();
+                        }}
+                        className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 hover:bg-slate-50 hover:text-slate-950 font-medium cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <span>创建私有社区</span>
+                      </button>
+                    )}
+
+                    {((canManage && zone.createdByMe && onRequestDeleteZone) ||
+                      (!canManage && isJoined && zone.kind === 'private' && onLeaveZone)) && (
+                      <div className="my-1 border-t border-slate-100" />
+                    )}
+
+                    {canManage && zone.createdByMe && onRequestDeleteZone && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          onRequestDeleteZone(zone);
+                        }}
+                        className="w-full px-3 py-2 text-left flex items-center gap-2 text-red-600 hover:bg-red-50 font-medium cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>删除此私有社区</span>
+                      </button>
+                    )}
+
+                    {!canManage && isJoined && zone.kind === 'private' && onLeaveZone && (
+                      confirmLeave ? (
+                        <div className="px-3 py-2 space-y-1.5">
+                          <div className="text-[11px] text-slate-500">确认退出该私有社区？</div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmLeave(false);
+                                setMoreMenuOpen(false);
+                                onLeaveZone(zone.id);
+                              }}
+                              className="flex-1 h-7 rounded-md bg-red-600 hover:bg-red-700 text-[11px] font-semibold text-white cursor-pointer"
+                            >
+                              确认退出
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmLeave(false)}
+                              className="h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-600 cursor-pointer"
+                            >
+                              取消
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => setConfirmLeave(true)}
+                          className="w-full px-3 py-2 text-left flex items-center gap-2 text-red-600 hover:bg-red-50 font-medium cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5 shrink-0" />
+                          <span>退出该私有社区</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
         {/* Inline Join / Apply Panel for Unjoined Communities */}
         {!isJoined && !zone.comingSoon && !hasPendingApplication && showJoinBox && (
-          <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 space-y-3">
+          <div className="rounded-xl border border-slate-200 bg-white px-5 py-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-white border border-slate-200">
+              <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 border border-slate-200/70">
                 <button
                   type="button"
                   onClick={() => {
@@ -1010,57 +1146,65 @@ export function CollabSpaceManagePanel({
             )}
           </div>
         )}
+      </div>
 
-        {/* Clean Role-Gated Internal Tab Strip (Zero Negative Margin -> Zero Clipping) */}
-        <div className="px-5 border-t border-slate-100 bg-white flex items-center gap-6 overflow-x-auto clean-scroll">
-          {visibleTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = effectiveTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'border-slate-900 text-slate-950 font-semibold'
-                    : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-                {tab.count && (
-                  <span
-                    className={`font-mono tabular-nums text-[11px] ${
-                      tab.alert
-                        ? 'text-amber-700 font-semibold'
-                        : active
-                          ? 'text-slate-600'
-                          : 'text-slate-400'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      {/* ================= UNIFIED SINGLE-CONTAINER WORKSPACE PANEL ================= */}
+      <section className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
+        {/* The ONLY horizontal tab bar on the page (auto-hidden when only 1 tab is permitted) */}
+        {visibleTabs.length > 1 && (
+          <div className="px-5 border-b border-slate-200/80 bg-white flex items-center gap-6 overflow-x-auto clean-scroll">
+            {visibleTabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = effectiveTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 py-3 border-b-2 text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'border-slate-900 text-slate-950 font-semibold'
+                      : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tab.label}</span>
+                  {tab.count && (
+                    <span
+                      className={`font-mono tabular-nums text-[11px] ${
+                        tab.alert
+                          ? 'text-amber-700 font-semibold'
+                          : active
+                            ? 'text-slate-600'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-      {/* ================= TAB 0: COMMUNITY OVERVIEW (ALL MEMBERS) ================= */}
-      {effectiveTab === 'overview' && (
-        <div className="space-y-4">
-          {/* Unified Multi-Dimensional Rotating Community Activity & Governance Strip (2-3 compact rows) */}
-          <CommunityDynamicTicker key={zone.id} items={tickerItems} />
+        {/* ================= TAB 0: COMMUNITY OVERVIEW (SEAMLESS HAIRLINE-DIVIDED CANVAS) ================= */}
+        {effectiveTab === 'overview' ? (
+          <div className="divide-y divide-slate-200/80">
+            {/* Band 1: Standalone Rotating Activity & Governance Component with Breathing Space */}
+            {tickerItems.length > 0 && (
+              <div className="px-5 py-4 bg-slate-50/40">
+                <CommunityDynamicTicker key={zone.id} items={tickerItems} />
+              </div>
+            )}
 
-          {/* 4-Column Tabular KPI Strip */}
-          <section className="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
-            <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+            {/* Band 2: 4-Column Tabular KPI Strip + Core Direction Sub-band */}
+            <div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
               <div className="px-5 py-3.5">
                 <div className="text-[11px] font-medium text-slate-500">社区成员</div>
                 <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-950">
-                  {(canManage ? members.length : zone.memberCount).toLocaleString('en-US')}
+                  {Math.max(zone.memberCount, members.length).toLocaleString('en-US')}
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-400 font-mono tabular-nums">
                   {canManage
@@ -1100,21 +1244,21 @@ export function CollabSpaceManagePanel({
                 </div>
               </div>
             </div>
-            <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-medium text-slate-700">核心方向：</span>
-                <span>{zone.focusDomains.join(' · ')}</span>
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {zone.regionCulture || (zone.kind === 'official' ? '官方默认社区' : '私有协作社区')}
+              <div className="px-5 py-2.5 bg-slate-50/60 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium text-slate-700">核心方向：</span>
+                  <span>{zone.focusDomains.join(' · ')}</span>
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  {zone.regionCulture || (zone.kind === 'official' ? '官方默认社区' : '私有协作社区')}
+                </div>
               </div>
             </div>
-          </section>
 
-          {/* 2-Column Clean Distributions: Principal & Member Roles | Content & Agent Distribution */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-            {/* Left: Principal Info & Member Role Distribution */}
-            <section className="rounded-xl border border-slate-200/80 bg-white p-5 space-y-5">
+            {/* Band 3: 2-Column Clean Distributions (Separated by Hairline Divider, Zero Nested Cards) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
+              {/* Left: Principal Info & Member Role Distribution */}
+              <div className="p-5 space-y-5">
               <div className="space-y-2.5">
                 <div className="text-xs font-semibold text-slate-500">社区主理人</div>
                 <div className="flex items-center gap-3">
@@ -1213,10 +1357,10 @@ export function CollabSpaceManagePanel({
                   })}
                 </div>
               </div>
-            </section>
+              </div>
 
-            {/* Right: Content & Agent Distribution */}
-            <section className="rounded-xl border border-slate-200/80 bg-white p-5 space-y-5">
+              {/* Right: Content & Agent Distribution */}
+              <div className="p-5 space-y-5">
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-500">社区内容分布</span>
@@ -1288,14 +1432,13 @@ export function CollabSpaceManagePanel({
                   </div>
                 )}
               </div>
-            </section>
+              </div>
+            </div>
           </div>
-
-        </div>
-      )}
-
-      {/* ================= TAB 1: MEMBERS & JOIN APPLICATIONS (PRINCIPAL/ADMIN) ================= */}
-      {canManage && effectiveTab === 'members' && (
+        ) : (
+          <div className="p-5 space-y-4">
+            {/* ================= TAB 1: MEMBERS & JOIN APPLICATIONS (PRINCIPAL/ADMIN) ================= */}
+            {canManage && effectiveTab === 'members' && (
         <div className="space-y-4">
           {/* Pending Join Applications Queue */}
           {pendingZoneApps.length > 0 && onResolveApplication && (
@@ -2663,6 +2806,9 @@ export function CollabSpaceManagePanel({
           )}
         </div>
       )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

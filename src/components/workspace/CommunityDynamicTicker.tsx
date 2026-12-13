@@ -36,9 +36,14 @@ const AUTO_ROTATE_MS = 5000;
 
 interface CommunityDynamicTickerProps {
   items: CommunityTickerItem[];
+  /** When true, renders edge-to-edge inside a unified parent panel without outer card border/radius */
+  embedded?: boolean;
 }
 
-export function CommunityDynamicTicker({ items }: CommunityDynamicTickerProps) {
+export function CommunityDynamicTicker({
+  items,
+  embedded = false,
+}: CommunityDynamicTickerProps) {
   const [slideIndex, setSlideIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
@@ -108,7 +113,11 @@ export function CommunityDynamicTicker({ items }: CommunityDynamicTickerProps) {
       aria-label="社区动态轮播"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
-      className="rounded-xl border border-slate-200/80 bg-white overflow-hidden flex items-stretch"
+      className={
+        embedded
+          ? 'bg-white flex items-stretch'
+          : 'rounded-lg border border-slate-200/90 bg-white overflow-hidden flex items-stretch'
+      }
     >
       {/* Direct 2-row rotating display area without extra header or tab layers */}
       <div className="flex-1 min-w-0 divide-y divide-slate-100">
