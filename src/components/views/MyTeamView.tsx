@@ -408,7 +408,6 @@ export function MyTeamView({
   const [ownershipTab, setOwnershipTab] = useState<TeamOwnershipTab>('all');
   const [partnerRelationFilter, setPartnerRelationFilter] = useState<'all' | ExpertRelationType>('all');
   const [principalTypeFilter, setPrincipalTypeFilter] = useState<'all' | PrincipalRoleType>('all');
-  const [expertZoneFilter, setExpertZoneFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<AgentWorkStatusFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | AgentCategory>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -427,9 +426,8 @@ export function MyTeamView({
   const [skillOriginFilter, setSkillOriginFilter] = useState<'all' | SkillOrigin>('all');
   const [skillCreateDrawerOpen, setSkillCreateDrawerOpen] = useState(false);
 
-  // Agent Communities (Agent 社区) state
+  // Agent Communities (我的社区) state
   const [collabKindFilter, setCollabKindFilter] = useState<'all' | 'official' | 'private'>('all');
-  const [collabRoleFilter, setCollabRoleFilter] = useState<'all' | 'managed' | 'joined'>('all');
   const [createZoneDrawerOpen, setCreateZoneDrawerOpen] = useState(false);
   const [internalManagedZoneId, setInternalManagedZoneId] = useState<string | null>(
     () =>
@@ -480,11 +478,10 @@ export function MyTeamView({
 
   // Space Expert Invite Slide-in Drawer State
   const [inviteDrawerOpen, setInviteDrawerOpen] = useState(false);
-  const [inviteZoneFilter, setInviteZoneFilter] = useState<string>('all');
   const [invitePrincipalTypeFilter, setInvitePrincipalTypeFilter] = useState<
     'all' | PrincipalRoleType
   >('all');
-  const [inviteRelation, setInviteRelation] = useState<ExpertRelationType>('mutual_friend');
+  const [inviteRelation, setInviteRelation] = useState<ExpertRelationType>('colleague');
 
   useEffect(() => {
     if (!openActionMenuId) return;
@@ -626,11 +623,6 @@ export function MyTeamView({
 
   const displayedTeamExperts = useMemo(() => {
     return teamExperts
-      .filter((m) =>
-        expertZoneFilter === 'all'
-          ? true
-          : (m.sourceZoneId || 'zone_public') === expertZoneFilter,
-      )
       .map((membership) => {
         const expert = humanExpertMap.get(membership.expertId);
         const ownedAgents = allAgents.filter(
@@ -674,7 +666,6 @@ export function MyTeamView({
   }, [
     allAgents,
     categoryFilter,
-    expertZoneFilter,
     humanExpertMap,
     normalizedQuery,
     partnerRelationFilter,
@@ -685,7 +676,6 @@ export function MyTeamView({
   const inviteCandidates = useMemo(() => {
     return humanExperts
       .filter((h) => !h.isCurrentUser)
-      .filter((h) => (inviteZoneFilter === 'all' ? true : h.zoneIds.includes(inviteZoneFilter)))
       .filter((h) =>
         invitePrincipalTypeFilter === 'all' ? true : h.principalType === invitePrincipalTypeFilter,
       )
@@ -694,7 +684,7 @@ export function MyTeamView({
         ownedAgents: allAgents.filter((a) => a.ownerHumanId === expert.id && a.isListedInMarket),
         membership: teamExperts.find((m) => m.expertId === expert.id) || null,
       }));
-  }, [allAgents, humanExperts, invitePrincipalTypeFilter, inviteZoneFilter, teamExperts]);
+  }, [allAgents, humanExperts, invitePrincipalTypeFilter, teamExperts]);
 
   const partnerRelationCounts = useMemo(() => {
     let colleague = 0;
@@ -807,11 +797,6 @@ export function MyTeamView({
 
     const matchingExperts = teamExperts
       .filter((m) => (partnerRelationFilter === 'all' ? true : m.relation === partnerRelationFilter))
-      .filter((m) =>
-        expertZoneFilter === 'all'
-          ? true
-          : (m.sourceZoneId || 'zone_public') === expertZoneFilter,
-      )
       .map((m) => humanExpertMap.get(m.expertId))
       .filter((exp): exp is HumanExpert => Boolean(exp))
       .filter((exp) =>
@@ -824,7 +809,6 @@ export function MyTeamView({
     });
     return counts;
   }, [
-    expertZoneFilter,
     externalHiredAgents,
     humanExpertMap,
     ownershipTab,
@@ -1219,7 +1203,7 @@ export function MyTeamView({
               setOpenActionMenuId(null);
             }}
             icon={<Users className="w-3.5 h-3.5" />}
-            label="我的伙伴"
+            label="合伙人"
             count={teamExperts.length}
           />
           <RailNavButton
@@ -1282,7 +1266,7 @@ export function MyTeamView({
         <ViewToolbar
           left={
             <>
-              {(teamSection === 'collab_discover' || teamSection === 'collab_manage') && (
+              {teamSection === 'collab_discover' && (
                 <button
                   type="button"
                   onClick={() => setTeamSection('collab_my')}
@@ -1323,12 +1307,8 @@ export function MyTeamView({
                 </button>
               )}
 
-              {teamSection === 'collab_manage' ? (
-                !activeManagedZone ? (
-                  <span className="text-xs font-medium text-slate-500">
-                    暂无你主理的私有社区，点击右侧创建
-                  </span>
-                ) : null
+              {teamSection === 'collab_my' || teamSection === 'collab_manage' ? (
+                <span className="text-xs font-semibold text-slate-900">我的社区</span>
               ) : (
                 <ToolbarSearch
                   value={searchKeyword}
@@ -1348,9 +1328,9 @@ export function MyTeamView({
                                 ? '搜索已入库 Skill / MCP、slug 或适配底座...'
                                 : teamSection === 'skills_purchase'
                                   ? '搜索平台官方 Skill / MCP、底座或能力说明...'
-                                  : teamSection === 'collab_my' || teamSection === 'collab_discover'
+                                  : teamSection === 'collab_discover'
                                     ? '搜索社区名称、语言区域、领域或主理人...'
-                                    : '搜索我的伙伴（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
+                                    : '搜索合伙人（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
                   }
                   widthClass="flex-1 min-w-[160px] max-w-[300px]"
                 />
@@ -1464,36 +1444,7 @@ export function MyTeamView({
                     />
                   )}
                 </>
-              ) : teamSection === 'collab_my' ? (
-                <>
-                  <ToolbarDropdown
-                    label="归属"
-                    value={collabRoleFilter}
-                    defaultValue="all"
-                    onChange={setCollabRoleFilter}
-                    options={[
-                      { id: 'all', label: '全部社区', hint: `${zones.length}` },
-                      { id: 'managed', label: '我主理的', hint: `${managedZones.length}` },
-                      {
-                        id: 'joined',
-                        label: '我加入的',
-                        hint: `${Math.max(0, zones.length - managedZones.length)}`,
-                      },
-                    ]}
-                  />
-                  <ToolbarDropdown
-                    label="社区分类"
-                    value={collabKindFilter}
-                    defaultValue="all"
-                    onChange={setCollabKindFilter}
-                    options={[
-                      { id: 'all', label: '全部类型' },
-                      { id: 'official', label: '官方社区' },
-                      { id: 'private', label: '私有社区' },
-                    ]}
-                  />
-                </>
-              ) : teamSection === 'collab_discover' ? (
+              ) : teamSection === 'collab_my' || teamSection === 'collab_manage' ? null : teamSection === 'collab_discover' ? (
                 <ToolbarDropdown
                   label="社区分类"
                   value={collabKindFilter}
@@ -1505,7 +1456,7 @@ export function MyTeamView({
                     { id: 'official', label: '官方社区' },
                   ]}
                 />
-              ) : teamSection === 'collab_manage' ? null : (
+              ) : (
                 <>
                   <ToolbarDropdown
                     label="关系"
@@ -1513,7 +1464,7 @@ export function MyTeamView({
                     defaultValue="all"
                     onChange={setPartnerRelationFilter}
                     options={[
-                      { id: 'all', label: '全部伙伴', hint: `${partnerRelationCounts.all}` },
+                      { id: 'all', label: '全部合伙人', hint: `${partnerRelationCounts.all}` },
                       {
                         id: 'colleague',
                         label: '同事',
@@ -1552,20 +1503,6 @@ export function MyTeamView({
                       label: cat.id === 'all' ? '全部方向' : cat.label,
                       hint: `${activeCategoryCounts[cat.id]}`,
                     }))}
-                  />
-                  <ToolbarDropdown
-                    label="社区"
-                    value={expertZoneFilter}
-                    defaultValue="all"
-                    onChange={setExpertZoneFilter}
-                    options={[
-                      { id: 'all', label: '全部社区', hint: `${teamExperts.length}` },
-                      ...zones.map((z) => ({
-                        id: z.id,
-                        label: z.name,
-                        hint: `${teamExperts.filter((m) => (m.sourceZoneId || 'zone_public') === z.id).length}`,
-                      })),
-                    ]}
                   />
                 </>
               )}
@@ -1737,7 +1674,7 @@ export function MyTeamView({
                   className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>添加伙伴</span>
+                  <span>添加合伙人</span>
                 </button>
               </>
             )
@@ -1754,7 +1691,7 @@ export function MyTeamView({
                   { id: 'agents' as const, label: 'Agents', count: `${teamRoster.length}`, icon: Cpu },
                   {
                     id: 'principals' as const,
-                    label: '我的伙伴',
+                    label: '合伙人',
                     count: `${teamExperts.length}`,
                     icon: Users,
                   },
@@ -1907,7 +1844,6 @@ export function MyTeamView({
                 spaceApplications={spaceApplications}
                 searchKeyword={searchKeyword}
                 kindFilter={collabKindFilter}
-                roleFilter={collabRoleFilter}
                 pendingApplicationsCount={pendingSpaceApplicationsCount}
                 onOpenAssistant={onOpenAssistant}
                 createDrawerOpen={createZoneDrawerOpen}
@@ -1939,6 +1875,9 @@ export function MyTeamView({
                 onDeletePost={onDeleteCommunityPost}
                 onCreatePost={onCreateCommunityPost}
                 marketSkills={marketSkills}
+                teamExperts={teamExperts}
+                onOpenHumanDm={onOpenHumanDm}
+                onInviteTeamExpert={onInviteTeamExpert}
                 onToggleZoneSkillDistribution={onToggleZoneSkillDistribution}
                 onCreateSpaceSkill={onCreateSpaceSkill}
               />
@@ -2636,27 +2575,26 @@ export function MyTeamView({
                 )}
               </>
             ) : (
-              /* ================= UNIFIED PARTNERS DIRECTORY (我的伙伴：同事、项目合作与好友) ================= */
+              /* ================= UNIFIED PARTNERS DIRECTORY (合伙人：同事、项目合作与好友) ================= */
               <>
                 <div className="flex items-center justify-between gap-3">
                   <div className="text-xs text-slate-500">
                     <span>
-                      我的伙伴 · 统一管理同事、项目合作与好友，按 <strong className="text-indigo-700">FDE</strong> / <strong className="text-sky-700">AIBuilder</strong> / <strong className="text-emerald-700">OPC</strong> 分类与专业方向快速协作
+                      合伙人 · 统一管理同事、项目合作与好友，按 <strong className="text-indigo-700">FDE</strong> / <strong className="text-sky-700">AIBuilder</strong> / <strong className="text-emerald-700">OPC</strong> 分类与专业方向快速协作
                     </span>
                   </div>
                   <div className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
-                    共 {displayedTeamExperts.length} 位伙伴
+                    共 {displayedTeamExperts.length} 位合伙人
                   </div>
                 </div>
 
                 {displayedTeamExperts.length === 0 ? (
                   <div className="py-14 text-center border border-dashed border-slate-300 rounded-xl bg-white space-y-3">
-                    <p className="text-sm font-medium text-slate-700">当前筛选下暂无伙伴</p>
+                    <p className="text-sm font-medium text-slate-700">当前筛选下暂无合伙人</p>
                     <div className="flex items-center justify-center gap-2">
                       {(partnerRelationFilter !== 'all' ||
                         principalTypeFilter !== 'all' ||
                         categoryFilter !== 'all' ||
-                        expertZoneFilter !== 'all' ||
                         searchKeyword.trim() !== '') && (
                         <button
                           type="button"
@@ -2664,7 +2602,6 @@ export function MyTeamView({
                             setPartnerRelationFilter('all');
                             setPrincipalTypeFilter('all');
                             setCategoryFilter('all');
-                            setExpertZoneFilter('all');
                             setSearchKeyword('');
                           }}
                           className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
@@ -2676,13 +2613,13 @@ export function MyTeamView({
                         type="button"
                         onClick={() => {
                           setDrawerOpen(false);
-                          setInviteRelation('project_collab');
+                          setInviteRelation('colleague');
                           setInviteDrawerOpen(true);
                         }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
-                        <span>添加伙伴</span>
+                        <span>添加合伙人</span>
                       </button>
                     </div>
                   </div>
@@ -2690,28 +2627,31 @@ export function MyTeamView({
                   <div className="border-t border-b border-slate-200/80 bg-white mb-16">
                     {/* Desktop Column Header */}
                     <div className="hidden @[860px]:grid @[860px]:grid-cols-[minmax(0,1fr)_180px_124px_144px] @[860px]:items-center @[860px]:gap-4 px-2 py-2.5 bg-[#FAFAFA] border-b border-slate-200/80 text-[11px] font-semibold text-slate-500">
-                      <div>伙伴（分类 · 专业方向）</div>
-                      <div>关系 / 来源社区</div>
+                      <div>合伙人（分类 · 专业方向）</div>
+                      <div>关系 / 参与项目</div>
                       <div>评级 / 履约</div>
                       <div className="text-right">操作</div>
                     </div>
 
                     <div className="divide-y divide-slate-200/75">
                       {displayedTeamExperts.map(({ membership, expert, ownedAgents }, rowIndex) => {
-                        const sourceZoneName = getZoneName(membership.sourceZoneId) || '中文 AI 社区';
                         const isMenuOpen = openActionMenuId === `exp_${expert.id}`;
                         const openUpwards =
                           displayedTeamExperts.length >= 3 &&
                           rowIndex >= displayedTeamExperts.length - 2;
                         const primaryAgent = ownedAgents[0];
                         const roleMeta = PRINCIPAL_ROLE_META[expert.principalType];
+                        const assignedProjects = workspaces.filter((w) =>
+                          (w.hiredExpertIds || []).includes(expert.id) ||
+                          membership.assignedWorkspaceIds.includes(w.id),
+                        );
 
                         return (
                           <div
                             key={expert.id}
                             className="px-2 py-4 hover:bg-slate-50/60 transition-colors flex flex-col gap-3.5 @[860px]:grid @[860px]:grid-cols-[minmax(0,1fr)_180px_124px_144px] @[860px]:items-center @[860px]:gap-4"
                           >
-                            {/* Col 1: Principal Identity, Role Type, Domain Direction & Built-in Agents */}
+                            {/* Col 1: Partner Identity, Role Type, Domain Direction & Built-in Agents */}
                             <div className="flex items-start gap-3.5 min-w-0">
                               <EntityAvatar
                                 kind="human"
@@ -2753,9 +2693,9 @@ export function MyTeamView({
                               </div>
                             </div>
 
-                            {/* Col 2: Relation & Source Community */}
+                            {/* Col 2: Relation & Active Projects (No community-origin tagging) */}
                             <div className="flex items-center justify-between @[860px]:block text-xs">
-                              <span className="text-[11px] text-slate-400 @[860px]:hidden">关系 / 来源社区</span>
+                              <span className="text-[11px] text-slate-400 @[860px]:hidden">关系 / 参与项目</span>
                               <div>
                                 <div
                                   className={`text-xs font-semibold ${EXPERT_RELATION_META[membership.relation].textCls}`}
@@ -2763,7 +2703,9 @@ export function MyTeamView({
                                   {EXPERT_RELATION_META[membership.relation].label}
                                 </div>
                                 <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                                  社区：{sourceZoneName}
+                                  {assignedProjects.length > 0
+                                    ? `参与 ${assignedProjects.length} 个项目`
+                                    : '当前待命协作'}
                                 </div>
                               </div>
                             </div>
@@ -2808,7 +2750,7 @@ export function MyTeamView({
                                     prev === `exp_${expert.id}` ? null : `exp_${expert.id}`,
                                   )
                                 }
-                                aria-label="伙伴更多操作"
+                                aria-label="合伙人更多操作"
                                 aria-expanded={isMenuOpen}
                                 className={`w-8 h-8 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer shrink-0 ${
                                   isMenuOpen
@@ -2826,7 +2768,7 @@ export function MyTeamView({
                                   }`}
                                 >
                                   <div className="px-3 py-1 text-[10px] font-semibold text-slate-400">
-                                    伙伴关系管理
+                                    合伙人关系管理
                                   </div>
 
                                   {EXPERT_RELATION_ORDER.filter(
@@ -3620,42 +3562,28 @@ export function MyTeamView({
           </div>
         </ModalShell>
 
-      {/* Community Invite Agent Principal Modal */}
+      {/* Add Partner Modal (Community-agnostic) */}
       <ModalShell
         open={inviteDrawerOpen}
         onClose={() => setInviteDrawerOpen(false)}
         icon={<UserPlus className="w-4 h-4 text-blue-600" />}
-        title="添加伙伴"
-        subtitle="按分类（FDE / AIBuilder / OPC）与来源社区筛选同事、项目合作或好友并收录至我的伙伴。"
+        title="添加合伙人"
+        subtitle="按分类（FDE / AIBuilder / OPC）筛选同事、项目合作或好友并收录至合伙人。"
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <select
               value={invitePrincipalTypeFilter}
               onChange={(e) =>
                 setInvitePrincipalTypeFilter(e.target.value as 'all' | PrincipalRoleType)
               }
-              aria-label="筛选伙伴分类"
+              aria-label="筛选合伙人分类"
               className="h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
             >
               {PRINCIPAL_ROLE_OPTIONS.map((role) => (
                 <option key={role.id} value={role.id}>
                   {role.label}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={inviteZoneFilter}
-              onChange={(e) => setInviteZoneFilter(e.target.value)}
-              aria-label="筛选来源社区"
-              className="h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            >
-              <option value="all">全部社区</option>
-              {zones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.name}
                 </option>
               ))}
             </select>
@@ -3674,11 +3602,6 @@ export function MyTeamView({
 
           <div className="divide-y divide-slate-200/75 border-t border-slate-200/75">
             {inviteCandidates.map(({ expert, ownedAgents, membership }) => {
-              const zoneNames = expert.zoneIds
-                .map((id) => getZoneName(id))
-                .filter(Boolean)
-                .slice(0, 2)
-                .join(' / ');
               const roleMeta = PRINCIPAL_ROLE_META[expert.principalType];
 
               return (
@@ -3708,8 +3631,8 @@ export function MyTeamView({
                             {expert.ratingTier || 'A+'}级
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                          社区：{zoneNames} · 旗下 {ownedAgents.length} 个 Agent
+                        <div className="text-[11px] text-slate-500 font-mono tabular-nums truncate mt-0.5">
+                          旗下 {ownedAgents.length} 个 Agent · 信誉 {expert.reputationScore} · {expert.completedProjects} 交付
                         </div>
                       </div>
                     </div>
@@ -3726,8 +3649,6 @@ export function MyTeamView({
                           onInviteTeamExpert({
                             expertId: expert.id,
                             relation: inviteRelation,
-                            sourceZoneId:
-                              inviteZoneFilter !== 'all' ? inviteZoneFilter : expert.zoneIds[0],
                             outsourcingScope: expert.outsourcingDomain || expert.specialties[0] || '',
                           })
                         }

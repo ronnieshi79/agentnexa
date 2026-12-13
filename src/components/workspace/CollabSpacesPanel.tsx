@@ -26,6 +26,7 @@ import type {
   CommunityZone,
   ComputeNode,
   ExpertAgent,
+  ExpertRelationType,
   HumanExpert,
   MarketSkill,
   NodeOsType,
@@ -34,6 +35,7 @@ import type {
   SpaceJoinApplication,
   SpaceMemberRole,
   SpaceSharedNode,
+  TeamExpertMembership,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
 import { ModalShell } from '../shared/UiPrimitives';
@@ -140,6 +142,15 @@ interface CollabSpacesPanelProps {
     pinnedBy?: string;
   }) => void;
   marketSkills?: MarketSkill[];
+  teamExperts?: TeamExpertMembership[];
+  onOpenHumanDm?: (expertId: string) => void;
+  onInviteTeamExpert?: (input: {
+    expertId: string;
+    relation: ExpertRelationType;
+    targetWorkspaceId?: string;
+    sourceZoneId?: string;
+    outsourcingScope?: string;
+  }) => void;
   onToggleZoneSkillDistribution?: (zoneId: string, skillId: string) => void;
   onCreateSpaceSkill?: (input: {
     name: string;
@@ -197,9 +208,23 @@ export function CollabSpacesPanel({
   onDeletePost,
   onCreatePost,
   marketSkills,
+  teamExperts = [],
+  onOpenHumanDm,
+  onInviteTeamExpert,
   onToggleZoneSkillDistribution,
   onCreateSpaceSkill,
 }: CollabSpacesPanelProps) {
+  // Parallel Community Workspace Tab Selection (managed vs joined)
+  const [selectedCommunityId, setSelectedCommunityId] = useState<string>(
+    () =>
+      managedZoneId ||
+      zones.find((z) => z.kind === 'private' && Boolean(z.createdByMe || z.isCurrentUserPrincipal))
+        ?.id ||
+      activeZoneId ||
+      zones[0]?.id ||
+      '',
+  );
+
   // Private community join inline state (invite code OR join application)
   const [joiningZoneId, setJoiningZoneId] = useState<string | null>(null);
   const [joinTab, setJoinTab] = useState<'invite' | 'apply'>('invite');
@@ -212,6 +237,12 @@ export function CollabSpacesPanel({
   const [openActionZoneId, setOpenActionZoneId] = useState<string | null>(null);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
   const [confirmDeleteZone, setConfirmDeleteZone] = useState<CommunityZone | null>(null);
+
+  useEffect(() => {
+    if (mode === 'manage' && managedZoneId) {
+      setSelectedCommunityId(managedZoneId);
+    }
+  }, [managedZoneId, mode]);
 
   useEffect(() => {
     if (!openActionZoneId) return;
@@ -376,6 +407,7 @@ export function CollabSpacesPanel({
     setNewTagline('');
     onChangeCreateDrawerOpen(false);
     if (newId) {
+      setSelectedCommunityId(newId);
       onOpenSpaceManage(newId);
     }
   };
@@ -389,44 +421,100 @@ export function CollabSpacesPanel({
   };
 
   const managedZones = zones.filter(isManagedZone);
-  const activeManagedZone =
-    managedZones.find((z) => z.id === managedZoneId) || managedZones[0] || null;
+  const joinedNonManagedZones = joinedList.filter((z) => !isManagedZone(z));
+  const orderedMyCommunities = [...managedZones, ...joinedNonManagedZones];
+  const activeCommunity =
+    orderedMyCommunities.find((z) => z.id === selectedCommunityId) ||
+    orderedMyCommunities[0] ||
+    null;
+
+  const getPendingCountForZone = (zoneId: string) =>
+    spaceApplications.filter((a) => a.zoneId === zoneId && a.status === 'pending').length;
 
   return (
-    <div className="space-y-5">
-      {mode === 'manage' ? (
-        activeManagedZone ? (
-          <div className="space-y-4">
-            {pendingApplicationsCount > 0 && onOpenAssistant && (
-              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="text-xs text-indigo-950">
-                  <span className="font-bold">
-                    有 {pendingApplicationsCount} 条私有社区入驻申请待审批
+    <div className="space-y-4">
+      {mode === 'my' || mode === 'manage' ? (
+        <div className="space-y-4">
+          {/* Flat Parallel Community Tab Bar (No Redundant Group Headers) */}
+          <nav
+            aria-label="我的社区切换"
+            className="flex items-center gap-4 border-b border-slate-200/90 overflow-x-auto clean-scroll"
+          >
+            {orderedMyCommunities.map((zone) => {
+              const active = activeCommunity?.id === zone.id;
+              const pendingCount = isManagedZone(zone) ? getPendingCountForZone(zone.id) : 0;
+              return (
+                <button
+                  key={zone.id}
+                  type="button"
+                  onClick={() => setSelectedCommunityId(zone.id)}
+                  className={`inline-flex items-center gap-1.5 pb-2.5 -mb-px border-b-2 text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'border-slate-900 text-slate-950 font-semibold'
+                      : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+                  }`}
+                >
+                  <span
+                    className="w-4 h-4 rounded text-[9px] font-bold text-white inline-flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: zone.accentColor }}
+                  >
+                    {zone.shortCode}
                   </span>
-                  <span className="text-indigo-800/80 ml-1.5">
-                    可在下方「成员管理」直接审批，或在「Nexa 助理」消息卡片一键处理。
-                  </span>
-                </div>
+                  <span>{zone.name}</span>
+                  {zone.kind === 'official' && (
+                    <span className="text-[10px] text-slate-400 font-normal">官方</span>
+                  )}
+                  {pendingCount > 0 && (
+                    <span className="font-mono tabular-nums text-[10px] font-semibold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded leading-none">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Active Community Body: Managed -> Direct Management Panel, Non-Managed -> Clean Overview Panel */}
+          {!activeCommunity ? (
+            <div className="py-16 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-3">
+              <p className="text-sm font-semibold text-slate-800">当前暂未加入任何社区</p>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                可发现并加入感兴趣的私有社区，或创建由你担任主理人的专属私有社区。
+              </p>
+              <div className="flex items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={onOpenAssistant}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-[11px] font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={onSwitchToDiscover}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
                 >
-                  <span>去 Nexa 助理查看</span>
-                  <ArrowUpRight className="w-3 h-3" />
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>发现更多社区</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeCreateDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>创建私有社区</span>
                 </button>
               </div>
-            )}
+            </div>
+          ) : (
             <CollabSpaceManagePanel
-              zone={activeManagedZone}
+              key={activeCommunity.id}
+              zone={activeCommunity}
+              canManage={isManagedZone(activeCommunity)}
               sharedNodes={sharedNodes}
               myComputeNodes={myComputeNodes}
               allAgents={agents}
               humanExperts={humanExperts}
               communityPosts={communityPosts}
+              zoneProjects={zoneProjects}
               spaceApplications={spaceApplications}
+              onRequestDeleteZone={setConfirmDeleteZone}
+              onLeaveZone={onToggleJoinZone}
               onEnterCommunity={onEnterZoneCommunity}
-              onEnterMarket={onEnterZoneMarket}
               onInviteMember={onInviteSpaceMember}
               onUpdateMemberRole={onUpdateSpaceMemberRole}
               onKickMember={onKickSpaceMember}
@@ -446,47 +534,18 @@ export function CollabSpacesPanel({
               onToggleZoneSkillDistribution={onToggleZoneSkillDistribution}
               onCreateSpaceSkill={onCreateSpaceSkill}
             />
-          </div>
-        ) : (
-          <div className="py-16 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-3">
-            <p className="text-sm font-semibold text-slate-800">
-              当前暂无你主理的私有社区
-            </p>
-            <p className="text-xs text-slate-500 max-w-md mx-auto">
-              官方社区由平台按语言区域统一运营；创建私有社区后，你作为社区主理人即可在此统一管理成员审批、社区共享资源、服务市场与内容公告。
-            </p>
-            <button
-              type="button"
-              onClick={() => onChangeCreateDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>创建私有社区</span>
-            </button>
-          </div>
-        )
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
-          {/* Concise Context Line explaining Official vs Private Agent Communities */}
+          {/* Concise Context Line for Discover Communities */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-slate-500">
-              {mode === 'my' ? (
-                <span>
-                  <strong className="text-slate-700">官方社区</strong>默认加入且无需申请（当前仅开放中文交流社区）；
-                  <strong className="text-slate-700">私有社区</strong>支持自建、邀请与申请加入，由主理人运营管理
-                </span>
-              ) : (
-                <span>
-                  浏览更多私有社区（支持邀请码直接入驻或提交加入申请），以及即将开放的多语言官方社区
-                </span>
-              )}
+              <span>
+                浏览更多私有社区（支持邀请码直接入驻或提交加入申请），以及即将开放的多语言官方社区
+              </span>
             </div>
             <div className="flex items-center gap-3 text-xs text-slate-400 shrink-0">
-              {mode === 'my' && (
-                <span className="hidden md:inline text-[11px] font-mono tabular-nums">
-                  官方 {joinedOfficialCount} · 私有 {joinedPrivateCount} · 我主理 {managedZones.length}
-                </span>
-              )}
               <span className="font-mono tabular-nums">共 {displayedZones.length} 个社区</span>
             </div>
           </div>
@@ -496,16 +555,6 @@ export function CollabSpacesPanel({
             <div className="py-14 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-3">
               <p className="text-sm font-medium text-slate-700">当前筛选下暂无匹配的社区</p>
               <div className="flex items-center justify-center gap-2">
-                {mode === 'my' && (
-                  <button
-                    type="button"
-                    onClick={onSwitchToDiscover}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
-                  >
-                    <Compass className="w-3.5 h-3.5" />
-                    <span>发现更多社区</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   onClick={() => onChangeCreateDrawerOpen(true)}

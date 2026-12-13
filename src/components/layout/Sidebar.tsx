@@ -1013,9 +1013,9 @@ export function Sidebar({
               >
                 <UserPlus className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <div className="min-w-0">
-                  <div className="font-medium text-slate-800">发起伙伴单聊</div>
+                  <div className="font-medium text-slate-800">发起合伙人单聊</div>
                   <div className="text-[10.5px] text-slate-400 truncate">
-                    1v1 对接同事、好友与项目合作伙伴
+                    1v1 对接同事、好友与项目合伙人
                   </div>
                 </div>
               </button>
@@ -1160,7 +1160,7 @@ export function Sidebar({
             onClose={() => setShowDmPicker(false)}
             icon={<MessageSquare className="w-4 h-4 text-blue-600" />}
             title="发起 1v1 单聊"
-            subtitle="选择在线伙伴（同事 / FDE / AIBuilder / OPC）或专家 Agent 建立直连对话"
+            subtitle="选择在线合伙人（同事 / FDE / AIBuilder / OPC）或专家 Agent 建立直连对话"
             maxWidthClass="max-w-md"
           >
             <div className="space-y-3">
@@ -1174,7 +1174,7 @@ export function Sidebar({
                       : 'text-slate-600'
                   }`}
                 >
-                  伙伴 ({availableDmHumans.length})
+                  合伙人 ({availableDmHumans.length})
                 </button>
                 <button
                   type="button"
@@ -1192,7 +1192,7 @@ export function Sidebar({
               {dmPickerTab === 'human' ? (
                 availableDmHumans.length === 0 ? (
                   <div className="text-xs text-slate-500 py-6 text-center">
-                    所有在线伙伴均已建立单聊。
+                    所有在线合伙人均已建立单聊。
                   </div>
                 ) : (
                   <div className="max-h-64 overflow-y-auto clean-scroll divide-y divide-slate-100 border border-slate-200 rounded-xl">

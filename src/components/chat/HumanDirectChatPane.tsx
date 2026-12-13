@@ -253,7 +253,7 @@ export function HumanDirectChatPane({
         <aside className="fixed inset-y-0 right-0 z-30 lg:static lg:z-auto w-[320px] max-w-[88vw] shrink-0 border-l border-slate-200/80 bg-[#FAFAFA] flex flex-col h-full shadow-2xl lg:shadow-none">
           <div className="px-4 py-3 border-b border-slate-200/80 bg-[#FAFAFA] shrink-0">
             <div className="text-xs font-bold text-slate-900">
-              伙伴档案 · <span className={roleMeta.textCls}>{roleMeta.shortLabel}</span>
+              合伙人档案 · <span className={roleMeta.textCls}>{roleMeta.shortLabel}</span>
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
               方向：{DOMAIN_CATEGORY_LABELS[expert.category]} · 可直达其统筹的专家 Agent 或关联项目群

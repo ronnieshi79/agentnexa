@@ -149,24 +149,7 @@ export default function App() {
       );
     }
 
-    // 2. Inside AGN空间 -> Agent 社区主理人管理 -> Managed Community Dropdown Switcher
-    if (
-      store.activeView === 'team' &&
-      teamBreadcrumbCtx.section === 'collab_manage' &&
-      activeManagedZone
-    ) {
-      return (
-        <ZoneSelectorDropdown
-          variant="topbar"
-          zones={managedZones}
-          activeZoneId={activeManagedZone.id}
-          onSelectZone={setManagedZoneId}
-          getZoneStat={getZoneStat}
-        />
-      );
-    }
-
-    // 3. Inside 聊天对话 / 任务会话 -> Project Group Chat or Task Session -> Project Dropdown Switcher
+    // 2. Inside 聊天对话 / 任务会话 -> Project Group Chat or Task Session -> Project Dropdown Switcher
     if (store.activeView === 'chat') {
       const ch = store.activeChatChannel;
       if (ch.type === 'group') {
@@ -194,14 +177,7 @@ export default function App() {
     }
 
     return undefined;
-  }, [
-    activeManagedZone,
-    getZoneStat,
-    managedZones,
-    projectOptions,
-    store,
-    teamBreadcrumbCtx.section,
-  ]);
+  }, [getZoneStat, projectOptions, store]);
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-slate-50 text-slate-900">

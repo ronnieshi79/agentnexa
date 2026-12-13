@@ -1937,7 +1937,7 @@ export function WorkflowKanbanView({
                                 <>
                                   <span className="text-slate-300" aria-hidden="true">·</span>
                                   <span className="text-slate-500 truncate">
-                                    伙伴：{assignedExperts.map((e) => e.name).join('、')}
+                                    合伙人：{assignedExperts.map((e) => e.name).join('、')}
                                   </span>
                                 </>
                               )}
@@ -2049,7 +2049,7 @@ export function WorkflowKanbanView({
                           open={showProjectTeamPanel}
                           onClose={() => setShowProjectTeamPanel(false)}
                           title={`管理项目协作阵容 · ${focusedProject.name}`}
-                          subtitle="管理参与本项目的伙伴、专家 Agent 租期以及绑定的算力与存储资源"
+                          subtitle="管理参与本项目的合伙人、专家 Agent 租期以及绑定的算力与存储资源"
                           icon={<Users className="w-4 h-4 text-slate-700" />}
                           maxWidthClass="max-w-3xl"
                           footer={
@@ -2089,12 +2089,12 @@ export function WorkflowKanbanView({
                                 <div className="flex items-center justify-between gap-2">
                                   <h3 className="text-xs font-bold text-slate-900 inline-flex items-center gap-1.5">
                                     <Users className="w-3.5 h-3.5 text-emerald-600" />
-                                    <span>伙伴 ({assignedExperts.length})</span>
+                                    <span>合伙人 ({assignedExperts.length})</span>
                                   </h3>
                                 </div>
                                 {assignedExperts.length === 0 ? (
                                   <p className="text-xs text-slate-400 py-2">
-                                    暂未派驻伙伴，可从下方直接指派。
+                                    暂未派驻合伙人，可从下方直接指派。
                                   </p>
                                 ) : (
                                   <div className="divide-y divide-slate-200/70 border border-slate-200/80 rounded-lg bg-white">

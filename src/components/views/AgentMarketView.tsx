@@ -2330,7 +2330,7 @@ export function AgentMarketView({
               {!drawerHuman.isCurrentUser && (
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] text-slate-500 truncate">
-                    可加入我的伙伴或邀请进入项目群协同
+                    可加入合伙人或邀请进入项目群协同
                   </span>
                   {drawerTeamMember ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">

@@ -5126,10 +5126,6 @@ export function useAgentNexusStore() {
         );
       }
 
-      const sourceZoneName =
-        zones.find((z) => z.id === (input.sourceZoneId || expert.zoneIds[0] || activeZone.id))
-          ?.name || '中文 AI 社区';
-
       const relationLabel =
         input.relation === 'colleague'
           ? '同事'
@@ -5141,17 +5137,17 @@ export function useAgentNexusStore() {
         {
           id: `aud_exp_inv_${Date.now()}`,
           category: 'order',
-          title: `已将 ${expert.name} 加入我的伙伴（${relationLabel}）`,
+          title: `已将 ${expert.name} 加入合伙人（${relationLabel}）`,
           detail: targetProj
-            ? `来源社区：${sourceZoneName}；已同步派驻项目「${targetProj.name}」。`
-            : `来源社区：${sourceZoneName}；已加入「空间 → 我的伙伴」，可随时派驻项目。`,
+            ? `已同步派驻项目「${targetProj.name}」，可协同调度名下 Agents。`
+            : `已加入「空间 → 合伙人」，可随时直连沟通或派驻项目。`,
           severity: 'success',
           timestamp: ts,
         },
         ...prev,
       ]);
     },
-    [activeZone.id, humanExperts, workspaces, zones],
+    [activeZone.id, humanExperts, workspaces],
   );
 
   const assignExpertToWorkspace = useCallback(

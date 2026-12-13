@@ -525,7 +525,7 @@ export function AgentMark({
 /**
  * Crisp visual identity mark for Human Experts when shown alongside Agents.
  */
-export function HumanMark({ label = '伙伴' }: { label?: string }) {
+export function HumanMark({ label = '合伙人' }: { label?: string }) {
   return (
     <span
       title={label}
@@ -600,7 +600,7 @@ export function EntityAvatar({
   if (kind === 'human') {
     return (
       <div
-        title={title || '伙伴'}
+        title={title || '合伙人'}
         className={`${sizeCls} rounded-full flex items-center justify-center font-bold text-white shrink-0`}
         style={{ backgroundColor: accent }}
       >
