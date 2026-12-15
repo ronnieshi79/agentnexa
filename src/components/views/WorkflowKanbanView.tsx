@@ -112,8 +112,7 @@ interface WorkflowKanbanViewProps {
     name: string,
     goal: string,
     sourceZoneId?: string,
-    boundNodeIds?: string[],
-    storageVolumeId?: string,
+    backupStorageVolumeId?: string,
   ) => string;
   onRunTask: (taskId: string) => Promise<void>;
   onUpdateStatus: (taskId: string, status: TaskStatus) => void;
@@ -300,10 +299,7 @@ export function WorkflowKanbanView({
   const [projName, setProjName] = useState('');
   const [projGoal, setProjGoal] = useState('');
   const [projZoneId, setProjZoneId] = useState<string>(zones[0]?.id || 'zone_public');
-  const [projNodeId, setProjNodeId] = useState<string>(
-    computeNodes.find((n) => n.status === 'online')?.id || computeNodes[0]?.id || '',
-  );
-  const [projVolumeId, setProjVolumeId] = useState<string>(storageVolumes[0]?.id || '');
+  const [projVolumeId, setProjVolumeId] = useState<string>('');
 
   // Single-project Kanban filter & AI conversation task dispatch state
   const [kanbanAgentFilter, setKanbanAgentFilter] = useState<string>('all');
@@ -357,14 +353,7 @@ export function WorkflowKanbanView({
     () => new Map(teamExperts.map((m) => [m.expertId, m])),
     [teamExperts],
   );
-  const nodeMap = useMemo(() => new Map(computeNodes.map((n) => [n.id, n])), [computeNodes]);
   const volumeMap = useMemo(() => new Map(storageVolumes.map((v) => [v.id, v])), [storageVolumes]);
-
-  const getAnyNodeLabel = (nodeId: string): string | null => {
-    const personal = nodeMap.get(nodeId);
-    if (personal) return personal.name;
-    return null;
-  };
 
   const renderSpaceOwnershipBadge = (sourceZoneId?: string) => {
     const z = sourceZoneId ? zoneMap.get(sourceZoneId) : undefined;
@@ -789,7 +778,6 @@ export function WorkflowKanbanView({
       projName,
       projGoal,
       projZoneId || undefined,
-      projNodeId ? [projNodeId] : undefined,
       projVolumeId || undefined,
     );
     setProjName('');
@@ -1259,12 +1247,10 @@ export function WorkflowKanbanView({
                             ? 100
                             : 0;
 
-                      const boundNodeLabels = (proj.boundNodeIds || [])
-                        .map((id) => getAnyNodeLabel(id))
-                        .filter((v): v is string => Boolean(v));
-                      const boundVol = proj.storageVolumeId
-                        ? volumeMap.get(proj.storageVolumeId)
-                        : undefined;
+                      const backupVol =
+                        proj.backupArchiveEnabled && proj.backupStorageVolumeId
+                          ? volumeMap.get(proj.backupStorageVolumeId)
+                          : undefined;
                       const projUnsettled = settlements
                         .filter((s) => s.projectId === proj.id && s.status === 'unsettled')
                         .reduce((sum, s) => sum + s.amountUsd, 0);
@@ -1486,18 +1472,15 @@ export function WorkflowKanbanView({
 
                               <span className="text-slate-300" aria-hidden="true">·</span>
 
-                              <span className="truncate">
-                                算力：
-                                {boundNodeLabels.length > 0
-                                  ? boundNodeLabels.join('、')
-                                  : '自动调度节点'}
+                              <span className="truncate text-emerald-700">
+                                节点隔离协同
                               </span>
 
-                              {boundVol && (
+                              {backupVol && (
                                 <>
                                   <span className="text-slate-300" aria-hidden="true">·</span>
                                   <span className="font-mono tabular-nums">
-                                    存储：{boundVol.name} ({boundVol.usedGb}/{boundVol.quotaGb}GB)
+                                    私有归档：{backupVol.name} ({backupVol.usedGb}/{backupVol.quotaGb}GB)
                                   </span>
                                 </>
                               )}
@@ -1724,12 +1707,10 @@ export function WorkflowKanbanView({
                   const projMembers = agents.filter((a) =>
                     focusedProject.hiredAgentIds.includes(a.id),
                   );
-                  const boundNodeLabels = (focusedProject.boundNodeIds || [])
-                    .map((id) => getAnyNodeLabel(id))
-                    .filter((v): v is string => Boolean(v));
-                  const boundVol = focusedProject.storageVolumeId
-                    ? volumeMap.get(focusedProject.storageVolumeId)
-                    : undefined;
+                  const backupVol =
+                    focusedProject.backupArchiveEnabled && focusedProject.backupStorageVolumeId
+                      ? volumeMap.get(focusedProject.backupStorageVolumeId)
+                      : undefined;
                   const projUnsettled = settlements
                     .filter((s) => s.projectId === focusedProject.id && s.status === 'unsettled')
                     .reduce((sum, s) => sum + s.amountUsd, 0);
@@ -2039,20 +2020,15 @@ export function WorkflowKanbanView({
                           <div className="space-y-4">
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 p-3 rounded-lg bg-slate-50 border border-slate-200/80">
                               {renderSpaceOwnershipBadge(focusedProject.sourceZoneId)}
-                              <span className="inline-flex items-center gap-1">
-                                <Server className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                <span>
-                                  算力节点：
-                                  {boundNodeLabels.length > 0
-                                    ? boundNodeLabels.join('、')
-                                    : '自动调度节点'}
-                                </span>
+                              <span className="inline-flex items-center gap-1 text-emerald-700">
+                                <Server className="w-3.5 h-3.5 shrink-0" />
+                                <span>算力边界：节点隔离（各 Agent 独立宿主机运行）</span>
                               </span>
-                              {boundVol && (
+                              {backupVol && (
                                 <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                                   <Database className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                   <span>
-                                    {boundVol.name} ({boundVol.usedGb}/{boundVol.quotaGb}GB)
+                                    私有单向归档：{backupVol.name} ({backupVol.usedGb}/{backupVol.quotaGb}GB)
                                   </span>
                                 </span>
                               )}
@@ -2967,37 +2943,25 @@ export function WorkflowKanbanView({
             </select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">运行节点（空间基础设施）</label>
-              <select
-                value={projNodeId}
-                onChange={(e) => setProjNodeId(e.target.value)}
-                className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
-              >
-                <option value="">暂不指定运行节点</option>
-                {computeNodes.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name} ({n.cpuCores}C/{n.memoryGb}G)
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">挂载存储卷</label>
-              <select
-                value={projVolumeId}
-                onChange={(e) => setProjVolumeId(e.target.value)}
-                className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
-              >
-                <option value="">暂不指定存储卷</option>
-                {storageVolumes.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name} ({v.quotaGb}GB)
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700">
+              私有单向归档存储卷（可选 · 仅本空间可见）
+            </label>
+            <select
+              value={projVolumeId}
+              onChange={(e) => setProjVolumeId(e.target.value)}
+              className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
+            >
+              <option value="">不开启归档（仅保留在平台隔离工作区）</option>
+              {storageVolumes.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name} ({v.quotaGb}GB)
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-400">
+              项目不绑定宿主机算力节点，外聘 Agent 与内部 Agent 各自隔离运行；归档备份为单向同步。
+            </p>
           </div>
         </div>
       </ModalShell>

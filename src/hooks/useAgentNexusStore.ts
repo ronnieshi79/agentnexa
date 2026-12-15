@@ -17,6 +17,7 @@ import {
   INITIAL_PROJECT_PIPELINES,
   INITIAL_SETTLEMENTS,
   INITIAL_SPACE_APPLICATIONS,
+  INITIAL_SPACE_SHARE_GROUPS,
   INITIAL_STORAGE_VOLUMES,
   INITIAL_TASKS,
   INITIAL_TASK_SESSIONS,
@@ -74,6 +75,7 @@ import type {
   CliToolType,
   CommunityEvent,
   CommunityHubTab,
+  CommunityOverlayMode,
   CommunityPost,
   CommunityPostType,
   CommunityZone,
@@ -94,7 +96,6 @@ import type {
   PipelineHandoffMode,
   PlatformAuditLog,
   PlatformServiceCategory,
-  PrivateCommunityScope,
   ProjectAgentAssignment,
   ProjectArtifact,
   ProjectLifecycleStatus,
@@ -107,6 +108,7 @@ import type {
   SpaceJoinApplication,
   SpaceMember,
   SpaceMemberRole,
+  SpaceShareGroup,
   StorageBillingMode,
   StorageVolume,
   TaskSessionMessage,
@@ -371,7 +373,13 @@ export function useAgentNexusStore() {
     return [...INITIAL_PROJECT_ARTIFACTS, ...derived];
   });
   const [marketSkills, setMarketSkills] = useState<MarketSkill[]>(INITIAL_MARKET_SKILLS);
+  const [spaceShareGroups, setSpaceShareGroups] = useState<SpaceShareGroup[]>(
+    INITIAL_SPACE_SHARE_GROUPS,
+  );
   const [activeCommunityTab, setActiveCommunityTab] = useState<CommunityHubTab>('social_all');
+  const [communityOverlayMode, setCommunityOverlayMode] = useState<CommunityOverlayMode | null>(
+    null,
+  );
 
   const [dmBusyAgentId, setDmBusyAgentId] = useState<string | null>(null);
   const [dmError, setDmError] = useState<string | null>(null);
@@ -530,7 +538,7 @@ export function useAgentNexusStore() {
     () =>
       new Set(
         zones
-          .filter((z) => z.kind === 'private' && Boolean(z.createdByMe || z.isCurrentUserPrincipal))
+          .filter((z) => Boolean(z.createdByMe || z.isCurrentUserPrincipal))
           .map((z) => z.id),
       ),
     [zones],
@@ -601,6 +609,7 @@ export function useAgentNexusStore() {
     (zoneId?: string, subTab: CommunityHubTab = 'service_agents') => {
       if (zoneId) setActiveZoneId(zoneId);
       setActiveCommunityTab(subTab);
+      setCommunityOverlayMode(null);
       setActiveView('community');
     },
     [],
@@ -612,12 +621,31 @@ export function useAgentNexusStore() {
       setDiscoverZoneSeed(zoneId);
     }
     setActiveCommunityTab('social_all');
+    setCommunityOverlayMode(null);
     setActiveView('community');
+  }, []);
+
+  const openCommunityManage = useCallback((zoneId?: string) => {
+    if (zoneId) {
+      setActiveZoneId(zoneId);
+    }
+    setCommunityOverlayMode('manage');
+    setActiveView('community');
+  }, []);
+
+  const openCommunityDirectory = useCallback(() => {
+    setCommunityOverlayMode('discover');
+    setActiveView('community');
+  }, []);
+
+  const closeCommunityOverlay = useCallback(() => {
+    setCommunityOverlayMode(null);
   }, []);
 
   const openMarketForZone = useCallback((zoneId: string) => {
     setActiveZoneId(zoneId);
     setActiveCommunityTab('service_agents');
+    setCommunityOverlayMode(null);
     setActiveView('community');
   }, []);
 
@@ -796,7 +824,7 @@ export function useAgentNexusStore() {
     (zoneId: string) => {
       const target = zones.find((z) => z.id === zoneId);
       if (!target || target.comingSoon) return;
-      if (target.isPlatformDefault || target.kind === 'official') return;
+      if (target.isPlatformDefault) return;
 
       const currentlyJoined = joinedZoneIds.includes(zoneId);
       setJoinedZoneIds((prev) =>
@@ -816,10 +844,10 @@ export function useAgentNexusStore() {
         {
           id: `aud_zone_${Date.now()}`,
           category: 'general',
-          title: currentlyJoined ? `已退出私有社区：${target.name}` : `已加入私有社区：${target.name}`,
+          title: currentlyJoined ? `已退出社区：${target.name}` : `已加入社区：${target.name}`,
           detail: currentlyJoined
-            ? '已从服务市场与社区交流的可切换社区列表中移除，可随时在「空间 → 协同 → 我的社区」重新加入。'
-            : `社区类型：${target.typeLabel}；已同步开放至「社区」切换器。`,
+            ? '已从顶部社区切换器列表中移除，可随时在「社区 → 发现社区」重新加入。'
+            : `社区类型：${target.typeLabel}；已同步开放至顶部社区切换器。`,
           severity: currentlyJoined ? 'info' : 'success',
           timestamp: nowTimeStr(),
         },
@@ -898,7 +926,7 @@ export function useAgentNexusStore() {
     (input: {
       name: string;
       shortCode: string;
-      privateScope: PrivateCommunityScope;
+      visibility: 'public' | 'private';
       regionCulture: string;
       tagline: string;
       focusDomains: string[];
@@ -906,29 +934,25 @@ export function useAgentNexusStore() {
       inviteCode?: string;
     }) => {
       const newId = `zone_custom_${Date.now().toString().slice(-5)}`;
-      const scopeTypeLabelMap: Record<PrivateCommunityScope, string> = {
-        enterprise: '私有社区 · 企业',
-        opc: '私有社区 · OPC',
-        topic: '私有社区 · 主题',
-      };
+      const isPublic = input.visibility === 'public';
       const ownerName = account?.name || '林致远（我）';
-      const resolvedCode =
-        input.inviteCode?.trim().toUpperCase() || `AGN-${Date.now().toString().slice(-4)}`;
+      const resolvedCode = isPublic
+        ? undefined
+        : input.inviteCode?.trim().toUpperCase() || `AGN-${Date.now().toString().slice(-4)}`;
       const newZone: CommunityZone = {
         id: newId,
         name: input.name.trim(),
         shortCode: input.shortCode.trim().slice(0, 2) || input.name.trim().slice(0, 1),
-        kind: 'private',
-        privateScope: input.privateScope,
-        typeLabel: scopeTypeLabelMap[input.privateScope],
-        regionCulture: input.regionCulture.trim(),
+        kind: isPublic ? 'official' : 'private',
+        typeLabel: isPublic ? '公开' : '私有',
+        regionCulture: input.regionCulture.trim() || (isPublic ? '公开协作社区' : '私有邀请社区'),
         tagline: input.tagline.trim(),
         focusDomains: input.focusDomains,
         accentColor: input.accentColor,
         memberCount: 1,
         principalName: ownerName,
         isCurrentUserPrincipal: true,
-        allowApplication: true,
+        allowApplication: !isPublic,
         createdByMe: true,
         inviteCode: resolvedCode,
         members: [
@@ -936,10 +960,7 @@ export function useAgentNexusStore() {
             id: `mem_owner_${newId}`,
             humanExpertId: 'human_me',
             name: ownerName,
-            title:
-              input.privateScope === 'enterprise'
-                ? '社区主理人 · 企业负责人'
-                : '社区主理人 · 发起人',
+            title: '社区主理人 · 发起人',
             role: 'owner',
             avatarInitials: account?.avatarInitials || '致远',
             avatarAccent: input.accentColor,
@@ -962,8 +983,10 @@ export function useAgentNexusStore() {
           authorRole: `${newZone.name} · 社区主理人`,
           authorAccent: newZone.accentColor,
           authorCode: newZone.shortCode,
-          title: `【社区公告】欢迎加入私有社区「${newZone.name}」`,
-          content: `${newZone.tagline}（社区准入邀请码：${resolvedCode}，亦支持外部成员提交加入申请由主理人审批）`,
+          title: `【社区公告】欢迎加入「${newZone.name}」`,
+          content: isPublic
+            ? `${newZone.tagline}（公开社区，所有成员可自由加入交流与对接专家 Agent）`
+            : `${newZone.tagline}（私有社区，凭邀请链接或提交加入申请由主理人审批入驻）`,
           tags: newZone.focusDomains.slice(0, 3),
           createdAt: nowTimeStr(),
           likes: 1,
@@ -975,7 +998,7 @@ export function useAgentNexusStore() {
         {
           id: `aud_zone_new_${Date.now()}`,
           category: 'general',
-          title: `已创建私有社区：${newZone.name}`,
+          title: `已创建${isPublic ? '公开' : '私有'}社区：${newZone.name}`,
           detail: `${newZone.typeLabel} · ${newZone.regionCulture || '主理人自治'}；已自动加入并同步至社区切换器。`,
           severity: 'success',
           timestamp: nowTimeStr(),
@@ -1240,18 +1263,13 @@ export function useAgentNexusStore() {
       name: string,
       goal: string,
       sourceZoneId?: string,
-      boundNodeIds?: string[],
-      storageVolumeId?: string,
+      _legacyBoundNodeIds?: string[],
+      backupStorageVolumeId?: string,
       options?: { stayOnCurrentChannel?: boolean },
     ) => {
       const cleanedName = name.trim();
       if (!cleanedName) return '';
       const newId = `ses_${Date.now().toString().slice(-5)}`;
-      const resolvedNodes =
-        boundNodeIds && boundNodeIds.length > 0
-          ? boundNodeIds
-          : computeNodes.filter((n) => n.status === 'online').slice(0, 1).map((n) => n.id);
-      const resolvedVolumeId = storageVolumeId || storageVolumes[0]?.id;
       const defaultInitialAgents = ['agent_pm_lin', 'agent_dev_us', 'agent_qa_peer'].filter((id) =>
         agents.some((a) => a.id === id),
       );
@@ -1263,8 +1281,8 @@ export function useAgentNexusStore() {
         goal: goal.trim() || '协同产品与研发专家 Agent 按工作卡片推进项目交付',
         role: 'leading',
         lifecycleStatus: 'active',
-        boundNodeIds: resolvedNodes,
-        storageVolumeId: resolvedVolumeId,
+        backupArchiveEnabled: Boolean(backupStorageVolumeId),
+        backupStorageVolumeId: backupStorageVolumeId || undefined,
         sourceZoneId,
         workspaceTier: '加密持久化工作区 (50GB)',
         budgetCapUsd: 8000,
@@ -1308,10 +1326,10 @@ export function useAgentNexusStore() {
         ...prev,
         [newId]: buildTaskTypesFromPack('engineering', initialNewAssignments),
       }));
-      if (resolvedVolumeId) {
+      if (backupStorageVolumeId) {
         setStorageVolumes((prev) =>
           prev.map((v) =>
-            v.id === resolvedVolumeId
+            v.id === backupStorageVolumeId
               ? { ...v, boundProjectIds: Array.from(new Set([...v.boundProjectIds, newId])) }
               : v,
           ),
@@ -1331,7 +1349,7 @@ export function useAgentNexusStore() {
           senderId: 'butler',
           senderName: 'Nexa 助理',
           senderHandle: '@Nexa',
-          content: `已创建项目群「${newWorkspace.name}」，已关联 Agent 节点与持久化存储，默认编排计划/执行/验证 3 位基础专家。你可以在「任务编排」中调整专家与卡片模板。`,
+          content: `已创建项目群「${newWorkspace.name}」，已初始化平台隔离工作区并默认编排计划/执行/验证 3 位基础专家。你可以在群聊设置中按需开启单向私有归档备份。`,
           timestamp: ts,
         },
       ]);
@@ -1366,11 +1384,6 @@ export function useAgentNexusStore() {
       const ts = nowTimeStr();
       const newWorkspaceId = `ses_${Date.now().toString().slice(-5)}`;
       const newOppId = `zproj_${Date.now().toString().slice(-5)}`;
-      const resolvedNodes = computeNodes
-        .filter((n) => n.status === 'online')
-        .slice(0, 1)
-        .map((n) => n.id);
-      const resolvedVolumeId = storageVolumes[0]?.id;
       const defaultRoster = ['agent_pm_lin', 'agent_dev_us', 'agent_qa_peer'].filter((id) =>
         agents.some((a) => a.id === id),
       );
@@ -1403,8 +1416,7 @@ export function useAgentNexusStore() {
         goal: input.summary.trim() || `已发布至「${zoneName}」招募社区专家团队协同交付`,
         role: 'leading',
         lifecycleStatus: 'active',
-        boundNodeIds: resolvedNodes,
-        storageVolumeId: resolvedVolumeId,
+        backupArchiveEnabled: false,
         sourceZoneId: input.zoneId,
         workspaceTier: '加密持久化工作区 (50GB)',
         budgetCapUsd: Math.max(1000, Math.round(input.budgetUsd)),
@@ -1443,15 +1455,6 @@ export function useAgentNexusStore() {
         ...prev,
         [newWorkspaceId]: buildTaskTypesFromPack('engineering', initialAssignments),
       }));
-      if (resolvedVolumeId) {
-        setStorageVolumes((prev) =>
-          prev.map((v) =>
-            v.id === resolvedVolumeId
-              ? { ...v, boundProjectIds: Array.from(new Set([...v.boundProjectIds, newWorkspaceId])) }
-              : v,
-          ),
-        );
-      }
       setZoneProjects((prev) => [newOpp, ...prev]);
       setCommunityPosts((prev) => [
         {
@@ -1520,11 +1523,6 @@ export function useAgentNexusStore() {
           : agents.filter((a) => a.id === 'agent_pm_lin').slice(0, 1);
       const rosterIds = rosterAgents.map((a) => a.id);
       const assignedAgent = rosterAgents[0] || agents[0];
-      const resolvedNodes = computeNodes
-        .filter((n) => n.status === 'online')
-        .slice(0, 1)
-        .map((n) => n.id);
-      const resolvedVolumeId = storageVolumes[0]?.id;
 
       const initialAssignments: ProjectAgentAssignment[] = rosterAgents.map((ag, idx) => {
         const defaultStages = getDefaultStagesForAgentCategory(ag.category);
@@ -1547,8 +1545,7 @@ export function useAgentNexusStore() {
         goal: `承接「${zoneName}」社区项目：${opp.summary}`,
         role: 'participating',
         lifecycleStatus: 'active',
-        boundNodeIds: resolvedNodes,
-        storageVolumeId: resolvedVolumeId,
+        backupArchiveEnabled: false,
         sourceZoneId: opp.zoneId,
         workspaceTier: '加密持久化工作区 (50GB)',
         budgetCapUsd: opp.budgetUsd,
@@ -1584,15 +1581,6 @@ export function useAgentNexusStore() {
         ...prev,
         [newWorkspaceId]: buildTaskTypesFromPack('engineering', initialAssignments),
       }));
-      if (resolvedVolumeId) {
-        setStorageVolumes((prev) =>
-          prev.map((v) =>
-            v.id === resolvedVolumeId
-              ? { ...v, boundProjectIds: Array.from(new Set([...v.boundProjectIds, newWorkspaceId])) }
-              : v,
-          ),
-        );
-      }
       setZoneProjects((prev) =>
         prev.map((p) =>
           p.id === oppId ? { ...p, status: 'claimed', linkedWorkspaceId: newWorkspaceId } : p,
@@ -5115,10 +5103,10 @@ export function useAgentNexusStore() {
         boundNodeIds: v.boundNodeIds.filter((id) => id !== nodeId),
       })),
     );
-    setWorkspaces((prev) =>
-      prev.map((w) => ({
-        ...w,
-        boundNodeIds: (w.boundNodeIds || []).filter((id) => id !== nodeId),
+    setSpaceShareGroups((prev) =>
+      prev.map((g) => ({
+        ...g,
+        sharedNodeIds: g.sharedNodeIds.filter((id) => id !== nodeId),
       })),
     );
   }, []);
@@ -5448,7 +5436,6 @@ export function useAgentNexusStore() {
               ? {
                   ...w,
                   hiredAgentIds: Array.from(new Set([...w.hiredAgentIds, id])),
-                  boundNodeIds: Array.from(new Set([...(w.boundNodeIds || []), node.id])),
                 }
               : w,
           ),
@@ -5552,24 +5539,273 @@ export function useAgentNexusStore() {
     [workspaces],
   );
 
-  const updateProjectSpaceBinding = useCallback(
-    (workspaceId: string, boundNodeIds: string[], storageVolumeId?: string) => {
+  const updateProjectBackupArchive = useCallback(
+    (workspaceId: string, enabled: boolean, volumeId?: string) => {
+      const targetVolId = enabled ? volumeId || storageVolumes[0]?.id : undefined;
       setWorkspaces((prev) =>
         prev.map((w) =>
           w.id === workspaceId
-            ? { ...w, boundNodeIds, storageVolumeId: storageVolumeId || w.storageVolumeId }
+            ? {
+                ...w,
+                backupArchiveEnabled: enabled,
+                backupStorageVolumeId: enabled
+                  ? targetVolId || w.backupStorageVolumeId
+                  : w.backupStorageVolumeId,
+              }
             : w,
         ),
       );
-      if (storageVolumeId) {
-        setStorageVolumes((prev) =>
-          prev.map((v) =>
-            v.id === storageVolumeId
-              ? { ...v, boundProjectIds: Array.from(new Set([...v.boundProjectIds, workspaceId])) }
-              : v,
+      setStorageVolumes((prev) =>
+        prev.map((v) => {
+          const withoutProj = v.boundProjectIds.filter((id) => id !== workspaceId);
+          if (enabled && targetVolId && v.id === targetVolId) {
+            return { ...v, boundProjectIds: [...withoutProj, workspaceId] };
+          }
+          return { ...v, boundProjectIds: withoutProj };
+        }),
+      );
+      const proj = workspaces.find((w) => w.id === workspaceId);
+      const vol = targetVolId ? storageVolumes.find((v) => v.id === targetVolId) : undefined;
+      if (proj) {
+        setAuditLogs((prev) => [
+          {
+            id: `aud_backup_${Date.now()}`,
+            category: 'audit',
+            title: enabled
+              ? `已开启项目单向私有归档：${proj.name}`
+              : `已关闭项目私有归档：${proj.name}`,
+            detail: enabled
+              ? `项目产出与会话记录将单向备份至空间存储「${vol?.name || '默认存储卷'}」（仅本空间可见，对外隔离）。`
+              : '已停止自动向空间存储卷单向归档，项目仍保留在平台隔离工作区中。',
+            severity: 'info',
+            timestamp: nowTimeStr(),
+          },
+          ...prev,
+        ]);
+      }
+    },
+    [storageVolumes, workspaces],
+  );
+
+  // ================= SPACE SHARE ZONES (INTERNAL TRUSTED COLLABORATION) =================
+  const createSpaceShareGroup = useCallback(
+    (input: {
+      name: string;
+      description: string;
+      accentColor?: string;
+      memberExpertIds?: string[];
+      sharedNodeIds?: string[];
+      sharedVolumeIds?: string[];
+      sharedSkillIds?: string[];
+      sharedAgentIds?: string[];
+    }) => {
+      const cleanName = input.name.trim();
+      if (!cleanName) return '';
+      const newId = `share_grp_${Date.now().toString().slice(-5)}`;
+      const ownerName = account?.name || '林致远（我）';
+      const ts = nowTimeStr();
+      const ownerMember: SpaceMember = {
+        id: `sgm_owner_${newId}`,
+        humanExpertId: 'human_me',
+        name: ownerName,
+        title: '创建者 · 空间主理人',
+        role: 'owner',
+        avatarInitials: account?.avatarInitials || '致远',
+        avatarAccent: input.accentColor || '#1e40af',
+        joinedAt: ts,
+      };
+      const invitedMembers: SpaceMember[] = (input.memberExpertIds || [])
+        .map((hid) => humanExperts.find((h) => h.id === hid))
+        .filter((h): h is NonNullable<typeof h> => Boolean(h && !h.isCurrentUser))
+        .map((h) => ({
+          id: `sgm_${h.id}_${Date.now().toString().slice(-4)}`,
+          humanExpertId: h.id,
+          name: h.name,
+          title: h.title,
+          role: 'member' as SpaceMemberRole,
+          avatarInitials: h.avatarInitials,
+          avatarAccent: h.avatarAccent,
+          joinedAt: ts,
+        }));
+      const newGroup: SpaceShareGroup = {
+        id: newId,
+        name: cleanName,
+        description:
+          input.description.trim() ||
+          '面向受邀可信成员的内部共享区，仅在本共享区内授权节点、存储与能力，不对外分享或交易。',
+        ownership: 'owned',
+        ownerName,
+        accentColor: input.accentColor || '#1e40af',
+        createdAt: ts,
+        members: [ownerMember, ...invitedMembers],
+        sharedNodeIds: input.sharedNodeIds || [],
+        sharedVolumeIds: input.sharedVolumeIds || [],
+        sharedSkillIds: input.sharedSkillIds || [],
+        sharedAgentIds: input.sharedAgentIds || [],
+      };
+      setSpaceShareGroups((prev) => [newGroup, ...prev]);
+      setAuditLogs((prev) => [
+        {
+          id: `aud_sg_new_${Date.now()}`,
+          category: 'general',
+          title: `已新建空间共享区：${cleanName}`,
+          detail: `成员 ${newGroup.members.length} 人 · 共享节点 ${newGroup.sharedNodeIds.length} · 存储 ${newGroup.sharedVolumeIds.length} · Skills/MCP ${newGroup.sharedSkillIds.length}。`,
+          severity: 'success',
+          timestamp: ts,
+        },
+        ...prev,
+      ]);
+      return newId;
+    },
+    [account?.avatarInitials, account?.name, humanExperts],
+  );
+
+  const updateSpaceShareGroupMeta = useCallback(
+    (groupId: string, patch: { name?: string; description?: string; accentColor?: string }) => {
+      setSpaceShareGroups((prev) =>
+        prev.map((g) =>
+          g.id === groupId
+            ? {
+                ...g,
+                name: patch.name !== undefined ? patch.name.trim() || g.name : g.name,
+                description:
+                  patch.description !== undefined ? patch.description.trim() : g.description,
+                accentColor: patch.accentColor || g.accentColor,
+              }
+            : g,
+        ),
+      );
+    },
+    [],
+  );
+
+  const deleteSpaceShareGroup = useCallback(
+    (groupId: string) => {
+      const target = spaceShareGroups.find((g) => g.id === groupId);
+      if (!target) return;
+      const extNodeIds = new Set((target.externalNodes || []).map((n) => n.id));
+      setSpaceShareGroups((prev) => prev.filter((g) => g.id !== groupId));
+      if (extNodeIds.size > 0) {
+        setAgents((prev) =>
+          prev.map((a) =>
+            a.hostNodeId && extNodeIds.has(a.hostNodeId)
+              ? { ...a, hostNodeId: undefined, hostCliId: undefined }
+              : a,
           ),
         );
       }
+      setAuditLogs((prev) => [
+        {
+          id: `aud_sg_del_${Date.now()}`,
+          category: 'audit',
+          title:
+            target.ownership === 'owned'
+              ? `已解散共享区：${target.name}`
+              : `已退出外部共享区：${target.name}`,
+          detail:
+            target.ownership === 'owned'
+              ? '已回收该共享区内全部成员对本空间节点、存储与能力的内部授权。'
+              : '已断开该外部共享区的节点与能力访问权限。',
+          severity: 'warning',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+    },
+    [spaceShareGroups],
+  );
+
+  const addShareGroupMember = useCallback(
+    (
+      groupId: string,
+      input: {
+        humanExpertId?: string;
+        name: string;
+        title: string;
+        role: SpaceMemberRole;
+        avatarInitials?: string;
+        avatarAccent?: string;
+      },
+    ) => {
+      const cleanName = input.name.trim();
+      if (!cleanName) return;
+      const ts = nowTimeStr();
+      setSpaceShareGroups((prev) =>
+        prev.map((g) => {
+          if (g.id !== groupId || g.ownership !== 'owned') return g;
+          if (
+            input.humanExpertId &&
+            g.members.some((m) => m.humanExpertId === input.humanExpertId)
+          ) {
+            return g;
+          }
+          const newMember: SpaceMember = {
+            id: `sgm_${Date.now().toString().slice(-5)}`,
+            humanExpertId: input.humanExpertId,
+            name: cleanName,
+            title: input.title.trim() || '共享区协作成员',
+            role: input.role === 'owner' ? 'admin' : input.role,
+            avatarInitials: input.avatarInitials || cleanName.slice(0, 2),
+            avatarAccent: input.avatarAccent || '#0f766e',
+            joinedAt: ts,
+          };
+          return { ...g, members: [...g.members, newMember] };
+        }),
+      );
+    },
+    [],
+  );
+
+  const updateShareGroupMemberRole = useCallback(
+    (groupId: string, memberId: string, role: SpaceMemberRole) => {
+      setSpaceShareGroups((prev) =>
+        prev.map((g) => {
+          if (g.id !== groupId || g.ownership !== 'owned') return g;
+          return {
+            ...g,
+            members: g.members.map((m) =>
+              m.id === memberId && m.role !== 'owner' ? { ...m, role } : m,
+            ),
+          };
+        }),
+      );
+    },
+    [],
+  );
+
+  const removeShareGroupMember = useCallback((groupId: string, memberId: string) => {
+    setSpaceShareGroups((prev) =>
+      prev.map((g) => {
+        if (g.id !== groupId || g.ownership !== 'owned') return g;
+        return {
+          ...g,
+          members: g.members.filter((m) => m.id !== memberId || m.role === 'owner'),
+        };
+      }),
+    );
+  }, []);
+
+  const toggleShareGroupResource = useCallback(
+    (groupId: string, resourceKind: 'node' | 'volume' | 'skill' | 'agent', resourceId: string) => {
+      setSpaceShareGroups((prev) =>
+        prev.map((g) => {
+          if (g.id !== groupId || g.ownership !== 'owned') return g;
+          const fieldMap = {
+            node: 'sharedNodeIds',
+            volume: 'sharedVolumeIds',
+            skill: 'sharedSkillIds',
+            agent: 'sharedAgentIds',
+          } as const;
+          const key = fieldMap[resourceKind];
+          const exists = g[key].includes(resourceId);
+          return {
+            ...g,
+            [key]: exists
+              ? g[key].filter((id) => id !== resourceId)
+              : [...g[key], resourceId],
+          };
+        }),
+      );
     },
     [],
   );
@@ -6195,9 +6431,6 @@ export function useAgentNexusStore() {
     (projectId: string) => {
       const slots = projectPipelines[projectId] || [];
       const slotAgentIds = slots.map((s) => s.agentId).filter(Boolean);
-      const slotNodeIds = slotAgentIds
-        .map((aid) => agents.find((a) => a.id === aid)?.hostNodeId)
-        .filter((nid): nid is string => Boolean(nid));
 
       if (slotAgentIds.length === 0) return;
 
@@ -6207,7 +6440,6 @@ export function useAgentNexusStore() {
             ? {
                 ...w,
                 hiredAgentIds: Array.from(new Set([...w.hiredAgentIds, ...slotAgentIds])),
-                boundNodeIds: Array.from(new Set([...(w.boundNodeIds || []), ...slotNodeIds])),
               }
             : w,
         ),
@@ -6218,14 +6450,14 @@ export function useAgentNexusStore() {
           id: `aud_pipe_${Date.now()}`,
           category: 'audit',
           title: `任务编排已同步：${proj?.name || projectId}`,
-          detail: `已将 ${slotAgentIds.length} 个阶段专业 Agent 及其运行节点同步至项目协同阵容。`,
+          detail: `已将 ${slotAgentIds.length} 个阶段专业 Agent 同步至项目协同阵容。`,
           severity: 'success',
           timestamp: nowTimeStr(),
         },
         ...prev,
       ]);
     },
-    [agents, projectPipelines, workspaces],
+    [projectPipelines, workspaces],
   );
 
   return {
@@ -6287,11 +6519,24 @@ export function useAgentNexusStore() {
     openTeamTab,
     openCommunityService,
     openCommunityDiscover,
+    openCommunityManage,
+    openCommunityDirectory,
+    closeCommunityOverlay,
     openMarketForZone,
     activeCommunityTab,
     setActiveCommunityTab,
+    communityOverlayMode,
+    setCommunityOverlayMode,
     artifacts,
     marketSkills,
+    spaceShareGroups,
+    createSpaceShareGroup,
+    updateSpaceShareGroupMeta,
+    deleteSpaceShareGroup,
+    addShareGroupMember,
+    updateShareGroupMemberRole,
+    removeShareGroupMember,
+    toggleShareGroupResource,
     createProjectArtifact,
     shareArtifactToProjectChat,
     toggleStarArtifact,
@@ -6332,7 +6577,7 @@ export function useAgentNexusStore() {
     assignAgentHostNode,
     updateAgentCliConfig,
     updateProjectLifecycle,
-    updateProjectSpaceBinding,
+    updateProjectBackupArchive,
     updateProjectStageSlot,
     addProjectAgentAssignment,
     removeProjectAgentAssignment,

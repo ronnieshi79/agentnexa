@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
-  Building2,
   Check,
   ChevronDown,
   Clock,
@@ -11,13 +10,10 @@ import {
   Globe,
   KeyRound,
   Lock,
-  LogOut,
   Plus,
   Search,
   Send,
-  Settings2,
   ShieldCheck,
-  Trash2,
   Users,
 } from 'lucide-react';
 import type {
@@ -27,7 +23,6 @@ import type {
   ExpertAgent,
   ExpertRelationType,
   HumanExpert,
-  PrivateCommunityScope,
   SpaceJoinApplication,
   SpaceMemberRole,
   TeamExpertMembership,
@@ -62,13 +57,16 @@ interface CollabSpacesPanelProps {
   kindFilter: 'all' | 'official' | 'private';
   roleFilter?: 'all' | 'managed' | 'joined';
   pendingApplicationsCount?: number;
+  hideDirectoryTopBar?: boolean;
+  /** Keep view strictly on the community directory list (never flip inline into management detail) */
+  directoryOnly?: boolean;
   onOpenAssistant?: () => void;
   createDrawerOpen: boolean;
   onChangeCreateDrawerOpen: (open: boolean) => void;
   onCreateZone: (input: {
     name: string;
     shortCode: string;
-    privateScope: PrivateCommunityScope;
+    visibility: 'public' | 'private';
     regionCulture: string;
     tagline: string;
     focusDomains: string[];
@@ -135,6 +133,8 @@ export function CollabSpacesPanel({
   spaceApplications,
   searchKeyword,
   kindFilter,
+  hideDirectoryTopBar = false,
+  directoryOnly = false,
   createDrawerOpen,
   onChangeCreateDrawerOpen,
   onCreateZone,
@@ -144,6 +144,7 @@ export function CollabSpacesPanel({
   onUpdateZoneInviteCode,
   onDeleteZone,
   onEnterZoneCommunity,
+  onSwitchToDiscover,
   onOpenSpaceManage,
   onInviteSpaceMember,
   onUpdateSpaceMemberRole,
@@ -160,8 +161,7 @@ export function CollabSpacesPanel({
     if (mode === 'discover') return '__more__';
     return (
       managedZoneId ||
-      zones.find((z) => z.kind === 'private' && Boolean(z.createdByMe || z.isCurrentUserPrincipal))
-        ?.id ||
+      zones.find((z) => Boolean(z.createdByMe || z.isCurrentUserPrincipal))?.id ||
       activeZoneId ||
       zones[0]?.id ||
       '__more__'
@@ -187,8 +187,7 @@ export function CollabSpacesPanel({
   const [lastViewedZoneId, setLastViewedZoneId] = useState<string>(
     () =>
       managedZoneId ||
-      zones.find((z) => z.kind === 'private' && Boolean(z.createdByMe || z.isCurrentUserPrincipal))
-        ?.id ||
+      zones.find((z) => Boolean(z.createdByMe || z.isCurrentUserPrincipal))?.id ||
       activeZoneId ||
       zones[0]?.id ||
       '',
@@ -203,16 +202,27 @@ export function CollabSpacesPanel({
     setSelectedTab(zoneId);
     setLastViewedZoneId(zoneId);
     setSwitcherOpen(false);
+    if (hideDirectoryTopBar) {
+      onOpenSpaceManage(zoneId);
+    }
   };
 
   useEffect(() => {
-    if (mode === 'manage' && managedZoneId) {
-      setSelectedTab(managedZoneId);
-      setLastViewedZoneId(managedZoneId);
+    if (mode === 'manage') {
+      if (managedZoneId) {
+        setSelectedTab(managedZoneId);
+        setLastViewedZoneId(managedZoneId);
+      } else {
+        const firstManaged = zones.find((z) => Boolean(z.createdByMe || z.isCurrentUserPrincipal));
+        if (firstManaged) {
+          setSelectedTab(firstManaged.id);
+          setLastViewedZoneId(firstManaged.id);
+        }
+      }
     } else if (mode === 'discover') {
       setSelectedTab('__more__');
     }
-  }, [managedZoneId, mode]);
+  }, [managedZoneId, mode, zones]);
 
   useEffect(() => {
     if (!switcherOpen) return;
@@ -259,11 +269,11 @@ export function CollabSpacesPanel({
     setSwitcherOpen(false);
   }, [mode]);
 
-  // Create Private Community Drawer Form State (Official communities cannot be self-created)
-  const [newScope, setNewScope] = useState<PrivateCommunityScope>('opc');
+  // Create Community Drawer Form State (Unified visibility: private invite/approval vs public open)
+  const [newVisibility, setNewVisibility] = useState<'private' | 'public'>('private');
   const [newName, setNewName] = useState('');
   const [newShortCode, setNewShortCode] = useState('');
-  const [newRegionCulture, setNewRegionCulture] = useState('中文 · OPC 共创');
+  const [newRegionCulture, setNewRegionCulture] = useState('中文 · 私有共创');
   const [newTagline, setNewTagline] = useState('');
   const [newDomainsText, setNewDomainsText] = useState('多 Agent 协同, 全栈交付, 专家对接');
   const [newAccent, setNewAccent] = useState('#0f766e');
@@ -275,9 +285,6 @@ export function CollabSpacesPanel({
   const joinedList = zones.filter((z) => isZoneJoined(z));
   const discoverableUnjoined = zones.filter((z) => !z.comingSoon && !isZoneJoined(z));
   const comingSoonOfficialZones = zones.filter((z) => Boolean(z.comingSoon));
-
-  const joinedOfficialCount = joinedList.filter((z) => z.kind === 'official').length;
-  const joinedPrivateCount = joinedList.filter((z) => z.kind === 'private').length;
 
   const effectiveSearch = (listSearch || searchKeyword).trim().toLowerCase();
   const effectiveKindFilter = listKindFilter !== 'all' ? listKindFilter : kindFilter;
@@ -298,7 +305,7 @@ export function CollabSpacesPanel({
   };
 
   const isManagedZone = (z: CommunityZone) =>
-    z.kind === 'private' && Boolean(z.createdByMe || z.isCurrentUserPrincipal);
+    Boolean(z.createdByMe || z.isCurrentUserPrincipal);
 
   const hasMyPendingApplication = (zoneId: string) =>
     spaceApplications.some(
@@ -375,26 +382,25 @@ export function CollabSpacesPanel({
       .filter(Boolean)
       .slice(0, 5);
 
-    const defaultRegionByScope: Record<PrivateCommunityScope, string> = {
-      enterprise: '企业内部 · 私有隔离',
-      opc: '中文 · OPC 社区运营',
-      topic: '垂直领域 · 主题共创',
-    };
-    const defaultTaglineByScope: Record<PrivateCommunityScope, string> = {
-      enterprise: '企业内部私有社区，主理人统一治理成员准入、专属 Agents 服务市场与内部公告',
-      opc: '由主理人自治运营的 OPC 私有社区，支持邀请码与申请准入，沉淀垂直领域主理人与项目机会',
-      topic: '面向特定技术或行业方向的私有社区，聚焦专家交流、Agent 服务对接与专题内容共创',
-    };
+    const defaultRegion =
+      newVisibility === 'public' ? '中文 · 公开社区' : '中文 · 私有共创';
+    const defaultTagline =
+      newVisibility === 'public'
+        ? '面向开放目录的专家与 Agent 交流社区，成员可自由加入、发帖讨论与雇佣社区 Agent'
+        : '由主理人统一治理的私有社区，支持邀请码与申请审批准入，聚焦成员协同与专属 Agent 服务对接';
 
     const newId = onCreateZone({
       name: cleanedName,
       shortCode: derivedShort,
-      privateScope: newScope,
-      regionCulture: newRegionCulture.trim() || defaultRegionByScope[newScope],
-      tagline: newTagline.trim() || defaultTaglineByScope[newScope],
+      visibility: newVisibility,
+      regionCulture: newRegionCulture.trim() || defaultRegion,
+      tagline: newTagline.trim() || defaultTagline,
       focusDomains: parsedDomains.length > 0 ? parsedDomains : ['多 Agent 协同', '项目交付'],
       accentColor: newAccent,
-      inviteCode: newInviteCode.trim().toUpperCase() || 'AGN-2026',
+      inviteCode:
+        newVisibility === 'private'
+          ? newInviteCode.trim().toUpperCase() || 'AGN-2026'
+          : undefined,
     });
 
     setNewName('');
@@ -409,9 +415,6 @@ export function CollabSpacesPanel({
 
   const renderCommunityKindIcon = (zone: CommunityZone) => {
     if (zone.kind === 'official') return <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />;
-    if (zone.privateScope === 'enterprise') {
-      return <Building2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />;
-    }
     return <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />;
   };
 
@@ -591,8 +594,8 @@ export function CollabSpacesPanel({
 
   return (
     <div className="space-y-4">
-      {/* Directory Mode Top Bar (Only rendered in __more__ directory view; community view uses merged single-layer header) */}
-      {(selectedTab === '__more__' || !activeCommunity) && (
+      {/* Directory Mode Top Bar (Hidden when hosted inside Community Ecosystem Modal whose header owns mode tabs & create CTA) */}
+      {!hideDirectoryTopBar && (selectedTab === '__more__' || !activeCommunity) && (
         <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-xs py-2.5 border-b border-slate-200/80 flex items-center justify-between gap-3">
           <div className="relative min-w-0" ref={switcherRef}>
             <button
@@ -650,7 +653,7 @@ export function CollabSpacesPanel({
       )}
 
       {/* Active Body: Community Detail (Merged Single-Layer Header) OR Unified Community Directory List */}
-      {selectedTab !== '__more__' && activeCommunity ? (
+      {!directoryOnly && selectedTab !== '__more__' && activeCommunity ? (
         <CollabSpaceManagePanel
           key={activeCommunity.id}
           zone={activeCommunity}
@@ -688,7 +691,12 @@ export function CollabSpacesPanel({
             </div>
           }
           moreZonesCount={moreZonesCount}
-          onOpenMoreCommunities={() => setSelectedTab('__more__')}
+          onOpenMoreCommunities={() => {
+            setSelectedTab('__more__');
+            if (hideDirectoryTopBar) {
+              onSwitchToDiscover();
+            }
+          }}
           onOpenCreateCommunity={() => onChangeCreateDrawerOpen(true)}
           allAgents={agents}
           humanExperts={humanExperts}
@@ -756,7 +764,7 @@ export function CollabSpacesPanel({
                   [
                     { id: 'all', label: '全部类型' },
                     { id: 'private', label: '私有' },
-                    { id: 'official', label: '官方' },
+                    { id: 'official', label: '公开' },
                   ] as const
                 ).map((item) => (
                   <button
@@ -804,7 +812,7 @@ export function CollabSpacesPanel({
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>创建私有社区</span>
+                  <span>新建社区</span>
                 </button>
               </div>
             </div>
@@ -871,6 +879,20 @@ export function CollabSpacesPanel({
                                 <span className="text-sm font-bold text-slate-900 truncate">
                                   {zone.name}
                                 </span>
+                              ) : directoryOnly ? (
+                                joined ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onEnterZoneCommunity(zone.id)}
+                                    className="text-sm font-bold text-slate-900 hover:text-blue-700 truncate text-left cursor-pointer transition-colors"
+                                  >
+                                    {zone.name}
+                                  </button>
+                                ) : (
+                                  <span className="text-sm font-bold text-slate-900 truncate">
+                                    {zone.name}
+                                  </span>
+                                )
                               ) : (
                                 <button
                                   type="button"
@@ -992,18 +1014,35 @@ export function CollabSpacesPanel({
                             </span>
                           ) : joined ? (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => selectCommunity(zone.id)}
-                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
-                              >
-                                <span>{canManageCommunity ? '管理' : '概要'}</span>
-                                {pendingForThisZone > 0 && (
-                                  <span className="font-mono tabular-nums text-[10px] font-semibold text-amber-700 bg-amber-100 px-1 rounded leading-tight">
-                                    {pendingForThisZone}
-                                  </span>
-                                )}
-                              </button>
+                              {directoryOnly ? (
+                                canManageCommunity && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenSpaceManage(zone.id)}
+                                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                                  >
+                                    <span>管理</span>
+                                    {pendingForThisZone > 0 && (
+                                      <span className="font-mono tabular-nums text-[10px] font-semibold text-amber-700 bg-amber-100 px-1 rounded leading-tight">
+                                        {pendingForThisZone}
+                                      </span>
+                                    )}
+                                  </button>
+                                )
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => selectCommunity(zone.id)}
+                                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                                >
+                                  <span>{canManageCommunity ? '管理' : '概要'}</span>
+                                  {pendingForThisZone > 0 && (
+                                    <span className="font-mono tabular-nums text-[10px] font-semibold text-amber-700 bg-amber-100 px-1 rounded leading-tight">
+                                      {pendingForThisZone}
+                                    </span>
+                                  )}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => onEnterZoneCommunity(zone.id)}
@@ -1015,41 +1054,55 @@ export function CollabSpacesPanel({
                             </>
                           ) : myPendingApplied ? (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => selectCommunity(zone.id)}
-                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
-                              >
-                                概要
-                              </button>
+                              {!directoryOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => selectCommunity(zone.id)}
+                                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                                >
+                                  概要
+                                </button>
+                              )}
                               <span className="text-xs font-medium text-amber-700 whitespace-nowrap px-1.5">
                                 审核中
                               </span>
                             </>
                           ) : (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => selectCommunity(zone.id)}
-                                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
-                              >
-                                概要
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  isJoiningPanelOpen
-                                    ? setJoiningZoneId(null)
-                                    : handleOpenPrivateJoin(zone, 'invite')
-                                }
-                                className={`inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                                  isJoiningPanelOpen
-                                    ? 'border border-slate-300 bg-slate-100 text-slate-800'
-                                    : 'bg-slate-900 hover:bg-slate-800 text-white'
-                                }`}
-                              >
-                                <span>{isJoiningPanelOpen ? '收起' : '加入 / 申请'}</span>
-                              </button>
+                              {!directoryOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => selectCommunity(zone.id)}
+                                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                                >
+                                  概要
+                                </button>
+                              )}
+                              {zone.kind === 'official' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleJoinZone(zone.id)}
+                                  className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
+                                >
+                                  <span>加入社区</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    isJoiningPanelOpen
+                                      ? setJoiningZoneId(null)
+                                      : handleOpenPrivateJoin(zone, 'invite')
+                                  }
+                                  className={`inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                                    isJoiningPanelOpen
+                                      ? 'border border-slate-300 bg-slate-100 text-slate-800'
+                                      : 'bg-slate-900 hover:bg-slate-800 text-white'
+                                  }`}
+                                >
+                                  <span>{isJoiningPanelOpen ? '收起' : '加入 / 申请'}</span>
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
@@ -1166,18 +1219,20 @@ export function CollabSpacesPanel({
         </div>
       )}
 
-      {/* Modal: Create Private Agent Community (Official communities are platform-managed) */}
+      {/* Modal: Create Community (Unified Visibility: Private Invite/Approval vs Public Open) */}
       <ModalShell
         open={createDrawerOpen}
         onClose={() => onChangeCreateDrawerOpen(false)}
         icon={<Globe className="w-4 h-4 text-blue-600" />}
-        title="创建私有社区"
-        subtitle="创建由你担任主理人的私有社区，支持邀请码与申请审批准入。"
+        title="新建社区"
+        subtitle="创建由你担任主理人的社区，统一治理成员准入、Agent 服务市场与社区内容。"
         maxWidthClass="max-w-xl"
         onSubmit={handleCreateSubmit}
         footer={
           <>
-            <span className="text-[11px] text-slate-500">官方社区由平台统一运营，私有社区归属主理人</span>
+            <span className="text-[11px] text-slate-500">
+              社区聚焦人与 Agent 服务协作，算力/存储基础设施保留在「空间 → 共享区」
+            </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
@@ -1190,62 +1245,57 @@ export function CollabSpacesPanel({
                 type="submit"
                 className="h-8 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
               >
-                创建私有社区并进入主理台
+                创建社区并进入主理台
               </button>
             </div>
           </>
         }
       >
         <div className="space-y-4">
-          {/* Private Community Positioning */}
+          {/* Unified Community Visibility */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700">私有社区运营形态 *</label>
-            <div className="grid grid-cols-3 gap-2">
+            <label className="text-xs font-semibold text-slate-700">社区可见性与准入方式 *</label>
+            <div className="grid grid-cols-2 gap-2.5">
               {(
                 [
                   {
-                    id: 'enterprise',
-                    label: '企业私有社区',
-                    desc: '企业内部隔离协同、成员准入与合规 Agent 服务',
-                    defaultRegion: '企业内部 · 私有隔离',
+                    id: 'private',
+                    label: '私有社区',
+                    desc: '需凭邀请链接 / 邀请码或主理人审批准入，适用于圈层、团队与行业私密协作',
+                    defaultRegion: '中文 · 私有共创',
+                    icon: Lock,
                   },
                   {
-                    id: 'opc',
-                    label: 'OPC 创业社区',
-                    desc: '适合 OPC、FDE 与 AIBuilder 圈层运营',
-                    defaultRegion: '中文 · OPC 社区',
+                    id: 'public',
+                    label: '公开社区',
+                    desc: '面向开放目录展示，成员可自由加入、发帖交流与雇佣社区 Agent',
+                    defaultRegion: '中文 · 公开社区',
+                    icon: Globe,
                   },
-                  {
-                    id: 'topic',
-                    label: '垂直主题社区',
-                    desc: '聚焦垂直行业或专项 AI 方案共创与撮合',
-                    defaultRegion: '垂直领域 · 主题共创',
-                  },
-                ] as {
-                  id: PrivateCommunityScope;
-                  label: string;
-                  desc: string;
-                  defaultRegion: string;
-                }[]
+                ] as const
               ).map((opt) => {
-                const active = newScope === opt.id;
+                const active = newVisibility === opt.id;
+                const Icon = opt.icon;
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => {
-                      setNewScope(opt.id);
+                      setNewVisibility(opt.id);
                       setNewRegionCulture(opt.defaultRegion);
                     }}
-                    className={`p-2.5 rounded-xl border text-left cursor-pointer transition-colors space-y-1 ${
+                    className={`p-3 rounded-xl border text-left cursor-pointer transition-colors space-y-1 ${
                       active
                         ? 'border-slate-900 bg-slate-900 text-white'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <div className="text-xs font-bold">{opt.label}</div>
+                    <div className="flex items-center gap-1.5 text-xs font-bold">
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{opt.label}</span>
+                    </div>
                     <p
-                      className={`text-[10px] leading-snug ${
+                      className={`text-[11px] leading-snug ${
                         active ? 'text-slate-300' : 'text-slate-500'
                       }`}
                     >
@@ -1267,11 +1317,9 @@ export function CollabSpacesPanel({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={
-                  newScope === 'enterprise'
-                    ? '如：星火研发内部私有社区'
-                    : newScope === 'opc'
-                      ? '如：深圳湾 OPC 共创社'
-                      : '如：具身智能开发者私有社'
+                  newVisibility === 'private'
+                    ? '如：星火研发私有社区 / 深圳湾共创社'
+                    : '如：具身智能开发者交流社区'
                 }
                 className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
               />
@@ -1292,29 +1340,38 @@ export function CollabSpacesPanel({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-700">
-                组织 / 区域标识
+                社区标签 / 区域标识
               </label>
               <input
                 type="text"
                 value={newRegionCulture}
                 onChange={(e) => setNewRegionCulture(e.target.value)}
-                placeholder="如：企业内部 · 私有隔离"
+                placeholder={newVisibility === 'private' ? '如：中文 · 私有共创' : '如：中文 · 公开社区'}
                 className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-900 focus:bg-white focus:outline-none"
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">
-                准入邀请码（支持随时修改）
-              </label>
-              <input
-                type="text"
-                value={newInviteCode}
-                onChange={(e) => setNewInviteCode(e.target.value)}
-                placeholder="AGN-2026"
-                className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-mono text-slate-900 focus:bg-white focus:outline-none"
-              />
-            </div>
+            {newVisibility === 'private' ? (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  准入邀请码（支持随时修改）
+                </label>
+                <input
+                  type="text"
+                  value={newInviteCode}
+                  onChange={(e) => setNewInviteCode(e.target.value)}
+                  placeholder="AGN-2026"
+                  className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-mono text-slate-900 focus:bg-white focus:outline-none"
+                />
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">准入策略</label>
+                <div className="h-9 rounded-lg border border-slate-200/80 bg-slate-50 px-3 flex items-center text-[11px] text-slate-500">
+                  公开目录免邀请码，成员可一键加入
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-1">
@@ -1324,7 +1381,7 @@ export function CollabSpacesPanel({
               required
               value={newTagline}
               onChange={(e) => setNewTagline(e.target.value)}
-              placeholder="描述该私有社区的服务市场方向、成员准入标准与专家协作规范..."
+              placeholder="描述该社区的服务市场方向、成员准入标准与专家协作规范..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 resize-none"
             />
           </div>

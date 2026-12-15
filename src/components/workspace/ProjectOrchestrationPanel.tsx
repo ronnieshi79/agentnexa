@@ -11,6 +11,7 @@ import {
   Plus,
   RotateCcw,
   Server,
+  ShieldCheck,
   Sparkles,
   Tag,
   Trash2,
@@ -212,12 +213,10 @@ export function ProjectOrchestrationPanel({
     return undefined;
   };
 
-  const boundNodeLabels = (project.boundNodeIds || [])
-    .map((id) => resolveHostNode(id)?.name)
-    .filter((v): v is string => Boolean(v));
-  const boundVolume = project.storageVolumeId
-    ? storageVolumes.find((v) => v.id === project.storageVolumeId)
-    : undefined;
+  const backupVolume =
+    project.backupArchiveEnabled && project.backupStorageVolumeId
+      ? storageVolumes.find((v) => v.id === project.backupStorageVolumeId)
+      : undefined;
 
   const handleAddExpert = () => {
     if (!effectiveAddAgentId) return;
@@ -323,20 +322,15 @@ export function ProjectOrchestrationPanel({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-            <span className="inline-flex items-center gap-1">
-              <Server className="w-3.5 h-3.5 text-slate-400" />
-              <span>
-                算力节点：
-                {boundNodeLabels.length > 0
-                  ? boundNodeLabels.join('、')
-                  : '按专家 Agent 宿主机自动调度'}
-              </span>
+            <span className="inline-flex items-center gap-1 text-emerald-700">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>隔离协同：各专家 Agent 在各自所属节点独立运行</span>
             </span>
-            {boundVolume && (
+            {backupVolume && (
               <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                 <Database className="w-3.5 h-3.5 text-slate-400" />
                 <span>
-                  {boundVolume.name} ({boundVolume.usedGb}/{boundVolume.quotaGb}GB)
+                  私有单向归档：{backupVolume.name} ({backupVolume.usedGb}/{backupVolume.quotaGb}GB)
                 </span>
               </span>
             )}

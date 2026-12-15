@@ -10,8 +10,8 @@ import {
   Pin,
   Plus,
   RotateCcw,
-  Server,
   Shapes,
+  ShieldCheck,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -103,6 +103,7 @@ interface ProjectGroupSettingsDrawerProps {
     options?: { prompt?: string; creatorAgentId?: string; autoSend?: boolean },
   ) => void;
   onUpdateProjectLifecycle: (projectId: string, status: ProjectLifecycleStatus) => void;
+  onUpdateProjectBackupArchive?: (projectId: string, enabled: boolean, volumeId?: string) => void;
   onJumpToTeam: () => void;
   onJumpToMarket: () => void;
 }
@@ -145,6 +146,7 @@ export function ProjectGroupSettingsDrawer({
   onApplyTaskTypePresetPack,
   onStartTemplateConversation,
   onUpdateProjectLifecycle,
+  onUpdateProjectBackupArchive,
   onJumpToTeam,
   onJumpToMarket,
 }: ProjectGroupSettingsDrawerProps) {
@@ -198,20 +200,14 @@ export function ProjectGroupSettingsDrawer({
       .filter((h): h is HumanExpert => Boolean(h));
   }, [assignedHumans, humanMap, teamExperts]);
 
-  const boundNodeLabels = useMemo(() => {
-    const nodeMap = new Map(computeNodes.map((n) => [n.id, n.name]));
-    return (workspace.boundNodeIds || [])
-      .map((id) => nodeMap.get(id))
-      .filter((v): v is string => Boolean(v));
-  }, [computeNodes, workspace.boundNodeIds]);
-
-  const boundVolume = useMemo(
+  const backupVolume = useMemo(
     () =>
-      workspace.storageVolumeId
-        ? storageVolumes.find((v) => v.id === workspace.storageVolumeId)
+      workspace.backupStorageVolumeId
+        ? storageVolumes.find((v) => v.id === workspace.backupStorageVolumeId)
         : undefined,
-    [storageVolumes, workspace.storageVolumeId],
+    [storageVolumes, workspace.backupStorageVolumeId],
   );
+  const backupEnabled = Boolean(workspace.backupArchiveEnabled && backupVolume);
 
   const pendingCount = tasks.filter((t) => t.status === 'pending').length;
   const inProgressCount = tasks.filter((t) => t.status === 'in_progress').length;
@@ -518,7 +514,7 @@ export function ProjectGroupSettingsDrawer({
             </button>
           </section>
 
-          {/* 3. Project Information & Bound Infrastructure */}
+          {/* 3. Project Information, Isolation Boundary & One-Way Private Archive Backup */}
           <section className="rounded-xl border border-slate-200/80 bg-white divide-y divide-slate-100 text-xs">
             <div className="px-3.5 py-3 space-y-1">
               <div className="text-[11px] text-slate-400">群聊名称与目标</div>
@@ -527,30 +523,91 @@ export function ProjectGroupSettingsDrawer({
             </div>
 
             <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-              <span className="text-slate-500 shrink-0">归属空间</span>
+              <span className="text-slate-500 shrink-0">归属社区</span>
               <span className="font-medium text-slate-800 truncate">
                 {linkedZone ? linkedZone.name : '个人私有项目'}
               </span>
             </div>
 
-            <div className="px-3.5 py-2.5 flex items-start justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-slate-500 shrink-0">
-                <Server className="w-3.5 h-3.5 text-slate-400" />
-                <span>算力节点</span>
-              </span>
-              <span className="font-medium text-slate-800 text-right truncate">
-                {boundNodeLabels.length > 0 ? boundNodeLabels.join('、') : '按节点自动调度'}
-              </span>
+            <div className="px-3.5 py-2.5 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-slate-500 shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>算力安全边界</span>
+                </span>
+                <span className="font-medium text-emerald-700 text-right">
+                  节点隔离 · 各自运行
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                项目不绑定宿主机节点，外聘 Agent 与内部 Agent 均在各自所属节点独立执行，防止私有配置外泄。
+              </p>
             </div>
 
-            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-slate-500 shrink-0">
-                <Database className="w-3.5 h-3.5 text-slate-400" />
-                <span>共享存储卷</span>
-              </span>
-              <span className="font-medium text-slate-800 truncate">
-                {boundVolume ? boundVolume.name : '默认工作区存储'}
-              </span>
+            <div className="px-3.5 py-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Database className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-800">私有单向归档备份</div>
+                    <div className="text-[10.5px] text-slate-400">
+                      单向同步至个人空间存储卷，对外完全隔离
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={backupEnabled}
+                  disabled={!onUpdateProjectBackupArchive || storageVolumes.length === 0}
+                  onClick={() => {
+                    if (!onUpdateProjectBackupArchive) return;
+                    const nextEnabled = !backupEnabled;
+                    onUpdateProjectBackupArchive(
+                      workspace.id,
+                      nextEnabled,
+                      nextEnabled
+                        ? workspace.backupStorageVolumeId || storageVolumes[0]?.id
+                        : undefined,
+                    );
+                  }}
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-45 ${
+                    backupEnabled ? 'bg-blue-600' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      backupEnabled ? 'translate-x-4.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {backupEnabled ? (
+                <div className="space-y-1.5">
+                  <select
+                    value={workspace.backupStorageVolumeId || storageVolumes[0]?.id || ''}
+                    onChange={(e) =>
+                      onUpdateProjectBackupArchive?.(workspace.id, true, e.target.value)
+                    }
+                    aria-label="选择私有归档存储卷"
+                    className="w-full h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:bg-white focus:outline-none focus:border-slate-400"
+                  >
+                    {storageVolumes.map((vol) => (
+                      <option key={vol.id} value={vol.id}>
+                        {vol.name} ({vol.usedGb}/{vol.quotaGb}GB)
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10.5px] text-slate-500 leading-relaxed">
+                    仅本空间可见 · 产物与对话快照单向备份至「{backupVolume?.name}」，外部成员与外聘 Agent 均不可访问该存储卷。
+                  </p>
+                </div>
+              ) : (
+                <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                  当前仅在平台协同隔离区保留记录，开启后可单向归档备份到你的个人空间存储卷。
+                </p>
+              )}
             </div>
           </section>
 

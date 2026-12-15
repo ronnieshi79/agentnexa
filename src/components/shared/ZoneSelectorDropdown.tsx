@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Building2, Check, ChevronDown, Globe, Lock, Plus } from 'lucide-react';
+import { Check, ChevronDown, Compass, Globe, Lock, Plus, Settings2 } from 'lucide-react';
 import type { CommunityZone } from '../../types/agentnexus';
 
 interface ZoneSelectorDropdownProps {
@@ -11,8 +11,11 @@ interface ZoneSelectorDropdownProps {
   /** Optional membership controls (used in Community Discover) */
   joinedZoneIds?: string[];
   onToggleJoinZone?: (zoneId: string) => void;
-  /** Optional quick link to Workspace -> Collaboration Spaces */
-  onManageSpaces?: () => void;
+  /** Quick links inside Community module */
+  onOpenCommunityManage?: () => void;
+  onOpenCommunityDiscover?: () => void;
+  pendingApplicationsCount?: number;
+  pendingCountByZoneId?: Record<string, number>;
   /** Visual density variant: 'topbar' sits centered in TopHeader; 'header' sits inline; 'rail' sits full-width inside left rail */
   variant?: 'default' | 'header' | 'rail' | 'topbar';
 }
@@ -24,7 +27,10 @@ export function ZoneSelectorDropdown({
   getZoneStat,
   joinedZoneIds,
   onToggleJoinZone,
-  onManageSpaces,
+  onOpenCommunityManage,
+  onOpenCommunityDiscover,
+  pendingApplicationsCount = 0,
+  pendingCountByZoneId,
   variant = 'default',
 }: ZoneSelectorDropdownProps) {
   const [open, setOpen] = useState(false);
@@ -54,7 +60,6 @@ export function ZoneSelectorDropdown({
 
   const renderKindIcon = (zone: CommunityZone, cls = 'w-3 h-3 shrink-0') => {
     if (zone.kind === 'official') return <Globe className={cls} />;
-    if (zone.privateScope === 'enterprise') return <Building2 className={cls} />;
     return <Lock className={cls} />;
   };
 
@@ -62,6 +67,8 @@ export function ZoneSelectorDropdown({
     const isSelected = z.id === activeZone.id;
     const isOfficial = z.kind === 'official';
     const isJoined = isOfficial || (joinedZoneIds ? joinedZoneIds.includes(z.id) : true);
+    const isManaged = Boolean(z.createdByMe || z.isCurrentUserPrincipal);
+    const zonePending = pendingCountByZoneId?.[z.id] || 0;
     const statText = getZoneStat ? getZoneStat(z) : `${z.memberCount} 成员`;
 
     return (
@@ -89,18 +96,30 @@ export function ZoneSelectorDropdown({
               <span className="text-xs font-bold truncate">{z.name}</span>
               <span
                 className={`inline-flex items-center gap-0.5 text-[10px] whitespace-nowrap shrink-0 ${
-                  isOfficial
-                    ? isSelected
-                      ? 'px-1.5 py-0.5 rounded bg-white/15 text-sky-200 font-semibold leading-none'
-                      : 'px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200/80 text-blue-700 font-semibold leading-none'
-                    : isSelected
-                      ? 'text-slate-300'
-                      : 'text-slate-400'
+                  isSelected ? 'text-slate-300' : 'text-slate-400'
                 }`}
               >
                 {!isOfficial && renderKindIcon(z, 'w-2.5 h-2.5 shrink-0')}
                 <span>{z.typeLabel}</span>
               </span>
+              {isManaged && (
+                <span
+                  className={`text-[10px] font-semibold whitespace-nowrap shrink-0 ${
+                    isSelected ? 'text-emerald-300' : 'text-emerald-700'
+                  }`}
+                >
+                  · 主理
+                </span>
+              )}
+              {isManaged && zonePending > 0 && (
+                <span
+                  className={`text-[10px] font-mono tabular-nums font-semibold whitespace-nowrap shrink-0 ${
+                    isSelected ? 'text-amber-300' : 'text-amber-700'
+                  }`}
+                >
+                  {zonePending}待审
+                </span>
+              )}
             </div>
             <div
               className={`text-[11px] font-mono tabular-nums truncate mt-0.5 ${
@@ -263,19 +282,43 @@ export function ZoneSelectorDropdown({
             </div>
           )}
 
-          {onManageSpaces && (
-            <div className="pt-1 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onManageSpaces();
-                }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
-              >
-                <span>管理 / 发现更多社区</span>
-                <span aria-hidden="true">→</span>
-              </button>
+          {(onOpenCommunityManage || onOpenCommunityDiscover) && (
+            <div
+              className={`pt-1.5 border-t border-slate-100 grid gap-1 ${
+                onOpenCommunityManage && onOpenCommunityDiscover ? 'grid-cols-2' : 'grid-cols-1'
+              }`}
+            >
+              {onOpenCommunityManage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenCommunityManage();
+                  }}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Settings2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>管理当前社区</span>
+                  {pendingApplicationsCount > 0 && (
+                    <span className="text-[10px] font-mono tabular-nums text-amber-700 font-bold">
+                      ({pendingApplicationsCount})
+                    </span>
+                  )}
+                </button>
+              )}
+              {onOpenCommunityDiscover && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenCommunityDiscover();
+                  }}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Compass className="w-3.5 h-3.5 shrink-0" />
+                  <span>发现更多社区</span>
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -539,9 +539,9 @@ export function SpaceStoragePanel({
                       </span>
                       <span className="text-slate-300" aria-hidden="true">·</span>
                       <span>
-                        关联项目：
+                        私有归档项目：
                         {boundProjects.length === 0 ? (
-                          <span className="text-slate-400">全项目通用</span>
+                          <span className="text-slate-400">未开启项目归档</span>
                         ) : (
                           <span className="font-semibold text-blue-700">
                             {boundProjects.map((p) => p.name).join('、')}

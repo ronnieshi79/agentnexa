@@ -11,6 +11,8 @@ export type CommunityHubTab =
   | 'social_favorites'
   | 'social_comments';
 
+export type CommunityOverlayMode = 'manage' | 'discover';
+
 export type ConversationInteractionMode = 'chat' | 'task';
 
 export type ChatChannelType =
@@ -46,8 +48,6 @@ export type EntityType = 'human' | 'agent';
 export type AgentOwnership = 'marketplace' | 'private';
 
 export type ZoneKind = 'official' | 'private';
-
-export type PrivateCommunityScope = 'enterprise' | 'opc' | 'topic';
 
 export type LeasePeriod = 'week' | 'month' | 'quarter';
 
@@ -130,8 +130,6 @@ export interface CommunityZone {
   name: string;
   shortCode: string;
   kind: ZoneKind;
-  /** Optional positioning tag for private communities (enterprise team / OPC community / topic community) */
-  privateScope?: PrivateCommunityScope;
   typeLabel: string;
   tagline: string;
   focusDomains: string[];
@@ -530,8 +528,64 @@ export interface StorageVolume {
   encrypted: boolean;
   mountPath: string;
   boundNodeIds: string[];
+  /** Optional projects using this volume as a one-way private archive backup target */
   boundProjectIds: string[];
   updatedAt: string;
+}
+
+export type SpaceShareGroupOwnership = 'owned' | 'shared_with_me';
+
+export interface SharedExternalNodeRef {
+  id: string;
+  name: string;
+  os: NodeOsType;
+  region: string;
+  cpuCores: number;
+  memoryGb: number;
+  gpuSpec?: string;
+  status: ComputeNodeStatus;
+  ownerName: string;
+  shareGroupId: string;
+  shareGroupName: string;
+  availableRuntimes: string[];
+}
+
+export interface SharedExternalVolumeRef {
+  id: string;
+  name: string;
+  quotaGb: number;
+  usedGb: number;
+  region: string;
+  mountPath: string;
+  permission: 'read_write' | 'read_only';
+}
+
+export interface SharedExternalSkillRef {
+  id: string;
+  name: string;
+  kind: SkillKind;
+  summary: string;
+  version: string;
+}
+
+export interface SpaceShareGroup {
+  id: string;
+  name: string;
+  description: string;
+  ownership: SpaceShareGroupOwnership;
+  ownerName: string;
+  accentColor: string;
+  createdAt: string;
+  members: SpaceMember[];
+  /** For owned groups: IDs of my Space infrastructure & Agents authorized to this group's members */
+  sharedNodeIds: string[];
+  sharedVolumeIds: string[];
+  sharedSkillIds: string[];
+  sharedAgentIds: string[];
+  /** For shared_with_me groups: external partner resources authorized for my Space usage */
+  externalNodes?: SharedExternalNodeRef[];
+  externalVolumes?: SharedExternalVolumeRef[];
+  externalSkills?: SharedExternalSkillRef[];
 }
 
 export type PipelineHandoffMode = 'auto' | 'manual';
@@ -592,9 +646,7 @@ export type WorkspaceTabId =
 export type TeamSectionTab =
   | 'agents'
   | 'principals'
-  | 'collab_my'
-  | 'collab_manage'
-  | 'collab_discover'
+  | 'share_zones'
   | 'nodes'
   | 'nodes_purchase'
   | 'storage'
@@ -612,11 +664,10 @@ export interface ProjectWorkspace {
   lifecycleStatus?: ProjectLifecycleStatus;
   /** Optional completion or archival date string */
   completedAt?: string;
-  /** Dedicated Space compute nodes bound to this project */
-  boundNodeIds?: string[];
-  /** Dedicated Space persistent storage volume bound to this project */
-  storageVolumeId?: string;
-  /** Optional community/enterprise zone this project is associated with or published to */
+  /** Optional one-way private archive backup to my Space storage volume (isolated from external collaborators) */
+  backupArchiveEnabled?: boolean;
+  backupStorageVolumeId?: string;
+  /** Optional community zone this project is associated with or published to */
   sourceZoneId?: string;
   workspaceTier: '加密持久化工作区 (50GB)' | '24h 临时沙箱';
   /** Overall project budget ceiling (USD) */

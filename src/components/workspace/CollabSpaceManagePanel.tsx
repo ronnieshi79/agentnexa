@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
   Check,
   CheckCircle2,
   Cloud,
@@ -89,6 +88,8 @@ interface CollabSpaceManagePanelProps {
   canManage?: boolean;
   isJoined?: boolean;
   hasPendingApplication?: boolean;
+  /** When rendered directly inside an active-community governance modal, omit the duplicate community switcher header */
+  directModalMode?: boolean;
   allAgents: ExpertAgent[];
   humanExperts: HumanExpert[];
   communityPosts: CommunityPost[];
@@ -142,6 +143,7 @@ export function CollabSpaceManagePanel({
   canManage = true,
   isJoined = true,
   hasPendingApplication = false,
+  directModalMode = false,
   allAgents,
   humanExperts,
   communityPosts,
@@ -517,9 +519,6 @@ export function CollabSpaceManagePanel({
 
   const renderZoneKindIcon = () => {
     if (zone.kind === 'official') return <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />;
-    if (zone.privateScope === 'enterprise') {
-      return <Building2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />;
-    }
     return <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />;
   };
 
@@ -606,8 +605,9 @@ export function CollabSpaceManagePanel({
   );
 
   return (
-    <div className="space-y-5 pb-10">
-      {/* Spacious 3-Row Community Header: Prominent Switcher (Row 1) + Meta (Row 2) + Tagline (Row 3) | Generous Gap | Right Actions */}
+    <div className={directModalMode ? 'space-y-4 pb-4' : 'space-y-5 pb-10'}>
+      {/* Spacious 3-Row Community Header: Hidden when hosted directly inside a dedicated active-community Governance Modal */}
+      {!directModalMode && (
       <div className="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-xs pt-5 pb-4 border-b border-slate-200/80 space-y-3">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-5 lg:gap-10">
           <div className="flex items-start gap-4 min-w-0 flex-1">
@@ -931,6 +931,7 @@ export function CollabSpaceManagePanel({
           </div>
         )}
       </div>
+      )}
 
       {/* ================= UNIFIED SINGLE-CONTAINER WORKSPACE PANEL ================= */}
       <section className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">

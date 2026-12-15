@@ -143,6 +143,7 @@ interface UnifiedChatViewProps {
     options?: { prompt?: string; creatorAgentId?: string; autoSend?: boolean },
   ) => void;
   onUpdateProjectLifecycle: (projectId: string, status: ProjectLifecycleStatus) => void;
+  onUpdateProjectBackupArchive?: (projectId: string, enabled: boolean, volumeId?: string) => void;
   onJumpToMarket: () => void;
   onJumpToCommunity?: () => void;
   onJumpToKanban: (projectId?: string) => void;
@@ -233,6 +234,7 @@ export function UnifiedChatView({
   onApplyTaskTypePresetPack,
   onStartTemplateConversation,
   onUpdateProjectLifecycle,
+  onUpdateProjectBackupArchive,
   onJumpToMarket,
   onJumpToCommunity,
   onJumpToKanban,
@@ -353,6 +355,7 @@ export function UnifiedChatView({
           onApplyTaskTypePresetPack={onApplyTaskTypePresetPack}
           onStartTemplateConversation={onStartTemplateConversation}
           onUpdateProjectLifecycle={onUpdateProjectLifecycle}
+          onUpdateProjectBackupArchive={onUpdateProjectBackupArchive}
           onJumpToMarket={onJumpToMarket}
           onJumpToKanban={() => onJumpToKanban(activeWorkspace.id)}
           onJumpToTeam={onJumpToTeam}

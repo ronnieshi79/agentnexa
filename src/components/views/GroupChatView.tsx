@@ -132,6 +132,7 @@ interface GroupChatViewProps {
     options?: { prompt?: string; creatorAgentId?: string; autoSend?: boolean },
   ) => void;
   onUpdateProjectLifecycle?: (projectId: string, status: ProjectLifecycleStatus) => void;
+  onUpdateProjectBackupArchive?: (projectId: string, enabled: boolean, volumeId?: string) => void;
   onJumpToMarket: () => void;
   onJumpToKanban: () => void;
   onJumpToTeam: () => void;
@@ -206,6 +207,7 @@ export function GroupChatView({
   onApplyTaskTypePresetPack,
   onStartTemplateConversation,
   onUpdateProjectLifecycle,
+  onUpdateProjectBackupArchive,
   onJumpToMarket,
   onJumpToTeam,
   onReactivateProject,
@@ -960,6 +962,7 @@ export function GroupChatView({
               onReactivateProject?.(pid);
             }
           }}
+          onUpdateProjectBackupArchive={onUpdateProjectBackupArchive}
           onJumpToTeam={onJumpToTeam}
           onJumpToMarket={onJumpToMarket}
         />
