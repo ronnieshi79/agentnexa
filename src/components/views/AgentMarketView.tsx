@@ -1,19 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  Blocks,
   Briefcase,
   CalendarClock,
   Check,
-  Copy,
   Cpu,
   ExternalLink,
   Flame,
   MessageCircle,
   Send,
   ShieldCheck,
-  ShoppingBag,
   Sparkles,
-  Terminal,
   UploadCloud,
   User,
   UserCheck,
@@ -22,7 +18,6 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { INITIAL_MARKET_SKILLS } from '../../data/initialData';
 import { fetchMarketMatches, type MarketMatchResult } from '../../services/api';
 import {
   AGENT_RUNTIME_PRESETS,
@@ -38,7 +33,6 @@ import {
   formatAgentDisplayName,
   formatShortRuntime,
   getAgentLeasePricing,
-  getSkillPurchasePricing,
 } from '../shared/EntityIdentity';
 import {
   RailNavButton,
@@ -62,10 +56,8 @@ import type {
   ExpertRelationType,
   HumanExpert,
   LeasePeriod,
-  MarketSkill,
   PrincipalRoleType,
   ProjectWorkspace,
-  SkillKind,
   TeamExpertMembership,
 } from '../../types/agentnexus';
 
@@ -77,18 +69,6 @@ const DEMAND_COLOR: Record<DemandStatus, string> = {
 
 const CATEGORY_TABS = DOMAIN_CATEGORY_OPTIONS;
 const CATEGORY_LABELS = DOMAIN_CATEGORY_LABELS;
-
-const SKILL_KIND_LABELS: Record<SkillKind, string> = {
-  skill: 'Skill',
-  mcp: 'MCP',
-  workflow: '工作流',
-};
-
-const SKILL_KIND_STYLES: Record<SkillKind, string> = {
-  skill: 'bg-sky-50 text-sky-700 border-sky-200/80',
-  mcp: 'bg-violet-50 text-violet-700 border-violet-200/80',
-  workflow: 'bg-amber-50 text-amber-800 border-amber-200/80',
-};
 
 interface HumanConsultMessage {
   id: string;
@@ -107,9 +87,7 @@ interface AgentMarketViewProps {
   agents: ExpertAgent[];
   privateAgents: ExpertAgent[];
   humanExperts: HumanExpert[];
-  marketSkills?: MarketSkill[];
   agentLeases: Record<string, AgentLeaseRecord>;
-  purchasedSkillIds: string[];
   teamExperts: TeamExpertMembership[];
   hiredIds: string[];
   dmHistories: Record<string, DirectMessage[]>;
@@ -123,12 +101,6 @@ interface AgentMarketViewProps {
     period: LeasePeriod,
     targetWorkspaceId?: string,
     firewallPolicy?: Partial<AgentSliceFirewallPolicy>,
-  ) => void;
-  onAcquireSkill: (
-    skillId: string,
-    skillName?: string,
-    priceUsd?: number,
-    sourceZoneId?: string,
   ) => void;
   onInviteTeamExpert: (input: {
     expertId: string;
@@ -147,24 +119,17 @@ interface AgentMarketViewProps {
   embeddedMode?: boolean;
   controlledEntityTab?: MarketEntityTab;
   onChangeEntityTab?: (tab: MarketEntityTab) => void;
-  focusTarget?: { type: 'agent' | 'human' | 'skill'; id: string } | null;
+  focusTarget?: { type: 'agent' | 'human'; id: string } | null;
   onClearFocusTarget?: () => void;
 }
 
-export type MarketEntityTab = 'agents' | 'humans' | 'skills';
+export type MarketEntityTab = 'agents' | 'humans';
 type MarketSortOption = 'hot' | 'popular' | 'top_rated' | 'price_asc';
-type SkillPriceFilter = 'all' | 'free' | 'paid';
 
 type ActiveDrawer =
   | { type: 'agent'; agentId: string; tab: 'lease' | 'consult' | 'profile' }
   | { type: 'human'; humanId: string }
-  | { type: 'skill'; skillId: string }
   | null;
-
-function formatInstalls(count: number): string {
-  if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
-  return String(count);
-}
 
 function nowTimeLabel(): string {
   const now = new Date();
@@ -178,11 +143,8 @@ export function AgentMarketView({
   activeZone,
   allAgents,
   agents,
-  privateAgents,
   humanExperts,
-  marketSkills = INITIAL_MARKET_SKILLS,
   agentLeases,
-  purchasedSkillIds,
   teamExperts,
   hiredIds,
   dmHistories,
@@ -192,9 +154,7 @@ export function AgentMarketView({
   onSendDm,
   onStartNegotiation,
   onLeaseAgent,
-  onAcquireSkill,
   onInviteTeamExpert,
-  onSavePrivateAgent,
   categorySeed,
   onClearCategorySeed,
   onHire,
@@ -219,8 +179,6 @@ export function AgentMarketView({
   const [principalTypeFilter, setPrincipalTypeFilter] = useState<'all' | PrincipalRoleType>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | AgentCategory>('all');
   const [runtimeFilter, setRuntimeFilter] = useState<string>('all');
-  const [skillKindFilter, setSkillKindFilter] = useState<'all' | SkillKind>('all');
-  const [skillPriceFilter, setSkillPriceFilter] = useState<SkillPriceFilter>('all');
   const [sortBy, setSortBy] = useState<MarketSortOption>('hot');
   const [keyword, setKeyword] = useState('');
 
@@ -231,7 +189,7 @@ export function AgentMarketView({
   const [matchResult, setMatchResult] = useState<MarketMatchResult | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
 
-  // Unified Slide-in Drawer (Agent Lease / Consultation / Human Outsourcing / Skill Detail)
+  // Unified Slide-in Drawer (Agent Lease / Consultation / Human Outsourcing)
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawer>(null);
 
   useEffect(() => {
@@ -240,8 +198,6 @@ export function AgentMarketView({
       setActiveDrawer({ type: 'agent', agentId: focusTarget.id, tab: 'lease' });
     } else if (focusTarget.type === 'human') {
       setActiveDrawer({ type: 'human', humanId: focusTarget.id });
-    } else if (focusTarget.type === 'skill') {
-      setActiveDrawer({ type: 'skill', skillId: focusTarget.id });
     }
     onClearFocusTarget?.();
   }, [focusTarget, onClearFocusTarget]);
@@ -253,11 +209,6 @@ export function AgentMarketView({
   const [dmDraft, setDmDraft] = useState('');
   const [humanDraft, setHumanDraft] = useState('');
   const [humanChatMap, setHumanChatMap] = useState<Record<string, HumanConsultMessage[]>>({});
-  const [copiedSkillId, setCopiedSkillId] = useState<string | null>(null);
-  const [mountedSkillMap, setMountedSkillMap] = useState<Record<string, string[]>>({});
-  const [selectedMountAgentId, setSelectedMountAgentId] = useState<string>(
-    privateAgents[0]?.id || '',
-  );
   const dmEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -269,12 +220,6 @@ export function AgentMarketView({
     teamExperts.forEach((m) => map.set(m.expertId, m));
     return map;
   }, [teamExperts]);
-
-  useEffect(() => {
-    if (!selectedMountAgentId && privateAgents[0]?.id) {
-      setSelectedMountAgentId(privateAgents[0].id);
-    }
-  }, [privateAgents, selectedMountAgentId]);
 
   // IDs of all Agents already in the user's AGN team (private OR hired in any project)
   const myTeamAgentIds = useMemo(() => {
@@ -344,11 +289,6 @@ export function AgentMarketView({
 
   const zoneHumansAllCount = zoneHumansAll.length;
 
-  const zoneSkillsAll = useMemo(
-    () => marketSkills.filter((sk) => sk.zoneIds.includes(activeZone.id)),
-    [activeZone.id, marketSkills],
-  );
-
   const principalTypeCounts = useMemo(() => {
     const counts: Record<'all' | PrincipalRoleType, number> = {
       all: zoneHumansAll.length,
@@ -378,7 +318,7 @@ export function AgentMarketView({
       agents.forEach((a) => {
         counts[a.category] += 1;
       });
-    } else if (entityTab === 'humans') {
+    } else {
       const scoped =
         principalTypeFilter === 'all'
           ? zoneHumansAll
@@ -387,14 +327,9 @@ export function AgentMarketView({
       scoped.forEach((h) => {
         counts[h.category] += 1;
       });
-    } else {
-      counts.all = zoneSkillsAll.length;
-      zoneSkillsAll.forEach((s) => {
-        counts[s.category] += 1;
-      });
     }
     return counts;
-  }, [agents, entityTab, principalTypeFilter, zoneHumansAll, zoneSkillsAll]);
+  }, [agents, entityTab, principalTypeFilter, zoneHumansAll]);
 
   const zoneHumans = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -544,55 +479,6 @@ export function AgentMarketView({
     });
   }, [agents, categoryFilter, dmHistories, keyword, ownerFilterId, runtimeFilter, sortBy]);
 
-  const filteredSkills = useMemo(() => {
-    const q = keyword.trim().toLowerCase();
-    const list = zoneSkillsAll.filter((sk) => {
-      if (categoryFilter !== 'all' && sk.category !== categoryFilter) return false;
-      if (skillKindFilter !== 'all' && sk.kind !== skillKindFilter) return false;
-      if (skillPriceFilter !== 'all') {
-        const pricing = getSkillPurchasePricing(sk);
-        if (skillPriceFilter === 'free' && !pricing.isFree) return false;
-        if (skillPriceFilter === 'paid' && pricing.isFree) return false;
-      }
-      if (!q) return true;
-      const haystack = [
-        sk.name,
-        sk.slug,
-        sk.summary,
-        sk.authorName,
-        SKILL_KIND_LABELS[sk.kind],
-        CATEGORY_LABELS[sk.category],
-        ...sk.compatibleRuntimes,
-        ...sk.highlights,
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-
-    return [...list].sort((a, b) => {
-      if (sortBy === 'hot') {
-        const heatA = a.installs * 0.04 + a.rating * 60 + (purchasedSkillIds.includes(a.id) ? 15 : 0);
-        const heatB = b.installs * 0.04 + b.rating * 60 + (purchasedSkillIds.includes(b.id) ? 15 : 0);
-        return heatB - heatA;
-      }
-      if (sortBy === 'popular') return b.installs - a.installs;
-      if (sortBy === 'top_rated') return b.rating - a.rating;
-      if (sortBy === 'price_asc') {
-        return getSkillPurchasePricing(a).priceUsd - getSkillPurchasePricing(b).priceUsd;
-      }
-      return 0;
-    });
-  }, [
-    categoryFilter,
-    keyword,
-    purchasedSkillIds,
-    skillKindFilter,
-    skillPriceFilter,
-    sortBy,
-    zoneSkillsAll,
-  ]);
-
   const hotAgentIds = useMemo(() => {
     const limit = agents.length >= 4 ? 2 : agents.length >= 1 ? 1 : 0;
     if (limit === 0) return new Set<string>();
@@ -640,17 +526,6 @@ export function AgentMarketView({
     return new Set(ranked.slice(0, limit).map((h) => h.id));
   }, [agents, humanChatMap, zoneHumansAll]);
 
-  const hotSkillIds = useMemo(() => {
-    const limit = zoneSkillsAll.length >= 4 ? 2 : zoneSkillsAll.length >= 1 ? 1 : 0;
-    if (limit === 0) return new Set<string>();
-    const ranked = [...zoneSkillsAll].sort((a, b) => {
-      const heatA = a.installs * 0.04 + a.rating * 60 + (purchasedSkillIds.includes(a.id) ? 15 : 0);
-      const heatB = b.installs * 0.04 + b.rating * 60 + (purchasedSkillIds.includes(b.id) ? 15 : 0);
-      return heatB - heatA;
-    });
-    return new Set(ranked.slice(0, limit).map((sk) => sk.id));
-  }, [purchasedSkillIds, zoneSkillsAll]);
-
   const drawerAgent = useMemo(() => {
     if (activeDrawer?.type !== 'agent') return null;
     return allAgents.find((a) => a.id === activeDrawer.agentId) ?? null;
@@ -660,11 +535,6 @@ export function AgentMarketView({
     if (activeDrawer?.type !== 'human') return null;
     return humanExperts.find((h) => h.id === activeDrawer.humanId) ?? null;
   }, [activeDrawer, humanExperts]);
-
-  const drawerSkill = useMemo(() => {
-    if (activeDrawer?.type !== 'skill') return null;
-    return marketSkills.find((s) => s.id === activeDrawer.skillId) ?? null;
-  }, [activeDrawer, marketSkills]);
 
   const matchMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -688,10 +558,6 @@ export function AgentMarketView({
 
   const openHumanDrawer = (humanId: string) => {
     setActiveDrawer({ type: 'human', humanId });
-  };
-
-  const openSkillDrawer = (skillId: string) => {
-    setActiveDrawer({ type: 'skill', skillId });
   };
 
   const handleAiMatch = async (e: FormEvent) => {
@@ -761,50 +627,6 @@ export function AgentMarketView({
     }));
   };
 
-  const handleCopyInstallCmd = (skill: MarketSkill) => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(skill.installCommand).catch(() => {});
-    }
-    setCopiedSkillId(skill.id);
-    window.setTimeout(() => {
-      setCopiedSkillId((prev) => (prev === skill.id ? null : prev));
-    }, 1800);
-  };
-
-  const handleMountSkillToPrivateAgent = (skill: MarketSkill, targetAgentId: string) => {
-    const target = privateAgents.find((a) => a.id === targetAgentId);
-    if (!target) return;
-
-    const updatedSkills = target.skills.includes(skill.name)
-      ? target.skills
-      : [...target.skills, skill.name];
-    const mcpLabel = skill.slug.split('/')[1] || skill.slug;
-    const updatedMcp =
-      skill.kind === 'mcp' && !target.mcpTools.includes(mcpLabel)
-        ? [...target.mcpTools, mcpLabel]
-        : target.mcpTools;
-
-    const updatedInstalledIds = Array.from(
-      new Set([...(target.installedSkillIds || []), skill.id]),
-    );
-
-    onSavePrivateAgent(
-      {
-        ...target,
-        skills: updatedSkills,
-        mcpTools: updatedMcp,
-        installedSkillIds: updatedInstalledIds,
-      },
-      false,
-    );
-
-    setMountedSkillMap((prev) => {
-      const existing = prev[skill.id] || [];
-      if (existing.includes(target.id)) return prev;
-      return { ...prev, [skill.id]: [...existing, target.id] };
-    });
-  };
-
   const quickAgentConsultQuestions = drawerAgent
     ? [
         `你好${drawerAgent.ownerHumanName ? ` ${drawerAgent.ownerHumanName}` : ''}，我想咨询 ${formatAgentDisplayName(drawerAgent.handle, drawerAgent.runtimeAgent, drawerAgent.defaultModel)} 在「${workspace.name}」场景下的适配度与排期。`,
@@ -824,19 +646,12 @@ export function AgentMarketView({
   const hasActiveFilters =
     entityTab === 'humans'
       ? Boolean(keyword.trim() || principalTypeFilter !== 'all' || categoryFilter !== 'all')
-      : entityTab === 'skills'
-        ? Boolean(
-            keyword.trim() ||
-              categoryFilter !== 'all' ||
-              skillKindFilter !== 'all' ||
-              skillPriceFilter !== 'all',
-          )
-        : Boolean(
-            keyword.trim() ||
-              categoryFilter !== 'all' ||
-              runtimeFilter !== 'all' ||
-              ownerFilterId,
-          );
+      : Boolean(
+          keyword.trim() ||
+            categoryFilter !== 'all' ||
+            runtimeFilter !== 'all' ||
+            ownerFilterId,
+        );
 
   const resetActiveTabFilters = () => {
     setKeyword('');
@@ -844,11 +659,8 @@ export function AgentMarketView({
     if (entityTab === 'agents') {
       setRuntimeFilter('all');
       setOwnerFilterId(null);
-    } else if (entityTab === 'humans') {
-      setPrincipalTypeFilter('all');
     } else {
-      setSkillKindFilter('all');
-      setSkillPriceFilter('all');
+      setPrincipalTypeFilter('all');
     }
   };
 
@@ -868,7 +680,6 @@ export function AgentMarketView({
             {[
               { id: 'agents' as const, label: 'Agents', count: agents.length, icon: Cpu, tint: 'text-indigo-500' },
               { id: 'humans' as const, label: 'FDE/AIBuilder', count: zoneHumansAllCount, icon: Briefcase, tint: 'text-emerald-600' },
-              { id: 'skills' as const, label: 'Skills / MCP', count: zoneSkillsAll.length, icon: Blocks, tint: 'text-amber-600' },
             ].map((item) => {
               const Icon = item.icon;
               const active = entityTab === item.id;
@@ -910,9 +721,7 @@ export function AgentMarketView({
                 placeholder={
                   entityTab === 'humans'
                     ? '搜索 FDE / AIBuilder / OPC、专业方向或擅长领域...'
-                    : entityTab === 'skills'
-                      ? '搜索 Skill、MCP、适配底座...'
-                      : '搜索 Agents、底座(CC/Codex/Qoder)...'
+                    : '搜索 Agents、底座(CC/Codex/Qoder)...'
                 }
               />
 
@@ -950,34 +759,6 @@ export function AgentMarketView({
                   onChange={setRuntimeFilter}
                   options={availableRuntimes}
                 />
-              )}
-
-              {entityTab === 'skills' && (
-                <>
-                  <ToolbarDropdown
-                    label="类型"
-                    value={skillKindFilter}
-                    defaultValue="all"
-                    onChange={setSkillKindFilter}
-                    options={[
-                      { id: 'all', label: '全部类型' },
-                      { id: 'skill', label: 'Prompt Skill' },
-                      { id: 'mcp', label: 'MCP Server' },
-                      { id: 'workflow', label: '工作流套件' },
-                    ]}
-                  />
-                  <ToolbarDropdown
-                    label="价格"
-                    value={skillPriceFilter}
-                    defaultValue="all"
-                    onChange={setSkillPriceFilter}
-                    options={[
-                      { id: 'all', label: '全部价格' },
-                      { id: 'free', label: '免费开源' },
-                      { id: 'paid', label: '付费买断' },
-                    ]}
-                  />
-                </>
               )}
 
               <ToolbarDropdown
@@ -1118,7 +899,6 @@ export function AgentMarketView({
                   {[
                     { id: 'agents' as const, label: 'Agents', count: agents.length, icon: Cpu },
                     { id: 'humans' as const, label: 'FDE/AIBuilder', count: zoneHumansAllCount, icon: Briefcase },
-                    { id: 'skills' as const, label: 'Skills / MCP', count: zoneSkillsAll.length, icon: Blocks },
                   ].map((item) => {
                     const Icon = item.icon;
                     const active = entityTab === item.id;
@@ -1613,154 +1393,7 @@ export function AgentMarketView({
               </div>
             )}
 
-            {/* TAB 3: SKILLS & MCP REGISTRY */}
-            {entityTab === 'skills' && (
-              <div className="rounded-xl bg-white border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] divide-y divide-slate-100 px-5">
-                {filteredSkills.length === 0 ? (
-                  <div className="py-12 text-center">
-                    <p className="text-sm font-medium text-slate-700">没有符合筛选条件的 Skills / MCP</p>
-                    <button
-                      type="button"
-                      onClick={resetActiveTabFilters}
-                      className="mt-3 px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 cursor-pointer"
-                    >
-                      重置筛选
-                    </button>
-                  </div>
-                ) : (
-                  filteredSkills.map((skill) => {
-                    const isSelected =
-                      activeDrawer?.type === 'skill' && activeDrawer.skillId === skill.id;
-                    const mountedCount = Math.max(
-                      (mountedSkillMap[skill.id] || []).length,
-                      privateAgents.filter((a) => (a.installedSkillIds || []).includes(skill.id))
-                        .length,
-                    );
-                    const isOwned = purchasedSkillIds.includes(skill.id);
-                    const skillPricing = getSkillPurchasePricing(skill);
-                    const isPlatformDist =
-                      skill.origin === 'platform' && !activeZone.isPlatformDefault;
-                    const isPlatformOfficial =
-                      skill.origin === 'platform' && Boolean(activeZone.isPlatformDefault);
-                    const originText = isPlatformDist
-                      ? '平台分销 · 官方维护'
-                      : isPlatformOfficial
-                        ? '平台官方维护'
-                        : skill.origin === 'custom'
-                          ? '社区自建'
-                          : '社区共创';
 
-                    return (
-                      <article
-                        key={skill.id}
-                        className={`py-4 px-2.5 -mx-2.5 rounded-lg transition-colors flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
-                          isSelected ? 'bg-slate-50' : 'hover:bg-slate-50/75'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <h3 className="text-sm font-semibold text-slate-950 leading-snug">
-                              {skill.name}
-                            </h3>
-                            {hotSkillIds.has(skill.id) && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200/80 text-[10px] font-semibold text-amber-700 leading-none shrink-0">
-                                <Flame className="w-2.5 h-2.5 text-amber-500 shrink-0" />
-                                <span>热门</span>
-                              </span>
-                            )}
-                            <span className="font-mono text-[11px] text-slate-400">
-                              {skill.slug}
-                            </span>
-                            <span className="text-slate-300" aria-hidden="true">·</span>
-                            <span className="font-mono text-[11px] font-medium text-slate-600">
-                              {SKILL_KIND_LABELS[skill.kind]} {skill.version}
-                            </span>
-                            <span className="text-slate-300" aria-hidden="true">·</span>
-                            <span className="text-[11px] text-blue-700 font-medium">
-                              {originText}
-                            </span>
-                            <span className="text-slate-300" aria-hidden="true">·</span>
-                            <span className="font-mono text-[11px] font-semibold text-slate-600">
-                              {skillPricing.ratingTier}级
-                            </span>
-                          </div>
-
-                          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
-                            {skill.summary}
-                          </p>
-
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400">
-                            <span>
-                              适配{' '}
-                              <span className="font-mono text-slate-600">
-                                {skill.compatibleRuntimes.map((rt) => formatShortRuntime(rt)).join(' / ')}
-                              </span>
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>作者 {skill.authorName}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">
-                              {formatInstalls(skill.installs)} 安装 · ★ {skill.rating.toFixed(2)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="sm:w-[172px] shrink-0 flex sm:flex-col items-center sm:items-end justify-between gap-2.5 sm:text-right">
-                          <div className="font-mono tabular-nums">
-                            <div
-                              className={`text-sm font-bold leading-none ${
-                                skillPricing.isFree ? 'text-emerald-700' : 'text-slate-950'
-                              }`}
-                            >
-                              {skillPricing.priceLabel}
-                            </div>
-                            <div className="text-[10.5px] font-sans text-slate-400 mt-1">
-                              {skillPricing.isFree ? '免费开源' : '一次买断'}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openSkillDrawer(skill.id)}
-                              className="text-xs font-medium text-slate-500 hover:text-slate-950 cursor-pointer whitespace-nowrap"
-                            >
-                              文档{mountedCount > 0 ? `(${mountedCount})` : ''}
-                            </button>
-
-                            {isOwned ? (
-                              <button
-                                type="button"
-                                onClick={() => openSkillDrawer(skill.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold cursor-pointer whitespace-nowrap"
-                              >
-                                <Check className="w-3 h-3" />
-                                <span>已获取</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onAcquireSkill(
-                                    skill.id,
-                                    skill.name,
-                                    skillPricing.priceUsd,
-                                    activeZone.id,
-                                  )
-                                }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-                              >
-                                <span>{skillPricing.isFree ? '获取' : `购买 ${skillPricing.priceLabel}`}</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })
-                )}
-              </div>
-            )}
             </div>
             </div>
           </div>
@@ -2438,256 +2071,6 @@ export function AgentMarketView({
         );
       })()}
 
-      {/* RIGHT SLIDE-IN DRAWER C: SKILL / MCP DETAIL, PURCHASE & MOUNT TO PRIVATE AGENT */}
-      {drawerSkill && activeDrawer?.type === 'skill' && (() => {
-        const mountedTargets = mountedSkillMap[drawerSkill.id] || [];
-        const targetAgent = privateAgents.find((a) => a.id === selectedMountAgentId);
-        const alreadyMountedOnTarget = targetAgent
-          ? mountedTargets.includes(targetAgent.id) ||
-            (targetAgent.installedSkillIds || []).includes(drawerSkill.id) ||
-            targetAgent.skills.includes(drawerSkill.name)
-          : false;
-        const skillPricing = getSkillPurchasePricing(drawerSkill);
-        const isOwned = purchasedSkillIds.includes(drawerSkill.id);
-
-        return (
-          <aside className="fixed inset-y-0 right-0 z-40 lg:static lg:z-auto w-full max-w-[430px] lg:w-[420px] shrink-0 border-l border-slate-200 bg-white flex flex-col h-full shadow-2xl lg:shadow-none">
-            <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span
-                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold leading-none ${SKILL_KIND_STYLES[drawerSkill.kind]}`}
-                  >
-                    {SKILL_KIND_LABELS[drawerSkill.kind]}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-[10px] font-mono font-bold text-violet-700 leading-none">
-                    {skillPricing.ratingTier}级
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {drawerSkill.version}
-                  </span>
-                  <span
-                    className={`text-[11px] font-mono font-bold ${
-                      skillPricing.isFree ? 'text-emerald-700' : 'text-slate-900'
-                    }`}
-                  >
-                    · {skillPricing.priceLabel}
-                  </span>
-                </div>
-                <h2 className="text-sm font-bold text-slate-900 mt-1">{drawerSkill.name}</h2>
-                <div className="text-xs font-mono text-slate-500 mt-0.5">{drawerSkill.slug}</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveDrawer(null)}
-                className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 cursor-pointer shrink-0"
-                aria-label="关闭 Skill 详情"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto clean-scroll p-5 space-y-5 bg-slate-50/40">
-              <div className="rounded-xl bg-white border border-slate-200 p-3.5 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-xs font-bold text-slate-900 font-mono tabular-nums">
-                    {skillPricing.ratingTier}级能力包 · {skillPricing.priceLabel}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    {skillPricing.isFree
-                      ? '开源免费授权，可永久免费装配至任意自建 Agent'
-                      : '一次购买永久授权，支持团队内无限次装配与后续更新'}
-                  </div>
-                </div>
-                {isOwned ? (
-                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold whitespace-nowrap shrink-0">
-                    <Check className="w-3.5 h-3.5" />
-                    <span>{skillPricing.isFree ? '已获取' : '已购买'}</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onAcquireSkill(
-                        drawerSkill.id,
-                        drawerSkill.name,
-                        skillPricing.priceUsd,
-                        activeZone.id,
-                      )
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    {skillPricing.isFree ? (
-                      <span>免费获取</span>
-                    ) : (
-                      <span>立即购买 {skillPricing.priceLabel}</span>
-                    )}
-                  </button>
-                )}
-              </div>
-
-              <p className="text-xs text-slate-700 leading-relaxed">{drawerSkill.summary}</p>
-
-              {/* CLI Install Command */}
-              <div>
-                <div className="text-xs font-semibold text-slate-800 mb-1.5 inline-flex items-center gap-1.5">
-                  <Terminal className="w-3.5 h-3.5 text-slate-600" />
-                  <span>CLI 安装命令</span>
-                </div>
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 text-slate-100 px-3 py-2 font-mono text-[11px]">
-                  <code className="truncate">{drawerSkill.installCommand}</code>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyInstallCmd(drawerSkill)}
-                    className="inline-flex items-center gap-1 text-[11px] text-sky-300 hover:text-white cursor-pointer shrink-0"
-                  >
-                    {copiedSkillId === drawerSkill.id ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>已复制</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>复制</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Compatible Runtimes & Stats */}
-              <div className="grid grid-cols-2 gap-3 py-3.5 border-y border-slate-200 text-xs">
-                <div>
-                  <div className="text-[11px] text-slate-400">作者 / 维护者</div>
-                  <div className="font-semibold text-slate-900 mt-0.5">{drawerSkill.authorName}</div>
-                </div>
-                <div>
-                  <div className="text-[11px] text-slate-400">安装量 / 评分</div>
-                  <div className="font-mono tabular-nums font-semibold text-slate-900 mt-0.5">
-                    {formatInstalls(drawerSkill.installs)} · ★ {drawerSkill.rating.toFixed(2)}
-                  </div>
-                </div>
-                <div className="col-span-2">
-                  <div className="text-[11px] text-slate-400 mb-1.5">适配 Agent 底座</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {drawerSkill.compatibleRuntimes.map((rt) => (
-                      <span
-                        key={rt}
-                        className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[11px] font-mono text-slate-700"
-                      >
-                        {rt}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Capability Highlights */}
-              <div>
-                <div className="text-xs font-semibold text-slate-800 mb-1.5">核心能力亮点</div>
-                <ul className="space-y-1.5 text-xs text-slate-600 list-disc pl-4">
-                  {drawerSkill.highlights.map((item, idx) => (
-                    <li key={idx} className="leading-relaxed">
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* SKILL.md / MCP Manifest Preview */}
-              <div>
-                <div className="text-xs font-semibold text-slate-800 mb-1.5">
-                  {drawerSkill.kind === 'mcp' ? 'MCP Manifest 预览' : 'SKILL.md 定义预览'}
-                </div>
-                <pre className="rounded-lg bg-slate-900 text-slate-200 p-3 text-[11px] font-mono leading-relaxed overflow-x-auto whitespace-pre-wrap">
-                  {drawerSkill.readmeSnippet}
-                </pre>
-              </div>
-            </div>
-
-            {/* Sticky Bottom Mount-to-Private-Agent Bar */}
-            <div className="p-4 border-t border-slate-200 bg-white space-y-2.5 shrink-0">
-              <div className="text-[11px] font-semibold text-slate-700">
-                一键装配到我的自建 Agent
-              </div>
-              {!isOwned && !skillPricing.isFree ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onAcquireSkill(
-                      drawerSkill.id,
-                      drawerSkill.name,
-                      skillPricing.priceUsd,
-                      activeZone.id,
-                    )
-                  }
-                  className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5" />
-                  <span>一次性购买 {skillPricing.priceLabel} · 立即解锁装配</span>
-                </button>
-              ) : privateAgents.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={onJumpToMountPrivate}
-                  className="w-full py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  先前往 Agents 创建自建 Agent
-                </button>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <select
-                    value={selectedMountAgentId}
-                    onChange={(e) => setSelectedMountAgentId(e.target.value)}
-                    aria-label="选择目标自建 Agent"
-                    className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                  >
-                    {privateAgents.map((pa) => (
-                      <option key={pa.id} value={pa.id}>
-                        {formatAgentDisplayName(pa.handle, pa.runtimeAgent, pa.defaultModel)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={!targetAgent || alreadyMountedOnTarget}
-                    onClick={() => {
-                      if (!targetAgent) return;
-                      if (!isOwned) {
-                        onAcquireSkill(
-                          drawerSkill.id,
-                          drawerSkill.name,
-                          skillPricing.priceUsd,
-                          activeZone.id,
-                        );
-                      }
-                      handleMountSkillToPrivateAgent(drawerSkill, targetAgent.id);
-                    }}
-                    className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default ${
-                      alreadyMountedOnTarget
-                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-700'
-                        : 'bg-slate-900 hover:bg-slate-800 text-white'
-                    }`}
-                  >
-                    {alreadyMountedOnTarget ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>已装配</span>
-                      </>
-                    ) : (
-                      <>
-                        <Blocks className="w-3.5 h-3.5" />
-                        <span>装配</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
-            </div>
-          </aside>
-        );
-      })()}
     </div>
   );
 }

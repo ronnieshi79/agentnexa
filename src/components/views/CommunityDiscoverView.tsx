@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowUpRight,
-  Blocks,
   Bookmark,
   Briefcase,
   CalendarDays,
-  Check,
   CheckCircle2,
   Clock,
-  Copy,
   FileText,
   Flame,
   Heart,
@@ -22,7 +19,6 @@ import {
   Rocket,
   Send,
   ShieldCheck,
-  ShoppingBag,
   Sparkles,
   Store,
   Trophy,
@@ -47,7 +43,6 @@ import {
   EntityAvatar,
   displayEntityName,
   evaluateAgentTierRating,
-  getSkillPurchasePricing,
 } from '../shared/EntityIdentity';
 import { EmptyStateCard, ModalShell } from '../shared/UiPrimitives';
 import {
@@ -56,7 +51,6 @@ import {
   WorkspacePrimaryRail,
 } from '../shared/ViewToolbar';
 import type {
-  AgentCategory,
   CommunityEvent,
   CommunityEventFormat,
   CommunityPost,
@@ -64,10 +58,8 @@ import type {
   CommunityZone,
   ExpertAgent,
   HumanExpert,
-  MarketSkill,
   PublishCommunityEventInput,
   ServiceMode,
-  SkillKind,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
 
@@ -84,8 +76,6 @@ interface CommunityDiscoverViewProps {
   allAgents: ExpertAgent[];
   privateAgents?: ExpertAgent[];
   humanExperts: HumanExpert[];
-  marketSkills?: MarketSkill[];
-  purchasedSkillIds?: string[];
   zoneSeed: string | null;
   onClearZoneSeed: () => void;
   onSelectZone: (zoneId: string) => void;
@@ -101,23 +91,7 @@ interface CommunityDiscoverViewProps {
     pinnedBy?: string;
     linkedEventId?: string;
     linkedAgentId?: string;
-    linkedSkillId?: string;
   }) => void;
-  onPublishSkill?: (input: {
-    zoneId: string;
-    name: string;
-    summary: string;
-    kind: SkillKind;
-    category: AgentCategory;
-    priceUsd: number;
-    postContent?: string;
-  }) => string;
-  onAcquireSkill?: (
-    skillId: string,
-    skillName?: string,
-    priceUsd?: number,
-    sourceZoneId?: string,
-  ) => void;
   onTogglePinPost: (postId: string, principalName?: string) => void;
   onToggleLikePost: (postId: string) => void;
   onToggleBookmarkPost?: (postId: string) => void;
@@ -171,12 +145,6 @@ const POST_TYPE_META: Record<
     badgeCls: 'bg-violet-50 text-violet-700 border-violet-200/80',
     icon: CalendarDays,
   },
-  skill_share: {
-    label: 'Skill',
-    cls: 'text-amber-800',
-    badgeCls: 'bg-amber-50 text-amber-800 border-amber-200/80',
-    icon: Blocks,
-  },
   agn_recommend: {
     label: 'Agents',
     cls: 'text-indigo-700',
@@ -189,12 +157,6 @@ const POST_TYPE_META: Record<
     badgeCls: 'bg-slate-100 text-slate-700 border-slate-200/80',
     icon: Megaphone,
   },
-};
-
-const SKILL_KIND_LABELS: Record<SkillKind, string> = {
-  skill: 'Skill',
-  mcp: 'MCP',
-  workflow: '工作流',
 };
 
 const SERVICE_MODE_LABELS: Record<ServiceMode, string> = {
@@ -238,16 +200,12 @@ export function CommunityDiscoverView({
   allAgents,
   privateAgents = [],
   humanExperts,
-  marketSkills = [],
-  purchasedSkillIds = [],
   zoneSeed,
   onClearZoneSeed,
   onSelectZone,
   onToggleJoinZone,
   onToggleFollowEntity,
   onCreatePost,
-  onPublishSkill,
-  onAcquireSkill,
   onTogglePinPost,
   onToggleLikePost,
   onToggleBookmarkPost,
@@ -279,7 +237,6 @@ export function CommunityDiscoverView({
   const [commentsSubFilter, setCommentsSubFilter] = useState<MyCommentsFilter>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
   const [rankingTab, setRankingTab] = useState<'posts' | 'users'>('posts');
-  const [copiedSkillId, setCopiedSkillId] = useState<string | null>(null);
   const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
   const [replyTargets, setReplyTargets] = useState<
     Record<string, { commentId: string; authorName: string } | null>
@@ -309,11 +266,6 @@ export function CommunityDiscoverView({
   const [eventPriceCny, setEventPriceCny] = useState(199);
   const [eventCapacity, setEventCapacity] = useState(30);
   const [eventAgendaText, setEventAgendaText] = useState('');
-  // Skill publish fields
-  const [skillName, setSkillName] = useState('');
-  const [skillKind, setSkillKind] = useState<SkillKind>('skill');
-  const [skillCategory, setSkillCategory] = useState<AgentCategory>('engineering');
-  const [skillPrice, setSkillPrice] = useState(0);
   // Expert Agent publish field
   const [selectedPublishAgentId, setSelectedPublishAgentId] = useState<string>(
     privateAgents[0]?.id || '',
@@ -404,12 +356,6 @@ export function CommunityDiscoverView({
     allAgents.forEach((a) => map.set(a.id, a));
     return map;
   }, [allAgents]);
-
-  const skillMap = useMemo(() => {
-    const map = new Map<string, MarketSkill>();
-    marketSkills.forEach((s) => map.set(s.id, s));
-    return map;
-  }, [marketSkills]);
 
   const eventMap = useMemo(() => {
     const map = new Map<string, CommunityEvent>();
@@ -534,15 +480,14 @@ export function CommunityDiscoverView({
     const agentCnt = allAgents.filter(
       (a) => a.isListedInMarket && a.listedZoneIds.includes(activeCommunity.id),
     ).length;
-    const skillCnt = marketSkills.filter((s) => s.zoneIds.includes(activeCommunity.id)).length;
     const projCnt = zoneProjects.filter(
       (p) => p.zoneId === activeCommunity.id && Boolean(p.featuredInMarket),
     ).length;
     const eventCnt = communityEvents.filter(
       (ev) => ev.zoneId === activeCommunity.id && Boolean(ev.featuredInMarket),
     ).length;
-    return agentCnt + skillCnt + projCnt + eventCnt;
-  }, [activeCommunity.id, allAgents, communityEvents, marketSkills, zoneProjects]);
+    return agentCnt + projCnt + eventCnt;
+  }, [activeCommunity.id, allAgents, communityEvents, zoneProjects]);
 
   const activeUserRankings = useMemo(() => {
     type RankedUser = {
@@ -695,16 +640,6 @@ export function CommunityDiscoverView({
     setConsultDraft('');
   };
 
-  const handleCopySkillCmd = (skill: MarketSkill) => {
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(skill.installCommand).catch(() => {});
-    }
-    setCopiedSkillId(skill.id);
-    window.setTimeout(() => {
-      setCopiedSkillId((prev) => (prev === skill.id ? null : prev));
-    }, 1800);
-  };
-
   const handleComposerSubmit = (e: FormEvent) => {
     e.preventDefault();
 
@@ -749,27 +684,6 @@ export function CommunityDiscoverView({
           content: postBody.trim() || postTitle.trim(),
         });
       }
-    } else if (composerMode === 'skill_share') {
-      const targetName = skillName.trim() || postTitle.trim();
-      if (!targetName) return;
-      if (onPublishSkill) {
-        onPublishSkill({
-          zoneId: activeCommunity.id,
-          name: targetName,
-          summary: postBody.trim() || targetName,
-          kind: skillKind,
-          category: skillCategory,
-          priceUsd: skillPrice,
-          postContent: postBody.trim() || targetName,
-        });
-      } else {
-        onCreatePost({
-          zoneId: activeCommunity.id,
-          type: 'skill_share',
-          title: `【发布 Skill】${targetName}`,
-          content: postBody.trim() || targetName,
-        });
-      }
     } else {
       if (!postBody.trim() && !postTitle.trim()) return;
       onCreatePost({
@@ -788,8 +702,6 @@ export function CommunityDiscoverView({
 
     setPostTitle('');
     setPostBody('');
-    setSkillName('');
-    setSkillPrice(0);
     setEventAgendaText('');
     setComposerPin(false);
     setFeedScope('all');
@@ -958,7 +870,6 @@ export function CommunityDiscoverView({
                               { id: 'project', label: '项目' },
                               { id: 'event', label: '活动' },
                               { id: 'agn_recommend', label: 'Agents' },
-                              { id: 'skill_share', label: 'Skill' },
                               { id: 'announcement', label: '公告' },
                             ]
                     }
@@ -1112,9 +1023,6 @@ export function CommunityDiscoverView({
                         : undefined;
                       const linkedAgent = post.linkedAgentId
                         ? agentMap.get(post.linkedAgentId)
-                        : undefined;
-                      const linkedSkill = post.linkedSkillId
-                        ? skillMap.get(post.linkedSkillId)
                         : undefined;
                       const isCuratedInMarket = Boolean(
                         linkedProj?.featuredInMarket || linkedEv?.featuredInMarket,
@@ -1434,84 +1342,6 @@ export function CommunityDiscoverView({
                                       <MessageCircle className="w-3.5 h-3.5" />
                                       <span>咨询</span>
                                     </button>
-                                  </div>
-                                );
-                              })()}
-
-                            {/* Embedded Skill / MCP Card — Synced with Service Market */}
-                            {linkedSkill &&
-                              (() => {
-                                const pricing = getSkillPurchasePricing(linkedSkill);
-                                const owned = purchasedSkillIds.includes(linkedSkill.id);
-                                return (
-                                  <div className="rounded-lg bg-[#FAFAFA] border border-slate-200/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div className="flex items-start gap-2.5 min-w-0">
-                                      <div className="w-8 h-8 rounded-lg bg-amber-100/90 text-amber-800 inline-flex items-center justify-center shrink-0 mt-0.5">
-                                        <Blocks className="w-4 h-4" />
-                                      </div>
-                                      <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                          <span className="text-xs font-bold text-slate-900 truncate">
-                                            {linkedSkill.name}
-                                          </span>
-                                          <span className="px-1.5 py-[1px] rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-600">
-                                            {SKILL_KIND_LABELS[linkedSkill.kind]}
-                                          </span>
-                                          <span
-                                            className={`text-[11px] font-mono font-bold ${
-                                              pricing.isFree ? 'text-emerald-700' : 'text-slate-900'
-                                            }`}
-                                          >
-                                            {pricing.priceLabel}
-                                          </span>
-                                        </div>
-                                        <div className="text-[11px] text-slate-500 font-mono truncate mt-0.5">
-                                          {linkedSkill.slug} · {linkedSkill.installs} 安装 · ★{' '}
-                                          {linkedSkill.rating.toFixed(2)}
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <div className="flex items-center gap-1.5 shrink-0">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleCopySkillCmd(linkedSkill)}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
-                                      >
-                                        {copiedSkillId === linkedSkill.id ? (
-                                          <>
-                                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                            <span>已复制</span>
-                                          </>
-                                        ) : (
-                                          <>
-                                            <Copy className="w-3.5 h-3.5 text-slate-500" />
-                                            <span>命令</span>
-                                          </>
-                                        )}
-                                      </button>
-                                      {onAcquireSkill && (
-                                        <button
-                                          type="button"
-                                          disabled={owned}
-                                          onClick={() =>
-                                            onAcquireSkill(
-                                              linkedSkill.id,
-                                              linkedSkill.name,
-                                              pricing.priceUsd,
-                                              post.zoneId,
-                                            )
-                                          }
-                                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-                                            owned
-                                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
-                                              : 'bg-slate-900 hover:bg-slate-800 text-white cursor-pointer'
-                                          }`}
-                                        >
-                                          <ShoppingBag className="w-3.5 h-3.5" />
-                                          <span>{owned ? '已拥有' : pricing.isFree ? '免费获取' : '获取'}</span>
-                                        </button>
-                                      )}
-                                    </div>
                                   </div>
                                 );
                               })()}
@@ -2084,11 +1914,9 @@ export function CommunityDiscoverView({
                 ? '发布后进入社区动态流并同步建群，经主理审核后可上架至「服务市场 → 项目」'
                 : composerMode === 'event'
                   ? '发布后进入社区动态流开放报名，经主理审核后可上架至「服务市场 → 活动」'
-                  : composerMode === 'skill_share'
-                    ? '发布后自动同步上架至本社区「服务市场 → Skills / MCP」'
-                    : composerMode === 'agn_recommend' && selectedPublishAgentId
-                      ? '发布后关联 Agent 将自动同步至本社区「服务市场 → Agents」'
-                      : '发布后支持社区成员点赞、收藏与评论交流'}
+                  : composerMode === 'agn_recommend' && selectedPublishAgentId
+                    ? '发布后关联 Agent 将自动同步至本社区「服务市场 → Agents」'
+                    : '发布后支持社区成员点赞、收藏与评论交流'}
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -2100,11 +1928,7 @@ export function CommunityDiscoverView({
               </button>
               <button
                 type="submit"
-                disabled={
-                  composerMode === 'skill_share'
-                    ? !skillName.trim()
-                    : !postBody.trim() && !postTitle.trim()
-                }
+                disabled={!postBody.trim() && !postTitle.trim()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer disabled:opacity-45 whitespace-nowrap"
               >
                 <Send className="w-3.5 h-3.5" />
@@ -2113,11 +1937,9 @@ export function CommunityDiscoverView({
                     ? '发布项目'
                     : composerMode === 'event'
                       ? '发布活动'
-                      : composerMode === 'skill_share'
-                        ? '发布并上架 Skill'
-                        : composerMode === 'agn_recommend'
-                          ? '发布 Agent'
-                          : `发布${POST_TYPE_META[composerMode].label}`}
+                      : composerMode === 'agn_recommend'
+                        ? '发布 Agent'
+                        : `发布${POST_TYPE_META[composerMode].label}`}
                 </span>
               </button>
             </div>
@@ -2132,7 +1954,6 @@ export function CommunityDiscoverView({
                     { id: 'project', label: '项目' },
                     { id: 'event', label: '活动' },
                     { id: 'agn_recommend', label: 'Agents' },
-                    { id: 'skill_share', label: 'Skill' },
                     { id: 'announcement', label: '公告' },
                   ] as const
                 ).map((tab) => (
@@ -2156,70 +1977,7 @@ export function CommunityDiscoverView({
                 ))}
               </div>
 
-              {composerMode === 'skill_share' ? (
-                <>
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                      Skill / MCP 名称
-                    </label>
-                    <input
-                      type="text"
-                      autoFocus
-                      value={skillName}
-                      onChange={(e) => setSkillName(e.target.value)}
-                      placeholder="例：Next.js + Stripe 订阅幂等脚手架 Skill"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        形态类型
-                      </label>
-                      <select
-                        value={skillKind}
-                        onChange={(e) => setSkillKind(e.target.value as SkillKind)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900"
-                      >
-                        <option value="skill">Prompt Skill</option>
-                        <option value="mcp">MCP Server</option>
-                        <option value="workflow">工作流套件</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        所属领域
-                      </label>
-                      <select
-                        value={skillCategory}
-                        onChange={(e) => setSkillCategory(e.target.value as AgentCategory)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900"
-                      >
-                        <option value="engineering">研发开发</option>
-                        <option value="architecture">架构审查</option>
-                        <option value="product">产品策划</option>
-                        <option value="design">设计体验</option>
-                        <option value="qa">测试质量</option>
-                        <option value="media">自媒体运营</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        价格（USD，0 为免费）
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={5}
-                        value={skillPrice}
-                        onChange={(e) => setSkillPrice(Math.max(0, Number(e.target.value) || 0))}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-900"
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div>
+              <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
                     {composerMode === 'event' ? '活动标题' : '标题'}
                   </label>
@@ -2242,7 +2000,6 @@ export function CommunityDiscoverView({
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                   />
                 </div>
-              )}
 
               {composerMode === 'event' && (
                 <div className="space-y-2.5 rounded-xl bg-slate-50/80 border border-slate-200/80 p-3">
@@ -2410,9 +2167,7 @@ export function CommunityDiscoverView({
                     ? '项目说明与共创目标'
                     : composerMode === 'event'
                       ? '活动介绍与面向人群'
-                      : composerMode === 'skill_share'
-                        ? '能力介绍与适用场景'
-                        : '内容详情'}
+                      : '内容详情'}
                 </label>
                 <textarea
                   rows={composerMode === 'event' ? 3 : 4}
@@ -2423,13 +2178,11 @@ export function CommunityDiscoverView({
                       ? '补充项目背景、交付范围与协作分工（发布后自动进入「项目」并同步建立项目群聊）...'
                       : composerMode === 'event'
                         ? '介绍活动亮点、分享内容与适合人群（发布后自动同步至「活动」与「全部动态」，开放成员报名）...'
-                        : composerMode === 'skill_share'
-                          ? '介绍该 Skill / MCP 解决的核心问题、兼容底座与最佳实践（发布后自动同步至本社区「服务市场 → Skills / MCP」）...'
-                          : composerMode === 'agn_recommend'
-                            ? '介绍该 Agent 的擅长场景、实测案例与协作方式（关联后将自动同步至本社区「服务市场 → Agents」）...'
-                            : composerMode === 'announcement'
-                              ? '撰写社区公告、规则更新或活动通知...'
-                              : '写下你的技术实践、商业洞察、想法或踩坑复盘...'
+                        : composerMode === 'agn_recommend'
+                          ? '介绍该 Agent 的擅长场景、实测案例与协作方式（关联后将自动同步至本社区「服务市场 → Agents」）...'
+                          : composerMode === 'announcement'
+                            ? '撰写社区公告、规则更新或活动通知...'
+                            : '写下你的技术实践、商业洞察、想法或踩坑复盘...'
                   }
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 resize-none"
                 />
@@ -2494,7 +2247,6 @@ export function CommunityDiscoverView({
 
               {composerMode !== 'project' &&
                 composerMode !== 'event' &&
-                composerMode !== 'skill_share' &&
                 canManagePrincipal && (
                 <label className="flex items-center gap-2 pt-0.5 text-xs text-amber-900 bg-amber-50/70 border border-amber-200/80 rounded-lg px-3 py-2 cursor-pointer select-none">
                   <input

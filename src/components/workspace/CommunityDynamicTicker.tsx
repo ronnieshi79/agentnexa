@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Blocks,
-  ChevronDown,
-  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Cpu,
   FileText,
   Rocket,
@@ -31,46 +31,22 @@ export interface CommunityTickerItem {
   onAction?: () => void;
 }
 
-const ROWS_PER_SLIDE = 2;
-const AUTO_ROTATE_MS = 5000;
+const ROWS_PER_PAGE = 3;
 
 interface CommunityDynamicTickerProps {
   items: CommunityTickerItem[];
-  /** When true, renders edge-to-edge inside a unified parent panel without outer card border/radius */
-  embedded?: boolean;
 }
 
-export function CommunityDynamicTicker({
-  items,
-  embedded = false,
-}: CommunityDynamicTickerProps) {
-  const [slideIndex, setSlideIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-
-  const totalSlides = Math.max(1, Math.ceil(items.length / ROWS_PER_SLIDE));
-  const safeSlideIndex = slideIndex % totalSlides;
-
-  // Auto-rotate slides when multiple slides exist and user is not hovering
-  useEffect(() => {
-    if (totalSlides <= 1 || isPaused) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setSlideIndex((prev) => (prev + 1) % totalSlides);
-    }, AUTO_ROTATE_MS);
-    return () => window.clearInterval(timer);
-  }, [isPaused, totalSlides]);
+export function CommunityDynamicTicker({ items }: CommunityDynamicTickerProps) {
+  const [pageIndex, setPageIndex] = useState(0);
 
   if (items.length === 0) return null;
 
+  const totalPages = Math.max(1, Math.ceil(items.length / ROWS_PER_PAGE));
+  const safePageIndex = pageIndex % totalPages;
   const visibleRows = items.slice(
-    safeSlideIndex * ROWS_PER_SLIDE,
-    safeSlideIndex * ROWS_PER_SLIDE + ROWS_PER_SLIDE,
+    safePageIndex * ROWS_PER_PAGE,
+    safePageIndex * ROWS_PER_PAGE + ROWS_PER_PAGE,
   );
 
   const renderIcon = (item: CommunityTickerItem) => {
@@ -110,25 +86,55 @@ export function CommunityDynamicTicker({
 
   return (
     <section
-      aria-label="社区动态轮播"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      className={
-        embedded
-          ? 'bg-white flex items-stretch'
-          : 'rounded-lg border border-slate-200/90 bg-white overflow-hidden flex items-stretch'
-      }
+      aria-label="近期动态"
+      className="rounded-xl border border-slate-200/80 bg-white overflow-hidden"
     >
-      {/* Direct 2-row rotating display area without extra header or tab layers */}
-      <div className="flex-1 min-w-0 divide-y divide-slate-100">
+      {/* Clean minimal header bar with optional manual pager (no extra tab layers) */}
+      <div className="px-5 py-2.5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-2 text-xs">
+          <span className="font-semibold text-slate-800">近期动态</span>
+          <span className="text-[11px] font-mono tabular-nums text-slate-400">
+            {items.length} 条
+          </span>
+        </div>
+
+        {totalPages > 1 && (
+          <div className="inline-flex items-center gap-1.5 shrink-0">
+            <span className="text-[11px] font-mono tabular-nums text-slate-400">
+              {safePageIndex + 1} / {totalPages}
+            </span>
+            <div className="inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => setPageIndex((prev) => (prev - 1 + totalPages) % totalPages)}
+                aria-label="上一页动态"
+                className="w-6 h-6 rounded-md inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPageIndex((prev) => (prev + 1) % totalPages)}
+                aria-label="下一页动态"
+                className="w-6 h-6 rounded-md inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Spacious 3-row calm list display */}
+      <div className="divide-y divide-slate-100">
         {visibleRows.map((item) => (
           <div
             key={item.id}
-            className={`px-4 py-2.5 flex items-center justify-between gap-3 text-xs transition-colors ${
+            className={`px-5 py-3 flex items-center justify-between gap-4 text-xs transition-colors ${
               item.urgent ? 'bg-amber-50/45' : 'hover:bg-slate-50/60'
             }`}
           >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               {renderIcon(item)}
               <span className={`font-semibold whitespace-nowrap shrink-0 ${getLabelColor(item)}`}>
                 {item.label}
@@ -144,7 +150,7 @@ export function CommunityDynamicTicker({
               )}
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-4 shrink-0">
               {item.metric && (
                 <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
                   {item.metric}
@@ -169,31 +175,6 @@ export function CommunityDynamicTicker({
           </div>
         ))}
       </div>
-
-      {/* Minimal vertical slide stepper on the right edge (zero extra vertical rows) */}
-      {totalSlides > 1 && (
-        <div className="w-10 shrink-0 border-l border-slate-100 bg-slate-50/50 flex flex-col items-center justify-center gap-0.5 py-1">
-          <button
-            type="button"
-            onClick={() => setSlideIndex((prev) => (prev - 1 + totalSlides) % totalSlides)}
-            aria-label="上一组动态"
-            className="w-6 h-5 rounded inline-flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer"
-          >
-            <ChevronUp className="w-3.5 h-3.5" />
-          </button>
-          <span className="text-[10px] leading-none font-mono tabular-nums text-slate-400">
-            {safeSlideIndex + 1}/{totalSlides}
-          </span>
-          <button
-            type="button"
-            onClick={() => setSlideIndex((prev) => (prev + 1) % totalSlides)}
-            aria-label="下一组动态"
-            className="w-6 h-5 rounded inline-flex items-center justify-center text-slate-400 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer"
-          >
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
     </section>
   );
 }

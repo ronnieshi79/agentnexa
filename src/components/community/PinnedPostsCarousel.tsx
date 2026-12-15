@@ -7,7 +7,6 @@ const TYPE_LABELS: Record<CommunityPostType, string> = {
   discussion: '讨论',
   project: '项目',
   event: '活动',
-  skill_share: 'Skill',
   agn_recommend: 'Agents',
   announcement: '公告',
 };

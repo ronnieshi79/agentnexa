@@ -48,7 +48,6 @@ import type {
   ProjectTaskType,
   ProjectWorkspace,
   SettlementRecord,
-  SpaceSharedNode,
   StorageVolume,
   TaskStatus,
   TaskTypeAccent,
@@ -90,7 +89,6 @@ export type WorkKanbanTab = WorkspaceTabId;
 interface WorkflowKanbanViewProps {
   zones: CommunityZone[];
   joinedZoneIds: string[];
-  spaceSharedNodes: SpaceSharedNode[];
   workspaces: ProjectWorkspace[];
   computeNodes: ComputeNode[];
   storageVolumes: StorageVolume[];
@@ -239,7 +237,6 @@ const STAGE_DONUT_COLORS: Record<TaskStatus, string> = {
 export function WorkflowKanbanView({
   zones,
   joinedZoneIds,
-  spaceSharedNodes,
   workspaces,
   computeNodes,
   storageVolumes,
@@ -361,34 +358,11 @@ export function WorkflowKanbanView({
     [teamExperts],
   );
   const nodeMap = useMemo(() => new Map(computeNodes.map((n) => [n.id, n])), [computeNodes]);
-  const sharedNodeMap = useMemo(
-    () => new Map(spaceSharedNodes.map((n) => [n.id, n])),
-    [spaceSharedNodes],
-  );
-  const accessibleSharedNodes = useMemo(
-    () =>
-      spaceSharedNodes.filter((n) => {
-        const z = zoneMap.get(n.zoneId);
-        if (!z) return false;
-        const joined = Boolean(z.isPlatformDefault || joinedZoneIds.includes(z.id));
-        if (!joined) return false;
-        if (n.accessPolicy === 'admins_only' && !(z.createdByMe || z.isCurrentUserPrincipal)) {
-          return false;
-        }
-        return true;
-      }),
-    [joinedZoneIds, spaceSharedNodes, zoneMap],
-  );
   const volumeMap = useMemo(() => new Map(storageVolumes.map((v) => [v.id, v])), [storageVolumes]);
 
   const getAnyNodeLabel = (nodeId: string): string | null => {
     const personal = nodeMap.get(nodeId);
     if (personal) return personal.name;
-    const shared = sharedNodeMap.get(nodeId);
-    if (shared) {
-      const z = zoneMap.get(shared.zoneId);
-      return `${z ? `${z.shortCode}共享·` : '空间共享·'}${shared.name}`;
-    }
     return null;
   };
 
@@ -2898,7 +2872,6 @@ export function WorkflowKanbanView({
                 agents={agents}
                 agentLeases={agentLeases}
                 computeNodes={computeNodes}
-                spaceSharedNodes={spaceSharedNodes}
                 zones={zones}
                 storageVolumes={storageVolumes}
                 onAddAgentAssignment={onAddProjectAgentAssignment}
@@ -2927,7 +2900,7 @@ export function WorkflowKanbanView({
         onClose={() => setShowCreateProjectForm(false)}
         icon={<FolderKanban className="w-4 h-4 text-blue-600" />}
         title="新建工作项目"
-        subtitle="支持绑定个人节点或社区共享节点，创建后自动建群并进入看板"
+        subtitle="绑定空间基础设施节点与存储卷，创建后自动建群并进入看板"
         maxWidthClass="max-w-lg"
         onSubmit={handleCreateProjectSubmit}
         footer={
@@ -2982,16 +2955,7 @@ export function WorkflowKanbanView({
             <label className="text-xs font-semibold text-slate-700">所属社区 / 归属</label>
             <select
               value={projZoneId}
-              onChange={(e) => {
-                const nextZoneId = e.target.value;
-                setProjZoneId(nextZoneId);
-                const matchingShared = accessibleSharedNodes.find(
-                  (sn) => sn.zoneId === nextZoneId && sn.status === 'online',
-                );
-                if (matchingShared) {
-                  setProjNodeId(matchingShared.id);
-                }
-              }}
+              onChange={(e) => setProjZoneId(e.target.value)}
               className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs text-slate-900 focus:bg-white focus:outline-none"
             >
               <option value="">归属：个人私有项目</option>
@@ -3005,33 +2969,18 @@ export function WorkflowKanbanView({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700">运行节点</label>
+              <label className="text-xs font-semibold text-slate-700">运行节点（空间基础设施）</label>
               <select
                 value={projNodeId}
                 onChange={(e) => setProjNodeId(e.target.value)}
                 className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
               >
                 <option value="">暂不指定运行节点</option>
-                <optgroup label="个人节点">
-                  {computeNodes.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      个人节点：{n.name} ({n.cpuCores}C/{n.memoryGb}G)
-                    </option>
-                  ))}
-                </optgroup>
-                {accessibleSharedNodes.length > 0 && (
-                  <optgroup label="社区共享节点">
-                    {accessibleSharedNodes.map((sn) => {
-                      const z = zoneMap.get(sn.zoneId);
-                      return (
-                        <option key={sn.id} value={sn.id}>
-                          [{z?.shortCode || '共享'}·{z?.name || '社区'}] {sn.name} (
-                          {sn.cpuCores}C/{sn.memoryGb}G)
-                        </option>
-                      );
-                    })}
-                  </optgroup>
-                )}
+                {computeNodes.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.name} ({n.cpuCores}C/{n.memoryGb}G)
+                  </option>
+                ))}
               </select>
             </div>
             <div className="space-y-1">

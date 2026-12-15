@@ -529,7 +529,7 @@ export function Sidebar({
       id: 'team',
       label: '空间',
       icon: Bot,
-      tooltip: `空间 · 团队与资源（${hiredCount} 外雇 · ${privateCount} 自建）`,
+      tooltip: `空间 · 协同与基础设施（${hiredCount} 外雇 · ${privateCount} 自建）`,
       isInfra: true,
     },
     {

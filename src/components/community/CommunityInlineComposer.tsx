@@ -1,6 +1,5 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
-  Blocks,
   CalendarDays,
   Hash,
   Heading2,
@@ -118,7 +117,6 @@ export function CommunityInlineComposer({
     { mode: 'project', label: '项目', icon: Rocket },
     { mode: 'event', label: '活动', icon: CalendarDays },
     { mode: 'agn_recommend', label: 'Agents', icon: Sparkles },
-    { mode: 'skill_share', label: 'Skill', icon: Blocks },
     { mode: 'announcement', label: '公告', icon: Megaphone },
   ];
 

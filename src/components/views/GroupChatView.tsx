@@ -38,7 +38,6 @@ import type {
   ProjectStageSlot,
   ProjectTaskType,
   ProjectWorkspace,
-  SpaceSharedNode,
   StorageVolume,
   TaskSessionMessage,
   TaskStatus,
@@ -77,7 +76,6 @@ interface GroupChatViewProps {
   pipelineSlots?: ProjectStageSlot[];
   taskTypes?: ProjectTaskType[];
   computeNodes?: ComputeNode[];
-  spaceSharedNodes?: SpaceSharedNode[];
   storageVolumes?: StorageVolume[];
   projectArtifacts?: ProjectArtifact[];
   projectArtifactCount?: number;
@@ -177,7 +175,6 @@ export function GroupChatView({
   pipelineSlots = [],
   taskTypes = [],
   computeNodes = [],
-  spaceSharedNodes = [],
   storageVolumes = [],
   projectArtifacts = [],
   projectArtifactCount = 0,
@@ -929,7 +926,6 @@ export function GroupChatView({
           assignments={assignments}
           taskTypes={taskTypes}
           computeNodes={computeNodes}
-          spaceSharedNodes={spaceSharedNodes}
           zones={zones}
           storageVolumes={storageVolumes}
           kanbanPinned={kanbanPinned}

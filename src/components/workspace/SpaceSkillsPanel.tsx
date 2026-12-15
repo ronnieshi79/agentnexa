@@ -3,15 +3,13 @@ import {
   Blocks,
   Check,
   Cpu,
-  Globe,
+  Download,
   Lock,
   Plus,
-  Share2,
-  ShoppingBag,
+  ReceiptText,
 } from 'lucide-react';
 import type {
   AgentCategory,
-  CommunityZone,
   ExpertAgent,
   MarketSkill,
   SkillKind,
@@ -39,16 +37,14 @@ const KIND_LABELS: Record<SkillKind, { label: string; cls: string }> = {
 };
 
 const ORIGIN_LABELS: Record<SkillOrigin, { label: string; cls: string }> = {
-  platform: { label: '平台官方维护', cls: 'text-sky-700' },
-  custom: { label: '团队自建', cls: 'text-violet-700' },
-  community: { label: '社区采购', cls: 'text-amber-700' },
+  platform: { label: '平台统一', cls: 'text-sky-700' },
+  custom: { label: '空间自建', cls: 'text-violet-700' },
 };
 
 function resolveSkillOrigin(skill: MarketSkill): SkillOrigin {
-  if (skill.origin) return skill.origin;
-  if (skill.authorName.includes('平台官方') || skill.authorName.includes('AGN 平台')) return 'platform';
+  if (skill.origin === 'custom') return 'custom';
   if (skill.authorName.includes('（我）')) return 'custom';
-  return 'community';
+  return 'platform';
 }
 
 interface SpaceSkillsPanelProps {
@@ -56,7 +52,6 @@ interface SpaceSkillsPanelProps {
   skills: MarketSkill[];
   purchasedSkillIds: string[];
   privateAgents: ExpertAgent[];
-  zones: CommunityZone[];
   searchKeyword: string;
   categoryFilter: 'all' | AgentCategory;
   kindFilter: 'all' | SkillKind;
@@ -65,18 +60,17 @@ interface SpaceSkillsPanelProps {
   onChangeCreateDrawerOpen: (open: boolean) => void;
   onOpenPurchasePage: () => void;
   onReturnToList: () => void;
-  onAcquireSkill: (skillId: string, skillName?: string, priceUsd?: number) => void;
+  onAcquireSkill: (skillId: string, skillName?: string) => void;
   onCreateSpaceSkill: (input: {
     name: string;
     summary: string;
     kind: SkillKind;
     category: AgentCategory;
-    priceUsd?: number;
+    mcpEndpoint?: string;
+    billingNote?: string;
     compatibleRuntimes?: string[];
-    zoneIds?: string[];
     bindAgentIds?: string[];
   }) => string;
-  onToggleZoneSkillDistribution: (zoneId: string, skillId: string) => void;
   onJumpToAgents?: () => void;
   onJumpToCommunityMarket?: () => void;
 }
@@ -86,7 +80,6 @@ export function SpaceSkillsPanel({
   skills,
   purchasedSkillIds,
   privateAgents,
-  zones,
   searchKeyword,
   categoryFilter,
   kindFilter,
@@ -97,54 +90,46 @@ export function SpaceSkillsPanel({
   onReturnToList,
   onAcquireSkill,
   onCreateSpaceSkill,
-  onToggleZoneSkillDistribution,
-  onJumpToAgents,
-  onJumpToCommunityMarket,
 }: SpaceSkillsPanelProps) {
-  const [distributingSkillId, setDistributingSkillId] = useState<string | null>(null);
-
-  // Create custom Space Skill/MCP Drawer State
+  // Create custom Space Skill/MCP Drawer State (strictly space-private infrastructure)
   const [newName, setNewName] = useState('');
   const [newKind, setNewKind] = useState<SkillKind>('skill');
   const [newCategory, setNewCategory] = useState<AgentCategory>('engineering');
-  const [newPriceUsd, setNewPriceUsd] = useState(0);
   const [newSummary, setNewSummary] = useState('');
-  const [newZoneIds, setNewZoneIds] = useState<string[]>([]);
+  const [newMcpEndpoint, setNewMcpEndpoint] = useState('');
+  const [newBillingNote, setNewBillingNote] = useState('');
 
-  const ownedSet = useMemo(() => new Set(purchasedSkillIds), [purchasedSkillIds]);
-  const zoneMap = useMemo(() => new Map(zones.map((z) => [z.id, z])), [zones]);
+  const importedSet = useMemo(() => new Set(purchasedSkillIds), [purchasedSkillIds]);
 
-  const ownedSkills = useMemo(
-    () => skills.filter((s) => ownedSet.has(s.id) || resolveSkillOrigin(s) === 'custom'),
-    [ownedSet, skills],
+  const spaceSkills = useMemo(
+    () => skills.filter((s) => importedSet.has(s.id) || resolveSkillOrigin(s) === 'custom'),
+    [importedSet, skills],
   );
 
+  // Unified Platform Infrastructure Catalog: platform-maintained skills & MCPs (non-shareable / non-tradable)
   const platformCatalog = useMemo(
-    () => skills.filter((s) => resolveSkillOrigin(s) === 'platform'),
+    () => skills.filter((s) => !s.isPrivate && resolveSkillOrigin(s) === 'platform'),
     [skills],
   );
 
   const originStats = useMemo(() => {
     let platform = 0;
     let custom = 0;
-    let community = 0;
-    ownedSkills.forEach((s) => {
-      const o = resolveSkillOrigin(s);
-      if (o === 'platform') platform += 1;
-      else if (o === 'custom') custom += 1;
-      else community += 1;
+    spaceSkills.forEach((s) => {
+      if (resolveSkillOrigin(s) === 'custom') custom += 1;
+      else platform += 1;
     });
-    return { platform, custom, community };
-  }, [ownedSkills]);
+    return { platform, custom };
+  }, [spaceSkills]);
 
   const equippedAgentCount = useMemo(
     () => privateAgents.filter((a) => (a.installedSkillIds || []).length > 0).length,
     [privateAgents],
   );
 
-  const unownedPlatformCount = useMemo(
-    () => platformCatalog.filter((s) => !ownedSet.has(s.id)).length,
-    [ownedSet, platformCatalog],
+  const availableToImportCount = useMemo(
+    () => platformCatalog.filter((s) => !importedSet.has(s.id)).length,
+    [importedSet, platformCatalog],
   );
 
   const q = searchKeyword.trim().toLowerCase();
@@ -161,14 +146,16 @@ export function SpaceSkillsPanel({
       s.slug.toLowerCase().includes(q) ||
       s.summary.toLowerCase().includes(q) ||
       s.authorName.toLowerCase().includes(q) ||
-      CATEGORY_LABELS[s.category].toLowerCase().includes(q)
+      CATEGORY_LABELS[s.category].toLowerCase().includes(q) ||
+      (s.mcpEndpoint || '').toLowerCase().includes(q) ||
+      (s.billingNote || '').toLowerCase().includes(q)
     );
   };
 
-  const filteredOwnedSkills = useMemo(
-    () => ownedSkills.filter((s) => matchesFilters(s, false)),
+  const filteredSpaceSkills = useMemo(
+    () => spaceSkills.filter((s) => matchesFilters(s, false)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ownedSkills, categoryFilter, kindFilter, originFilter, q],
+    [spaceSkills, categoryFilter, kindFilter, originFilter, q],
   );
 
   const filteredPlatformCatalog = useMemo(
@@ -185,60 +172,58 @@ export function SpaceSkillsPanel({
       summary: newSummary.trim(),
       kind: newKind,
       category: newCategory,
-      priceUsd: newZoneIds.length > 0 ? newPriceUsd : 0,
-      zoneIds: newZoneIds,
+      mcpEndpoint: newKind === 'mcp' ? newMcpEndpoint.trim() || undefined : undefined,
+      billingNote: newKind === 'mcp' ? newBillingNote.trim() || undefined : undefined,
     });
     setNewName('');
     setNewSummary('');
-    setNewPriceUsd(0);
-    setNewZoneIds([]);
+    setNewMcpEndpoint('');
+    setNewBillingNote('');
     onChangeCreateDrawerOpen(false);
   };
 
-  const toggleId = (list: string[], id: string, setter: (v: string[]) => void) => {
-    setter(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  };
-
-  /* ================= SECONDARY PAGE: PLATFORM OFFICIAL SKILLS / MCP PROCUREMENT ================= */
+  /* ================= SECONDARY PAGE: UNIFIED PLATFORM SKILLS / MCP CATALOG ================= */
   if (mode === 'purchase') {
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <strong className="text-slate-900">平台官方维护 Skills / MCP 采购</strong>
+            <strong className="text-slate-900">平台统一 Skills / MCP 基础设施库</strong>
             <span className="text-slate-300" aria-hidden="true">·</span>
             <span>
-              共 <strong className="font-mono tabular-nums text-slate-900">{platformCatalog.length}</strong> 项（可购{' '}
-              <strong className="font-mono tabular-nums text-blue-700">{unownedPlatformCount}</strong> 项）
+              共 <strong className="font-mono tabular-nums text-slate-900">{platformCatalog.length}</strong> 项（可引入{' '}
+              <strong className="font-mono tabular-nums text-blue-700">{availableToImportCount}</strong> 项）
             </span>
             <span className="text-slate-300" aria-hidden="true">·</span>
-            <span>一次买断永久供本空间全部 Agent 装配，同步支持社区分销</span>
+            <span>平台统一托管，空间免费引入无需购买，不可对外分享/交易；MCP 调用费用由服务自身结算</span>
           </div>
         </div>
 
         {filteredPlatformCatalog.length === 0 ? (
           <EmptyStateCard
             compact
-            description="当前筛选下暂无匹配的平台官方 Skills / MCP"
+            description="当前筛选下暂无匹配的平台 Skills / MCP"
           />
         ) : (
           <div className="border border-slate-200 rounded-xl bg-white overflow-hidden mb-16">
-            <div className="hidden @[900px]:grid @[900px]:grid-cols-[minmax(300px,380px)_minmax(0,1fr)_180px] @[900px]:items-center @[900px]:gap-6 px-5 py-2.5 bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
-              <div>官方 Skill / MCP 概要</div>
-              <div>核心能力与适配底座</div>
-              <div className="text-right">费用与采购</div>
+            <div className="hidden @[900px]:grid @[900px]:grid-cols-[minmax(300px,380px)_minmax(0,1fr)_188px] @[900px]:items-center @[900px]:gap-6 px-5 py-2.5 bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+              <div>Skill / MCP 概要</div>
+              <div>核心能力、适配底座与计费说明</div>
+              <div className="text-right">计费与引入</div>
             </div>
 
             <div className="divide-y divide-slate-200">
               {filteredPlatformCatalog.map((skill) => {
+                const origin = resolveSkillOrigin(skill);
+                const originMeta = ORIGIN_LABELS[origin];
                 const kindMeta = KIND_LABELS[skill.kind];
                 const pricing = getSkillPurchasePricing(skill);
-                const isOwned = ownedSet.has(skill.id);
+                const isImported = importedSet.has(skill.id);
 
                 return (
                   <div
                     key={skill.id}
-                    className="px-5 py-4 grid grid-cols-1 @[900px]:grid-cols-[minmax(300px,380px)_minmax(0,1fr)_180px] @[900px]:items-center gap-4 @[900px]:gap-6 hover:bg-slate-50/60 transition-colors"
+                    className="px-5 py-4 grid grid-cols-1 @[900px]:grid-cols-[minmax(300px,380px)_minmax(0,1fr)_188px] @[900px]:items-center gap-4 @[900px]:gap-6 hover:bg-slate-50/60 transition-colors"
                   >
                     {/* Left: Skill Summary */}
                     <div className="flex items-start gap-3 min-w-0">
@@ -253,6 +238,8 @@ export function SpaceSkillsPanel({
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5">
+                          <span className={`font-semibold ${originMeta.cls}`}>{originMeta.label}</span>
+                          <span aria-hidden="true">·</span>
                           <span>{CATEGORY_LABELS[skill.category]}</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono">{skill.version}</span>
@@ -265,7 +252,7 @@ export function SpaceSkillsPanel({
                       </div>
                     </div>
 
-                    {/* Middle: Official Highlights & Compatible Runtimes */}
+                    {/* Middle: Highlights, Compatible Runtimes & Billing Note */}
                     <div className="min-w-0 space-y-1.5 text-xs">
                       <ul className="space-y-1 text-slate-600 list-disc pl-4">
                         {skill.highlights.slice(0, 2).map((h, idx) => (
@@ -276,44 +263,48 @@ export function SpaceSkillsPanel({
                       </ul>
                       <div className="text-[11px] text-slate-400 font-mono">
                         适配底座：{skill.compatibleRuntimes.join(' / ')}
-                        {skill.distributionSharePct
-                          ? ` · 开放社区分销 (${skill.distributionSharePct}% 分润)`
-                          : ''}
+                        {skill.mcpEndpoint ? ` · ${skill.mcpEndpoint}` : ''}
+                      </div>
+                      <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <ReceiptText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>{pricing.licenseLabel}</span>
                       </div>
                     </div>
 
-                    {/* Right: Price & Purchase CTA */}
+                    {/* Right: Self-Billing / Free Import CTA */}
                     <div className="flex @[900px]:flex-col @[900px]:items-end items-center justify-between gap-2 shrink-0">
-                      <div className="font-mono tabular-nums text-right">
+                      <div className="text-right">
                         <span
-                          className={`text-base font-bold ${
-                            pricing.isFree ? 'text-emerald-700' : 'text-slate-900'
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                            pricing.isMcpSelfBilled
+                              ? 'bg-amber-50 text-amber-800 border-amber-200/80'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
                           }`}
                         >
                           {pricing.priceLabel}
                         </span>
-                        <span className="text-[11px] font-sans text-slate-400 ml-1">
-                          {pricing.isFree ? '官方免费' : '一次买断'}
-                        </span>
+                        <div className="text-[11px] text-slate-400 mt-1">
+                          {pricing.isMcpSelfBilled ? '空间免费接入 · 按 MCP 结算' : '空间免费引入 · 无需购买'}
+                        </div>
                       </div>
 
-                      {isOwned ? (
+                      {isImported ? (
                         <button
                           type="button"
                           onClick={onReturnToList}
                           className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-700 cursor-pointer whitespace-nowrap"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>已入库 · 返回资源列表</span>
+                          <span>已引入 · 返回空间库</span>
                         </button>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => onAcquireSkill(skill.id, skill.name, pricing.priceUsd)}
+                          onClick={() => onAcquireSkill(skill.id, skill.name)}
                           className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
                         >
-                          <ShoppingBag className="w-3.5 h-3.5" />
-                          <span>{pricing.isFree ? '免费入库' : `购买 ${pricing.priceLabel}`}</span>
+                          <Download className="w-3.5 h-3.5" />
+                          <span>引入到空间</span>
                         </button>
                       )}
                     </div>
@@ -334,11 +325,11 @@ export function SpaceSkillsPanel({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>
-            空间已拥有 <strong className="font-mono tabular-nums text-slate-900">{ownedSkills.length}</strong> 项
+            空间已引入 <strong className="font-mono tabular-nums text-slate-900">{spaceSkills.length}</strong> 项
           </span>
           <span className="text-slate-300" aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">
-            平台官方 {originStats.platform} · 自建 {originStats.custom} · 社区 {originStats.community}
+            平台统一 {originStats.platform} · 空间自建 {originStats.custom}
           </span>
           <span className="text-slate-300" aria-hidden="true">·</span>
           <span>
@@ -346,15 +337,15 @@ export function SpaceSkillsPanel({
           </span>
         </div>
         <span className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
-          共 {filteredOwnedSkills.length} 项能力包
+          共 {filteredSpaceSkills.length} 项能力包
         </span>
       </div>
 
-      {/* Unified Bordered List: Left = Skill Summary, Right = Runtime Spec, Loaded Agents Overview & Community Distribution */}
-      {filteredOwnedSkills.length === 0 ? (
+      {/* Unified Bordered List: Left = Skill Summary, Right = Runtime Spec, Loaded Agents & Billing */}
+      {filteredSpaceSkills.length === 0 ? (
         <EmptyStateCard
           title="当前筛选下暂无空间 Skills / MCP"
-          description="可新建团队自建能力包，或前往平台采购官方维护的高阶 Skills / MCP，入库后即可在「Agents」管理中按需加载。"
+          description="可新建本空间私有能力包，或从平台统一基础设施库免费引入 Skills / MCP（不可对外分享/交易，MCP 费用由服务自身结算）。"
           action={
             <>
               <button
@@ -370,8 +361,8 @@ export function SpaceSkillsPanel({
                 onClick={onOpenPurchasePage}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
               >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>平台采购 Skills</span>
+                <Download className="w-3.5 h-3.5" />
+                <span>引入平台 Skills</span>
               </button>
             </>
           }
@@ -381,19 +372,19 @@ export function SpaceSkillsPanel({
           {/* Desktop Column Header */}
           <div className="hidden @[900px]:grid @[900px]:grid-cols-[minmax(290px,360px)_minmax(0,1fr)] @[900px]:items-center @[900px]:gap-6 px-5 py-2.5 bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
             <div>Skill / MCP 概要</div>
-            <div>适配规格、加载概览与社区分发</div>
+            <div>适配规格、加载概览与计费说明</div>
           </div>
 
           <div className="divide-y divide-slate-200">
-            {filteredOwnedSkills.map((skill) => {
+            {filteredSpaceSkills.map((skill) => {
               const origin = resolveSkillOrigin(skill);
               const originMeta = ORIGIN_LABELS[origin];
               const kindMeta = KIND_LABELS[skill.kind];
+              const pricing = getSkillPurchasePricing(skill);
               const boundAgents = privateAgents.filter((a) =>
                 (a.installedSkillIds || []).includes(skill.id),
               );
               const isCustom = origin === 'custom';
-              const isDistOpen = distributingSkillId === skill.id;
 
               return (
                 <div
@@ -411,6 +402,15 @@ export function SpaceSkillsPanel({
                         <span className={`text-xs font-semibold ${kindMeta.cls}`}>
                           {kindMeta.label}
                         </span>
+                        <span
+                          className={`px-1.5 py-[1px] rounded text-[10px] font-semibold border ${
+                            pricing.isMcpSelfBilled
+                              ? 'bg-amber-50 text-amber-800 border-amber-200/80'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                          }`}
+                        >
+                          {pricing.priceLabel}
+                        </span>
                       </div>
 
                       <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -427,12 +427,12 @@ export function SpaceSkillsPanel({
 
                       <div className="text-[11px] text-slate-400 font-mono truncate">
                         {skill.slug}
-                        {isCustom && skill.zoneIds.length === 0 ? ' · 仅本空间私有' : ''}
+                        {isCustom ? ' · 空间私有基础设施' : ' · 平台统一托管'}
                       </div>
                     </div>
                   </div>
 
-                  {/* RIGHT COLUMN: Spec, Read-only Loaded Agents Summary & Community Distribution */}
+                  {/* RIGHT COLUMN: Spec, Loaded Agents Summary & Billing Note */}
                   <div className="min-w-0 flex flex-col justify-between gap-2.5">
                     <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
@@ -456,32 +456,9 @@ export function SpaceSkillsPanel({
                               : '暂未加载到任何自建 Agent'}
                           </span>
                         </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          {isCustom && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDistributingSkillId((cur) => (cur === skill.id ? null : skill.id))
-                              }
-                              className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                                isDistOpen
-                                  ? 'bg-violet-600 text-white border-violet-600'
-                                  : 'bg-white text-violet-700 border-violet-200 hover:bg-violet-50'
-                              }`}
-                            >
-                              <Share2 className="w-3 h-3" />
-                              <span>
-                                {skill.zoneIds.length > 0
-                                  ? `已分发 ${skill.zoneIds.length} 社区`
-                                  : '上架到社区'}
-                              </span>
-                            </button>
-                          )}
-                        </div>
                       </div>
 
-                      {/* Highlights & Compatible Runtimes (Clean Unboxed Metadata) */}
+                      {/* Highlights, Compatible Runtimes & MCP Self-Billing Info */}
                       <div className="space-y-1 text-xs text-slate-600">
                         {skill.highlights[0] && (
                           <p className="truncate text-slate-600">{skill.highlights[0]}</p>
@@ -493,75 +470,37 @@ export function SpaceSkillsPanel({
                           <span className="text-slate-300" aria-hidden="true">·</span>
                           <span className="font-mono truncate">{skill.installCommand}</span>
                         </div>
-                      </div>
-
-                      {/* Expandable Community Distribution Bar for Custom Skills */}
-                      {isCustom && isDistOpen && (
-                        <div className="pt-2 border-t border-slate-100 space-y-2">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-violet-900">
-                              选择上架分发的社区（留空保持空间私有）：
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setDistributingSkillId(null)}
-                              className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                            >
-                              收起
-                            </button>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {zones.map((z) => {
-                              const listed = skill.zoneIds.includes(z.id);
-                              return (
-                                <button
-                                  key={z.id}
-                                  type="button"
-                                  onClick={() => onToggleZoneSkillDistribution(z.id, skill.id)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
-                                    listed
-                                      ? 'bg-violet-600 text-white border-violet-600'
-                                      : 'bg-white text-slate-700 border-slate-200 hover:border-violet-300'
-                                  }`}
-                                >
-                                  <Globe className="w-3 h-3" />
-                                  <span>{z.name}</span>
-                                  {listed && <Check className="w-3 h-3" />}
-                                </button>
-                              );
-                            })}
-                          </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                          <span className="inline-flex items-center gap-1">
+                            <ReceiptText className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span>{pricing.licenseLabel}</span>
+                          </span>
+                          {skill.mcpEndpoint && (
+                            <>
+                              <span className="text-slate-300" aria-hidden="true">·</span>
+                              <span className="font-mono text-slate-400 truncate">
+                                {skill.mcpEndpoint}
+                              </span>
+                            </>
+                          )}
                         </div>
-                      )}
+                      </div>
                     </div>
 
                     {/* Clean Unboxed Footer Line */}
                     <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
                       <span className="truncate">
                         {isCustom ? (
-                          skill.zoneIds.length > 0 ? (
-                            <span>
-                              已分发社区：
-                              <span className="text-slate-600 font-medium">
-                                {skill.zoneIds
-                                  .map((zid) => zoneMap.get(zid)?.name || zid)
-                                  .join('、')}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1">
-                              <Lock className="w-3 h-3" />
-                              <span>仅当前空间私有使用</span>
-                            </span>
-                          )
-                        ) : origin === 'platform' ? (
-                          <span>平台官方持续维护更新</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Lock className="w-3 h-3" />
+                            <span>空间私有基础设施 · 不可对外分享或交易</span>
+                          </span>
                         ) : (
-                          <span>来源作者：{skill.authorName}</span>
+                          <span>平台统一托管维护 · 空间免费引入 · 不可二次分享/交易</span>
                         )}
                       </span>
                       <span className="shrink-0">
-                        在「Agents」管理中可按需加载或卸载
+                        在「协同 → Agents」中可按需加载或卸载
                       </span>
                     </div>
                   </div>
@@ -578,7 +517,7 @@ export function SpaceSkillsPanel({
         onClose={() => onChangeCreateDrawerOpen(false)}
         icon={<Blocks className="w-4 h-4 text-blue-600" />}
         title="新建自建 Skill / MCP"
-        subtitle="封装团队沉淀的规范、工作流或 MCP 工具，入库后可在「Agents」管理中按需加载。"
+        subtitle="封装团队沉淀的规范、工作流或接入自建 MCP 服务，添加后可在「Agents」管理中按需加载。"
         maxWidthClass="max-w-lg"
         onSubmit={handleCreateSubmit}
         footer={
@@ -591,7 +530,7 @@ export function SpaceSkillsPanel({
               }}
               className="text-xs font-semibold text-blue-700 hover:text-blue-900 cursor-pointer"
             >
-              采购官方 Skills →
+              从平台能力库引入 →
             </button>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -605,9 +544,7 @@ export function SpaceSkillsPanel({
                 type="submit"
                 className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer whitespace-nowrap"
               >
-                {newZoneIds.length > 0
-                  ? `保存并分发 (${newZoneIds.length} 个社区)`
-                  : '保存为空间私有资产'}
+                保存至空间基础设施
               </button>
             </div>
           </>
@@ -657,6 +594,38 @@ export function SpaceSkillsPanel({
             </label>
           </div>
 
+          {newKind === 'mcp' && (
+            <div className="rounded-xl bg-amber-50/60 border border-amber-200/75 p-3 space-y-2.5">
+              <div className="text-[11px] font-medium text-amber-900">
+                MCP 接入空间无需购买，实际调用产生的 API / Token 费用由该 MCP 服务自身独立结算。
+              </div>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-700">
+                  MCP Endpoint（选填）
+                </span>
+                <input
+                  type="text"
+                  value={newMcpEndpoint}
+                  onChange={(e) => setNewMcpEndpoint(e.target.value)}
+                  placeholder="例：https://mcp.internal.company/sse"
+                  className="mt-1 w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-700">
+                  MCP 计费说明（选填）
+                </span>
+                <input
+                  type="text"
+                  value={newBillingNote}
+                  onChange={(e) => setNewBillingNote(e.target.value)}
+                  placeholder="例：空间免费接入，按内部服务或第三方 API Key 自身计费"
+                  className="mt-1 w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                />
+              </label>
+            </div>
+          )}
+
           <label className="block">
             <span className="text-xs font-semibold text-slate-700">功能说明与交付规范</span>
             <textarea
@@ -668,47 +637,11 @@ export function SpaceSkillsPanel({
             />
           </label>
 
-          <div className="space-y-2 pt-2 border-t border-slate-100">
-            <span className="text-xs font-semibold text-slate-700">
-              同时分发至社区服务市场（留空则仅本空间私有）
+          <div className="flex items-start gap-2 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500">
+            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+            <span className="leading-relaxed">
+              自建 Skill / MCP 属于本空间私有基础设施，仅限空间内 Agent 调用，不支持对外分享或交易。
             </span>
-            <div className="flex flex-wrap gap-1.5">
-              {zones.map((z) => {
-                const checked = newZoneIds.includes(z.id);
-                return (
-                  <button
-                    key={z.id}
-                    type="button"
-                    onClick={() => toggleId(newZoneIds, z.id, setNewZoneIds)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
-                      checked
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <Globe className="w-3 h-3" />
-                    <span>{z.name}</span>
-                    {checked && <Check className="w-3 h-3" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            {newZoneIds.length > 0 && (
-              <label className="block pt-1">
-                <span className="text-xs font-medium text-slate-600">
-                  社区买断定价（USD，填 0 为免费开源共享）
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={999}
-                  value={newPriceUsd}
-                  onChange={(e) => setNewPriceUsd(Number(e.target.value) || 0)}
-                  className="mt-1 w-36 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 focus:bg-white focus:outline-none"
-                />
-              </label>
-            )}
           </div>
         </div>
       </ModalShell>

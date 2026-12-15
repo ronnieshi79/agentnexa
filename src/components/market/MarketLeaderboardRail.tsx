@@ -13,7 +13,6 @@ import {
   PRINCIPAL_ROLE_META,
   displayEntityName,
   getAgentLeasePricing,
-  getSkillPurchasePricing,
 } from '../shared/EntityIdentity';
 import type {
   AgentLeaseRecord,
@@ -21,16 +20,14 @@ import type {
   CommunityPost,
   ExpertAgent,
   HumanExpert,
-  MarketSkill,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
 
-export type MarketEntityTab = 'agents' | 'humans' | 'skills';
+export type MarketEntityTab = 'agents' | 'humans';
 
 const BOARD_SLIDES: { id: MarketEntityTab; label: string }[] = [
   { id: 'agents', label: 'Agents' },
   { id: 'humans', label: 'FDE/AIBuilder' },
-  { id: 'skills', label: 'Skills / MCP' },
 ];
 
 const AUTO_ROTATE_INTERVAL_MS = 6000;
@@ -38,11 +35,6 @@ const AUTO_ROTATE_INTERVAL_MS = 6000;
 function cleanPersonName(raw?: string): string {
   if (!raw) return '';
   return displayEntityName(raw).replace(/（我）$/, '').trim();
-}
-
-function formatInstalls(count: number): string {
-  if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
-  return String(count);
 }
 
 function rankBadgeStyle(index: number): string {
@@ -83,15 +75,12 @@ interface MarketLeaderboardRailProps {
   agents: ExpertAgent[];
   allAgents: ExpertAgent[];
   humanExperts: HumanExpert[];
-  skills: MarketSkill[];
   agentLeases: Record<string, AgentLeaseRecord>;
-  purchasedSkillIds: string[];
   communityPosts?: CommunityPost[];
   listedProjects?: ZoneProjectOpportunity[];
   listedEvents?: CommunityEvent[];
   onSelectAgent: (agentId: string) => void;
   onSelectHuman: (humanId: string) => void;
-  onSelectSkill: (skillId: string) => void;
   onSelectProject?: (projectId: string) => void;
   onSelectEvent?: (eventId: string) => void;
   onJumpToCommunityFeed?: () => void;
@@ -99,7 +88,7 @@ interface MarketLeaderboardRailProps {
 
 /**
  * Unified, invariant right rail across all Service Market tabs:
- * Block 1: 服务榜单 — Auto-rotating leaderboard (专家 Agent / Agent 主理 / Skills·MCP)
+ * Block 1: 服务榜单 — Auto-rotating leaderboard (专家 Agent / FDE·AIBuilder)
  *          ranked purely by algorithmic community engagement & objective delivery metrics.
  * Block 2: 热门活动 — Listed projects & themed events ranked purely by community likes,
  *          comments, bookmarks & participation heat (principal only approves listing).
@@ -110,15 +99,12 @@ export function MarketLeaderboardRail({
   agents,
   allAgents,
   humanExperts,
-  skills,
   agentLeases,
-  purchasedSkillIds,
   communityPosts = [],
   listedProjects = [],
   listedEvents = [],
   onSelectAgent,
   onSelectHuman,
-  onSelectSkill,
   onSelectProject,
   onSelectEvent,
   onJumpToCommunityFeed,
@@ -131,7 +117,6 @@ export function MarketLeaderboardRail({
     const byAgentId = new Map<string, EngagementSignals>();
     const byAgentName = new Map<string, EngagementSignals>();
     const byHumanName = new Map<string, EngagementSignals>();
-    const bySkillId = new Map<string, EngagementSignals>();
     const byProjectId = new Map<string, EngagementSignals>();
     const byEventId = new Map<string, EngagementSignals>();
 
@@ -156,7 +141,6 @@ export function MarketLeaderboardRail({
       } else {
         addTo(byHumanName, cleanPersonName(post.authorName), post);
       }
-      if (post.linkedSkillId) addTo(bySkillId, post.linkedSkillId, post);
       if (post.linkedProjectId) addTo(byProjectId, post.linkedProjectId, post);
       if (post.linkedEventId) addTo(byEventId, post.linkedEventId, post);
     }
@@ -165,7 +149,6 @@ export function MarketLeaderboardRail({
       byAgentId,
       byAgentName,
       byHumanName,
-      bySkillId,
       byProjectId,
       byEventId,
     };
@@ -217,35 +200,14 @@ export function MarketLeaderboardRail({
       .slice(0, 5);
   }, [allAgents, engagementIndex, humanExperts]);
 
-  // Algorithmic Skills/MCP Ranking: community dynamics + installs & rating
-  const rankedSkills = useMemo(() => {
-    return [...skills]
-      .map((skill) => {
-        const sig = engagementIndex.bySkillId.get(skill.id);
-        const likes = sig?.likes ?? 0;
-        const comments = sig?.comments ?? 0;
-        const bookmarks = sig?.bookmarks ?? 0;
-        const score =
-          likes * 4 +
-          comments * 8 +
-          bookmarks * 5 +
-          Math.log10(Math.max(10, skill.installs)) * 28 +
-          skill.rating * 12;
-        return { skill, likes, comments, score };
-      })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 5);
-  }, [engagementIndex, skills]);
-
   // Only include non-empty slides when cycling; fall back to all slides if all are empty
   const activeSlides = useMemo(() => {
     const populated = BOARD_SLIDES.filter((slide) => {
       if (slide.id === 'agents') return rankedAgents.length > 0;
-      if (slide.id === 'humans') return rankedHumans.length > 0;
-      return rankedSkills.length > 0;
+      return rankedHumans.length > 0;
     });
     return populated.length > 0 ? populated : BOARD_SLIDES;
-  }, [rankedAgents.length, rankedHumans.length, rankedSkills.length]);
+  }, [rankedAgents.length, rankedHumans.length]);
 
   const rawSlideIndex = controlledSlideIndex ?? internalSlideIndex;
   const safeSlideIndex = activeSlides.length > 0 ? rawSlideIndex % activeSlides.length : 0;
@@ -525,58 +487,6 @@ export function MarketLeaderboardRail({
               })
             ))}
 
-          {activeSlide.id === 'skills' &&
-            (rankedSkills.length === 0 ? (
-              <div className="px-3 py-6 text-center text-xs text-slate-400">
-                当前社区暂无上榜 Skills
-              </div>
-            ) : (
-              rankedSkills.map(({ skill, likes, comments }, idx) => {
-                const pricing = getSkillPurchasePricing(skill);
-                const owned = purchasedSkillIds.includes(skill.id);
-                const hasEngagement = likes > 0 || comments > 0;
-                return (
-                  <button
-                    key={skill.id}
-                    type="button"
-                    onClick={() => onSelectSkill(skill.id)}
-                    className="w-full py-2.5 px-1.5 -mx-1.5 rounded-md flex items-center gap-2.5 hover:bg-slate-100/70 transition-colors text-left cursor-pointer group"
-                  >
-                    <span
-                      className={`w-5 h-5 rounded-md text-[11px] font-mono font-bold tabular-nums inline-flex items-center justify-center shrink-0 ${rankBadgeStyle(idx)}`}
-                    >
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-slate-900 truncate group-hover:text-blue-700 transition-colors">
-                          {skill.name}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 font-mono tabular-nums truncate mt-0.5">
-                        {hasEngagement
-                          ? `${formatInstalls(skill.installs)} 安装 · ${likes} 赞 · ${comments} 评`
-                          : `${formatInstalls(skill.installs)} 安装 · ★ ${skill.rating.toFixed(2)}`}
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0 font-mono tabular-nums">
-                      <div
-                        className={`text-xs font-bold ${
-                          pricing.isFree ? 'text-emerald-700' : 'text-slate-900'
-                        }`}
-                      >
-                        {pricing.priceLabel}
-                      </div>
-                      {owned && (
-                        <div className="text-[10px] font-sans font-semibold text-emerald-700">
-                          已拥有
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                );
-              })
-            ))}
         </div>
       </section>
 

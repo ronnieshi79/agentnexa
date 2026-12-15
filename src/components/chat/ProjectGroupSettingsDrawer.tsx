@@ -27,7 +27,6 @@ import type {
   ProjectLifecycleStatus,
   ProjectTaskType,
   ProjectWorkspace,
-  SpaceSharedNode,
   StorageVolume,
   TaskTypeAccent,
   TeamExpertMembership,
@@ -62,7 +61,6 @@ interface ProjectGroupSettingsDrawerProps {
   assignments: ProjectAgentAssignment[];
   taskTypes: ProjectTaskType[];
   computeNodes: ComputeNode[];
-  spaceSharedNodes: SpaceSharedNode[];
   zones: CommunityZone[];
   storageVolumes: StorageVolume[];
   kanbanPinned: boolean;
@@ -130,7 +128,6 @@ export function ProjectGroupSettingsDrawer({
   assignments,
   taskTypes,
   computeNodes,
-  spaceSharedNodes,
   zones,
   storageVolumes,
   kanbanPinned,
@@ -203,11 +200,10 @@ export function ProjectGroupSettingsDrawer({
 
   const boundNodeLabels = useMemo(() => {
     const nodeMap = new Map(computeNodes.map((n) => [n.id, n.name]));
-    const sharedMap = new Map(spaceSharedNodes.map((n) => [n.id, n.name]));
     return (workspace.boundNodeIds || [])
-      .map((id) => nodeMap.get(id) || sharedMap.get(id))
+      .map((id) => nodeMap.get(id))
       .filter((v): v is string => Boolean(v));
-  }, [computeNodes, spaceSharedNodes, workspace.boundNodeIds]);
+  }, [computeNodes, workspace.boundNodeIds]);
 
   const boundVolume = useMemo(
     () =>
@@ -813,7 +809,6 @@ export function ProjectGroupSettingsDrawer({
           agents={allAgents}
           agentLeases={agentLeases}
           computeNodes={computeNodes}
-          spaceSharedNodes={spaceSharedNodes}
           zones={zones}
           storageVolumes={storageVolumes}
           onAddAgentAssignment={onAddProjectAgentAssignment}

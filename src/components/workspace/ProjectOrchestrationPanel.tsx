@@ -28,7 +28,6 @@ import type {
   ProjectAgentAssignment,
   ProjectTaskType,
   ProjectWorkspace,
-  SpaceSharedNode,
   StorageVolume,
   TaskTypeAccent,
 } from '../../types/agentnexus';
@@ -58,7 +57,6 @@ interface ProjectOrchestrationPanelProps {
   agents: ExpertAgent[];
   agentLeases?: Record<string, AgentLeaseRecord>;
   computeNodes: ComputeNode[];
-  spaceSharedNodes?: SpaceSharedNode[];
   zones?: CommunityZone[];
   storageVolumes: StorageVolume[];
   onAddAgentAssignment: (
@@ -112,8 +110,6 @@ export function ProjectOrchestrationPanel({
   agents,
   agentLeases = {},
   computeNodes,
-  spaceSharedNodes = [],
-  zones = [],
   storageVolumes,
   onAddAgentAssignment,
   onRemoveAgentAssignment,
@@ -152,11 +148,6 @@ export function ProjectOrchestrationPanel({
 
   const agentMap = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents]);
   const nodeMap = useMemo(() => new Map(computeNodes.map((n) => [n.id, n])), [computeNodes]);
-  const sharedNodeMap = useMemo(
-    () => new Map(spaceSharedNodes.map((n) => [n.id, n])),
-    [spaceSharedNodes],
-  );
-  const zoneMap = useMemo(() => new Map(zones.map((z) => [z.id, z])), [zones]);
 
   const assignedAgentIds = useMemo(
     () => new Set(assignments.map((a) => a.agentId)),
@@ -218,14 +209,6 @@ export function ProjectOrchestrationPanel({
     if (!nodeId) return undefined;
     const personal = nodeMap.get(nodeId);
     if (personal) return { name: personal.name, isShared: false };
-    const shared = sharedNodeMap.get(nodeId);
-    if (shared) {
-      const z = zoneMap.get(shared.zoneId);
-      return {
-        name: `${z ? `${z.shortCode}共享·` : '空间共享·'}${shared.name}`,
-        isShared: true,
-      };
-    }
     return undefined;
   };
 

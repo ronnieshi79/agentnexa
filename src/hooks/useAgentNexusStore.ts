@@ -17,7 +17,6 @@ import {
   INITIAL_PROJECT_PIPELINES,
   INITIAL_SETTLEMENTS,
   INITIAL_SPACE_APPLICATIONS,
-  INITIAL_SPACE_SHARED_NODES,
   INITIAL_STORAGE_VOLUMES,
   INITIAL_TASKS,
   INITIAL_TASK_SESSIONS,
@@ -108,7 +107,6 @@ import type {
   SpaceJoinApplication,
   SpaceMember,
   SpaceMemberRole,
-  SpaceSharedNode,
   StorageBillingMode,
   StorageVolume,
   TaskSessionMessage,
@@ -273,9 +271,6 @@ export function useAgentNexusStore() {
     'zone_zj_opc',
     'zone_ai_robotics',
   ]);
-  const [spaceSharedNodes, setSpaceSharedNodes] = useState<SpaceSharedNode[]>(
-    INITIAL_SPACE_SHARED_NODES,
-  );
   const [communityEvents, setCommunityEvents] = useState<CommunityEvent[]>(
     INITIAL_COMMUNITY_EVENTS,
   );
@@ -823,7 +818,7 @@ export function useAgentNexusStore() {
           category: 'general',
           title: currentlyJoined ? `已退出私有社区：${target.name}` : `已加入私有社区：${target.name}`,
           detail: currentlyJoined
-            ? '已从服务市场与社区交流的可切换社区列表中移除，可随时在「空间 → 团队 → 我的社区」重新加入。'
+            ? '已从服务市场与社区交流的可切换社区列表中移除，可随时在「空间 → 协同 → 我的社区」重新加入。'
             : `社区类型：${target.typeLabel}；已同步开放至「社区」切换器。`,
           severity: currentlyJoined ? 'info' : 'success',
           timestamp: nowTimeStr(),
@@ -999,7 +994,6 @@ export function useAgentNexusStore() {
         return;
       setZones((prev) => prev.filter((z) => z.id !== zoneId));
       setJoinedZoneIds((prev) => prev.filter((id) => id !== zoneId));
-      setSpaceSharedNodes((prev) => prev.filter((n) => n.zoneId !== zoneId));
       if (activeZoneId === zoneId) {
         setActiveZoneId('zone_public');
       }
@@ -1008,7 +1002,7 @@ export function useAgentNexusStore() {
           id: `aud_zone_del_${Date.now()}`,
           category: 'general',
           title: `已解散私有社区：${target.name}`,
-          detail: '该自建私有社区及其共享资源已从您的社区列表与切换器中移除。',
+          detail: '该自建私有社区已从您的社区列表与切换器中移除。',
           severity: 'warning',
           timestamp: nowTimeStr(),
         },
@@ -1116,7 +1110,7 @@ export function useAgentNexusStore() {
           id: `aud_mem_kick_${Date.now()}`,
           category: 'general',
           title: `已将 ${member.name} 移出「${target.name}」`,
-          detail: '该成员已失去该私有社区的共享节点与内部服务市场访问权限。',
+          detail: '该成员已失去该私有社区的内部动态与专属服务市场访问权限。',
           severity: 'warning',
           timestamp: nowTimeStr(),
         },
@@ -1124,115 +1118,6 @@ export function useAgentNexusStore() {
       ]);
     },
     [zones],
-  );
-
-  const addSpaceSharedNode = useCallback(
-    (
-      zoneId: string,
-      input: {
-        name: string;
-        os: NodeOsType;
-        osVersion: string;
-        origin: 'private' | 'cloud';
-        region: string;
-        cpuCores: number;
-        memoryGb: number;
-        gpuSpec?: string;
-        supportedClis: string[];
-        sharedSandboxQuota: number;
-        accessPolicy: 'all_members' | 'admins_only';
-        monthlyCostUsd: number;
-      },
-    ) => {
-      const target = zones.find((z) => z.id === zoneId);
-      if (!target) return;
-      const newNode: SpaceSharedNode = {
-        id: `snode_${Date.now().toString().slice(-5)}`,
-        zoneId,
-        name: input.name.trim() || `${target.shortCode} 共享节点`,
-        os: input.os,
-        osVersion: input.osVersion,
-        origin: input.origin,
-        region: input.region,
-        cpuCores: Math.max(2, Math.round(input.cpuCores)),
-        memoryGb: Math.max(4, Math.round(input.memoryGb)),
-        gpuSpec: input.gpuSpec,
-        status: 'online',
-        supportedClis: input.supportedClis.length > 0 ? input.supportedClis : ['Claude Code'],
-        sharedSandboxQuota: Math.max(1, Math.round(input.sharedSandboxQuota)),
-        usedSandboxes: 0,
-        accessPolicy: input.accessPolicy,
-        monthlyCostUsd: Math.max(0, Math.round(input.monthlyCostUsd)),
-        addedAt: nowTimeStr(),
-      };
-      setSpaceSharedNodes((prev) => [newNode, ...prev]);
-      setAuditLogs((prev) => [
-        {
-          id: `aud_snode_add_${Date.now()}`,
-          category: 'general',
-          title: `已为「${target.name}」接入共享 Agent 节点：${newNode.name}`,
-          detail: `${newNode.osVersion} · ${newNode.cpuCores}C/${newNode.memoryGb}G · 共享 ${newNode.sharedSandboxQuota} 并发沙箱。`,
-          severity: 'success',
-          timestamp: nowTimeStr(),
-        },
-        ...prev,
-      ]);
-    },
-    [zones],
-  );
-
-  const toggleSpaceSharedNodeStatus = useCallback((nodeId: string) => {
-    setSpaceSharedNodes((prev) =>
-      prev.map((n) =>
-        n.id === nodeId
-          ? { ...n, status: n.status === 'online' ? 'standby' : 'online' }
-          : n,
-      ),
-    );
-  }, []);
-
-  const updateSpaceSharedNode = useCallback(
-    (
-      nodeId: string,
-      patch: Partial<Pick<SpaceSharedNode, 'sharedSandboxQuota' | 'accessPolicy'>>,
-    ) => {
-      setSpaceSharedNodes((prev) =>
-        prev.map((n) => (n.id === nodeId ? { ...n, ...patch } : n)),
-      );
-    },
-    [],
-  );
-
-  const removeSpaceSharedNode = useCallback(
-    (nodeId: string) => {
-      const node = spaceSharedNodes.find((n) => n.id === nodeId);
-      setSpaceSharedNodes((prev) => prev.filter((n) => n.id !== nodeId));
-      setAgents((prev) =>
-        prev.map((a) =>
-          a.hostNodeId === nodeId ? { ...a, hostNodeId: undefined, hostCliId: undefined } : a,
-        ),
-      );
-      setWorkspaces((prev) =>
-        prev.map((w) => ({
-          ...w,
-          boundNodeIds: (w.boundNodeIds || []).filter((id) => id !== nodeId),
-        })),
-      );
-      if (node) {
-        setAuditLogs((prev) => [
-          {
-            id: `aud_snode_del_${Date.now()}`,
-            category: 'general',
-            title: `已移除空间共享节点：${node.name}`,
-            detail: node.origin === 'cloud' ? '云端共享节点已退租释放。' : '自有共享节点已解除空间绑定。',
-            severity: 'info',
-            timestamp: nowTimeStr(),
-          },
-          ...prev,
-        ]);
-      }
-    },
-    [spaceSharedNodes],
   );
 
   const toggleSpaceAgentOnline = useCallback(
@@ -1756,7 +1641,6 @@ export function useAgentNexusStore() {
       pinnedBy?: string;
       linkedEventId?: string;
       linkedAgentId?: string;
-      linkedSkillId?: string;
     }) => {
       const cleanedContent = input.content.trim();
       const cleanedTitle = input.title.trim() || cleanedContent.slice(0, 32);
@@ -1764,7 +1648,6 @@ export function useAgentNexusStore() {
       const defaultTagMap: Record<Exclude<CommunityPostType, 'project'>, string> = {
         discussion: '讨论',
         event: '活动',
-        skill_share: 'Skill',
         agn_recommend: 'Agents',
         announcement: '公告',
       };
@@ -1808,7 +1691,6 @@ export function useAgentNexusStore() {
         pinnedBy: input.pinned ? input.pinnedBy || (account ? account.name : '林致远（我）') : undefined,
         linkedEventId: input.linkedEventId,
         linkedAgentId: input.linkedAgentId,
-        linkedSkillId: input.linkedSkillId,
         comments: [],
       };
       setCommunityPosts((prev) => [newPost, ...prev]);
@@ -1931,74 +1813,6 @@ export function useAgentNexusStore() {
       ...prev,
     ]);
   }, [communityEvents]);
-
-  const publishCommunitySkill = useCallback(
-    (input: {
-      zoneId: string;
-      name: string;
-      summary: string;
-      kind: SkillKind;
-      category: AgentCategory;
-      priceUsd: number;
-      postContent?: string;
-    }) => {
-      const cleanedName = input.name.trim();
-      const cleanedSummary = input.summary.trim();
-      if (!cleanedName) return '';
-      const id = `skill_${Date.now().toString().slice(-6)}`;
-      const slugBase = cleanedName
-        .toLowerCase()
-        .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 24) || 'custom-skill';
-      const prefix = input.kind === 'mcp' ? 'mcp' : input.kind === 'workflow' ? 'workflow' : 'skill';
-      const slug = `${prefix}/${slugBase}`;
-      const author = account ? account.name : '林致远（我）';
-      const price = Math.max(0, Math.round(input.priceUsd));
-
-      const newSkill: MarketSkill = {
-        id,
-        slug,
-        name: cleanedName,
-        summary: cleanedSummary || '社区成员发布的标准化能力包，可直接挂载至 Agent 节点复用。',
-        category: input.category,
-        kind: input.kind,
-        origin: 'custom',
-        isPrivate: false,
-        compatibleRuntimes: ['Claude Code', 'Codex', 'Gemini CLI', 'Qoder'],
-        authorName: author,
-        version: 'v1.0.0',
-        installs: 1,
-        rating: 5.0,
-        ratingTier: 'A+',
-        priceUsd: price,
-        license: price === 0 ? '免费开源' : '社区共享',
-        zoneIds: [input.zoneId],
-        installCommand:
-          input.kind === 'mcp' ? `anx mcp install ${slug}` : `anx skill add ${slug}`,
-        highlights: [
-          cleanedSummary || '开箱即用的标准化 Prompt / MCP 能力封装',
-          '由团队自建并分发至 Agent 社区，同时保留在 AGN空间资产库供自建 Agent 加载',
-        ],
-        readmeSnippet: `---\nname: ${slugBase}\nkind: ${input.kind}\n---\n${cleanedSummary || cleanedName}`,
-      };
-
-      setMarketSkills((prev) => [newSkill, ...prev]);
-      setPurchasedSkillIds((prev) => (prev.includes(id) ? prev : [id, ...prev]));
-      createCommunityPost({
-        zoneId: input.zoneId,
-        type: 'skill_share',
-        title: `【发布 Skill】${cleanedName}${price === 0 ? '（免费开源）' : `（$${price}）`}已同步上架服务市场`,
-        content:
-          (input.postContent || cleanedSummary || cleanedName).trim() +
-          `\n\n安装命令：${newSkill.installCommand}`,
-        tags: ['发布 Skill', input.kind === 'mcp' ? 'MCP' : input.kind === 'workflow' ? '工作流' : 'Skill'],
-        linkedSkillId: id,
-      });
-      return id;
-    },
-    [account, createCommunityPost],
-  );
 
   const togglePinPost = useCallback(
     (postId: string, principalName?: string) => {
@@ -4801,15 +4615,11 @@ export function useAgentNexusStore() {
   );
 
   const acquireSkill = useCallback(
-    (skillId: string, skillName?: string, priceUsd = 0, sourceZoneId?: string) => {
+    (skillId: string, skillName?: string) => {
       const alreadyOwned = purchasedSkillIds.includes(skillId);
       const targetSkill = marketSkills.find((s) => s.id === skillId);
       const effectiveName = skillName || targetSkill?.name || skillId;
-      const sourceZone = sourceZoneId ? zones.find((z) => z.id === sourceZoneId) : undefined;
-      const isCommunityDistribution =
-        targetSkill?.origin === 'platform' &&
-        Boolean(sourceZone && !sourceZone.isPlatformDefault);
-      const sharePct = targetSkill?.distributionSharePct ?? 20;
+      const isMcp = targetSkill?.kind === 'mcp';
 
       setPurchasedSkillIds((prev) => (prev.includes(skillId) ? prev : [skillId, ...prev]));
       if (!alreadyOwned) {
@@ -4819,47 +4629,21 @@ export function useAgentNexusStore() {
       }
 
       const ts = nowTimeStr();
-      if (!alreadyOwned && priceUsd > 0) {
-        const milestoneLabel = isCommunityDistribution
-          ? `平台官方 Skill/MCP 买断（${sourceZone?.name}分销 · 分润 ${sharePct}%）`
-          : targetSkill?.origin === 'platform'
-            ? '平台官方 Skill / MCP 永久买断'
-            : '社区 Skill / MCP 永久买断授权';
-        setSettlements((prev) => [
-          {
-            id: `stl_skill_${Date.now().toString().slice(-4)}`,
-            projectId: activeWorkspace.id,
-            projectName: '空间资源库',
-            agentHandle: `Skill · ${effectiveName}`,
-            milestoneLabel,
-            amountUsd: Math.round(priceUsd),
-            status: 'settled',
-            createdAt: ts,
-          },
-          ...prev,
-        ]);
-      }
-
       setAuditLogs((prev) => [
         {
-          id: `aud_skill_buy_${Date.now()}`,
-          category: 'order',
-          title:
-            priceUsd > 0
-              ? `已买断 Skill/MCP：${effectiveName}（${formatUsd(priceUsd)}）`
-              : `已免费获取 Skill/MCP：${effectiveName}`,
-          detail: isCommunityDistribution
-            ? `通过「${sourceZone?.name}」社区分销渠道购入平台官方资产（社区分润 ${sharePct}%），已入库「空间 → 资源 → Skills / MCP」，可直接装配给自建 Agent。`
-            : priceUsd > 0
-              ? '一次性买断永久授权已入库「空间 → 资源 → Skills / MCP」并记入结算台账，可在任意自建 Agent 中无限次装配。'
-              : '已加入「空间 → 资源 → Skills / MCP」，可直接勾选装配至自建 Agent。',
+          id: `aud_skill_import_${Date.now()}`,
+          category: 'audit',
+          title: `已引入 ${isMcp ? 'MCP' : 'Skill'} 至空间：${effectiveName}`,
+          detail: isMcp
+            ? '已从平台能力库免费引入至「空间 → Skills / MCP」，可直接装配至自建 Agent；调用费用由 MCP 服务商自身独立结算。'
+            : '已从平台能力库免费引入至「空间 → Skills / MCP」，无需购买，可直接装配至自建 Agent。',
           severity: 'success',
           timestamp: ts,
         },
         ...prev,
       ]);
     },
-    [activeWorkspace.id, marketSkills, purchasedSkillIds, zones],
+    [marketSkills, purchasedSkillIds],
   );
 
   const createSpaceSkill = useCallback(
@@ -4868,9 +4652,9 @@ export function useAgentNexusStore() {
       summary: string;
       kind: SkillKind;
       category: AgentCategory;
-      priceUsd?: number;
+      mcpEndpoint?: string;
+      billingNote?: string;
       compatibleRuntimes?: string[];
-      zoneIds?: string[];
       bindAgentIds?: string[];
     }) => {
       const cleanedName = input.name.trim();
@@ -4885,13 +4669,17 @@ export function useAgentNexusStore() {
       const prefix =
         input.kind === 'mcp' ? 'mcp' : input.kind === 'workflow' ? 'workflow' : 'team-skill';
       const slug = `${prefix}/${slugBase}`;
-      const price = Math.max(0, Math.round(input.priceUsd ?? 0));
-      const targetZones = Array.from(new Set(input.zoneIds || []));
+      const isMcp = input.kind === 'mcp';
       const author = account ? account.name : '林致远（我）';
       const runtimes =
         input.compatibleRuntimes && input.compatibleRuntimes.length > 0
           ? input.compatibleRuntimes
           : ['Claude Code', 'Codex', 'Cursor', 'Gemini CLI'];
+      const cleanedBillingNote =
+        input.billingNote?.trim() ||
+        (isMcp
+          ? '空间免费接入 · 由 MCP 自身凭证/额度结算'
+          : '空间自建 · 仅本空间私有使用');
 
       const newSkill: MarketSkill = {
         id,
@@ -4899,29 +4687,28 @@ export function useAgentNexusStore() {
         name: cleanedName,
         summary:
           input.summary.trim() ||
-          '团队在空间自建封装的专属能力包，可在 Agents 管理中按需加载，并按需分发至社区。',
+          '空间自建封装的私有基础设施能力，可在 Agents 管理中按需加载，不对外分享或交易。',
         category: input.category,
         kind: input.kind,
         origin: 'custom',
-        isPrivate: targetZones.length === 0,
+        isPrivate: true,
+        mcpEndpoint: isMcp ? input.mcpEndpoint?.trim() || undefined : undefined,
+        billingNote: cleanedBillingNote,
         compatibleRuntimes: runtimes,
         authorName: author,
         version: 'v1.0.0',
         installs: Math.max(1, (input.bindAgentIds || []).length),
         rating: 5.0,
         ratingTier: 'A+',
-        priceUsd: price,
-        license: price === 0 ? '免费开源' : '付费买断',
-        zoneIds: targetZones,
+        priceUsd: 0,
+        license: isMcp ? 'MCP 自身计费' : '免费开源',
         installCommand:
-          input.kind === 'mcp' ? `anx mcp install ${slug}` : `anx skill add ${slug}`,
+          isMcp ? `anx mcp install ${slug}` : `anx skill add ${slug}`,
         highlights: [
-          input.summary.trim() || '团队自建标准化能力规范与工具封装',
-          targetZones.length > 0
-            ? `已同步分发至 ${targetZones.length} 个社区服务市场`
-            : '当前仅限空间内部私有使用，随时可一键上架至社区',
+          input.summary.trim() || '空间自建标准化能力规范与工具封装',
+          '归属当前空间私有基础设施，仅内部 Agent 调用，不对外分享或交易',
         ],
-        readmeSnippet: `---\nname: ${slugBase}\nkind: ${input.kind}\norigin: custom\n---\n${input.summary.trim() || cleanedName}`,
+        readmeSnippet: `---\nname: ${slugBase}\nkind: ${input.kind}\norigin: custom\nvisibility: space-private\n${isMcp && input.mcpEndpoint ? `endpoint: ${input.mcpEndpoint.trim()}\n` : ''}---\n${input.summary.trim() || cleanedName}`,
       };
 
       setMarketSkills((prev) => [newSkill, ...prev]);
@@ -4934,11 +4721,11 @@ export function useAgentNexusStore() {
             if (!bindIds.includes(ag.id) || ag.ownership !== 'private') return ag;
             const nextInstalled = Array.from(new Set([...(ag.installedSkillIds || []), id]));
             const nextSkills =
-              input.kind === 'mcp'
+              isMcp
                 ? ag.skills
                 : Array.from(new Set([...ag.skills, cleanedName]));
             const nextMcps =
-              input.kind === 'mcp'
+              isMcp
                 ? Array.from(new Set([...ag.mcpTools, cleanedName]))
                 : ag.mcpTools;
             return {
@@ -4956,14 +4743,10 @@ export function useAgentNexusStore() {
         {
           id: `aud_space_skill_${Date.now()}`,
           category: 'audit',
-          title: `新建空间自建 ${input.kind === 'mcp' ? 'MCP' : 'Skill'}：${cleanedName}`,
+          title: `新建空间自建 ${isMcp ? 'MCP' : 'Skill'}：${cleanedName}`,
           detail: `${
             bindIds.length > 0 ? `已立即装配至 ${bindIds.length} 位自建 Agent；` : ''
-          }${
-            targetZones.length > 0
-              ? `已同步上架分发至 ${targetZones.length} 个社区。`
-              : '当前设为空间私有资产。'
-          }`,
+          }仅限当前空间私有基础设施使用（不可分享/交易）。`,
           severity: 'success',
           timestamp: ts,
         },
@@ -5011,54 +4794,6 @@ export function useAgentNexusStore() {
       );
     },
     [agents, marketSkills],
-  );
-
-  const toggleZoneSkillDistribution = useCallback(
-    (zoneId: string, skillId: string) => {
-      const zone = zones.find((z) => z.id === zoneId);
-      const skill = marketSkills.find((s) => s.id === skillId);
-      if (!zone || !skill) return;
-
-      const isCurrentlyListed = skill.zoneIds.includes(zoneId);
-      const nextZoneIds = isCurrentlyListed
-        ? skill.zoneIds.filter((id) => id !== zoneId)
-        : Array.from(new Set([...skill.zoneIds, zoneId]));
-
-      setMarketSkills((prev) =>
-        prev.map((s) =>
-          s.id === skillId
-            ? {
-                ...s,
-                zoneIds: nextZoneIds,
-                isPrivate: s.origin === 'custom' ? nextZoneIds.length === 0 : s.isPrivate,
-              }
-            : s,
-        ),
-      );
-
-      const ts = nowTimeStr();
-      const isPlatform = skill.origin === 'platform';
-      setAuditLogs((prev) => [
-        {
-          id: `aud_skill_dist_${Date.now()}`,
-          category: 'audit',
-          title: isCurrentlyListed
-            ? `已从「${zone.name}」下架 ${skill.name}`
-            : isPlatform
-              ? `已引入平台官方资产分销至「${zone.name}」：${skill.name}`
-              : `已将自建 Skill/MCP 分发至「${zone.name}」：${skill.name}`,
-          detail: isCurrentlyListed
-            ? '该 Skill / MCP 已停止在当前社区服务市场展示。'
-            : isPlatform
-              ? `社区成员可在「${zone.name} → 服务市场」直接购买/获取，平台与社区按 ${skill.distributionSharePct ?? 20}% 分润结算。`
-              : `已同步上架「${zone.name} → 服务市场」，供社区成员获取与装配。`,
-          severity: 'info',
-          timestamp: ts,
-        },
-        ...prev,
-      ]);
-    },
-    [marketSkills, zones],
   );
 
   const inviteTeamExpert = useCallback(
@@ -6500,7 +6235,6 @@ export function useAgentNexusStore() {
     activeZone,
     setActiveZoneId,
     joinedZoneIds,
-    spaceSharedNodes,
     toggleJoinZone,
     applyToJoinZone,
     updateZoneInviteCode,
@@ -6509,10 +6243,6 @@ export function useAgentNexusStore() {
     inviteSpaceMember,
     updateSpaceMemberRole,
     kickSpaceMember,
-    addSpaceSharedNode,
-    toggleSpaceSharedNodeStatus,
-    updateSpaceSharedNode,
-    removeSpaceSharedNode,
     toggleSpaceAgentOnline,
     publishAgentToSpace,
     removeAgentFromSpace,
@@ -6532,7 +6262,6 @@ export function useAgentNexusStore() {
     publishZoneProject,
     claimZoneProject,
     createCommunityPost,
-    publishCommunitySkill,
     togglePinPost,
     deleteCommunityPost,
     toggleLikePost,
@@ -6620,7 +6349,6 @@ export function useAgentNexusStore() {
     acquireSkill,
     createSpaceSkill,
     toggleAgentSkillBinding,
-    toggleZoneSkillDistribution,
     inviteTeamExpert,
     assignExpertToWorkspace,
     removeExpertFromWorkspace,

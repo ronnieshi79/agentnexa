@@ -21,21 +21,15 @@ import {
   Users,
 } from 'lucide-react';
 import type {
-  AgentCategory,
   CommunityPost,
   CommunityPostType,
   CommunityZone,
-  ComputeNode,
   ExpertAgent,
   ExpertRelationType,
   HumanExpert,
-  MarketSkill,
-  NodeOsType,
   PrivateCommunityScope,
-  SkillKind,
   SpaceJoinApplication,
   SpaceMemberRole,
-  SpaceSharedNode,
   TeamExpertMembership,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
@@ -62,8 +56,6 @@ interface CollabSpacesPanelProps {
   agents: ExpertAgent[];
   communityPosts: CommunityPost[];
   zoneProjects: ZoneProjectOpportunity[];
-  sharedNodes: SpaceSharedNode[];
-  myComputeNodes: ComputeNode[];
   humanExperts: HumanExpert[];
   spaceApplications: SpaceJoinApplication[];
   searchKeyword: string;
@@ -105,29 +97,6 @@ interface CollabSpacesPanelProps {
   ) => void;
   onUpdateSpaceMemberRole: (zoneId: string, memberId: string, role: SpaceMemberRole) => void;
   onKickSpaceMember: (zoneId: string, memberId: string) => void;
-  onAddSpaceSharedNode: (
-    zoneId: string,
-    input: {
-      name: string;
-      os: NodeOsType;
-      osVersion: string;
-      origin: 'private' | 'cloud';
-      region: string;
-      cpuCores: number;
-      memoryGb: number;
-      gpuSpec?: string;
-      supportedClis: string[];
-      sharedSandboxQuota: number;
-      accessPolicy: 'all_members' | 'admins_only';
-      monthlyCostUsd: number;
-    },
-  ) => void;
-  onToggleSpaceSharedNodeStatus: (nodeId: string) => void;
-  onUpdateSpaceSharedNode: (
-    nodeId: string,
-    patch: Partial<Pick<SpaceSharedNode, 'sharedSandboxQuota' | 'accessPolicy'>>,
-  ) => void;
-  onRemoveSpaceSharedNode: (nodeId: string) => void;
   onToggleSpaceAgentOnline: (zoneId: string, agentId: string) => void;
   onPublishAgentToSpace: (zoneId: string, agentId: string) => void;
   onRemoveAgentFromSpace: (zoneId: string, agentId: string) => void;
@@ -142,7 +111,6 @@ interface CollabSpacesPanelProps {
     pinned?: boolean;
     pinnedBy?: string;
   }) => void;
-  marketSkills?: MarketSkill[];
   teamExperts?: TeamExpertMembership[];
   onOpenHumanDm?: (expertId: string) => void;
   onInviteTeamExpert?: (input: {
@@ -152,17 +120,6 @@ interface CollabSpacesPanelProps {
     sourceZoneId?: string;
     outsourcingScope?: string;
   }) => void;
-  onToggleZoneSkillDistribution?: (zoneId: string, skillId: string) => void;
-  onCreateSpaceSkill?: (input: {
-    name: string;
-    summary: string;
-    kind: SkillKind;
-    category: AgentCategory;
-    priceUsd?: number;
-    compatibleRuntimes?: string[];
-    zoneIds?: string[];
-    bindAgentIds?: string[];
-  }) => string;
 }
 
 export function CollabSpacesPanel({
@@ -174,15 +131,10 @@ export function CollabSpacesPanel({
   agents,
   communityPosts,
   zoneProjects,
-  sharedNodes,
-  myComputeNodes,
   humanExperts,
   spaceApplications,
   searchKeyword,
   kindFilter,
-  roleFilter = 'all',
-  pendingApplicationsCount = 0,
-  onOpenAssistant,
   createDrawerOpen,
   onChangeCreateDrawerOpen,
   onCreateZone,
@@ -192,28 +144,16 @@ export function CollabSpacesPanel({
   onUpdateZoneInviteCode,
   onDeleteZone,
   onEnterZoneCommunity,
-  onEnterZoneMarket,
-  onSwitchToDiscover,
   onOpenSpaceManage,
   onInviteSpaceMember,
   onUpdateSpaceMemberRole,
   onKickSpaceMember,
-  onAddSpaceSharedNode,
-  onToggleSpaceSharedNodeStatus,
-  onUpdateSpaceSharedNode,
-  onRemoveSpaceSharedNode,
   onToggleSpaceAgentOnline,
   onPublishAgentToSpace,
   onRemoveAgentFromSpace,
   onTogglePinPost,
   onDeletePost,
   onCreatePost,
-  marketSkills,
-  teamExperts = [],
-  onOpenHumanDm,
-  onInviteTeamExpert,
-  onToggleZoneSkillDistribution,
-  onCreateSpaceSkill,
 }: CollabSpacesPanelProps) {
   // Unified Tab State: either a community zoneId OR '__more__' for the unified directory list
   const [selectedTab, setSelectedTab] = useState<string>(() => {
@@ -325,7 +265,7 @@ export function CollabSpacesPanel({
   const [newShortCode, setNewShortCode] = useState('');
   const [newRegionCulture, setNewRegionCulture] = useState('中文 · OPC 共创');
   const [newTagline, setNewTagline] = useState('');
-  const [newDomainsText, setNewDomainsText] = useState('多 Agent 协同, 全栈交付, Skills 共创');
+  const [newDomainsText, setNewDomainsText] = useState('多 Agent 协同, 全栈交付, 专家对接');
   const [newAccent, setNewAccent] = useState('#0f766e');
   const [newInviteCode, setNewInviteCode] = useState('AGN-2026');
 
@@ -441,9 +381,9 @@ export function CollabSpacesPanel({
       topic: '垂直领域 · 主题共创',
     };
     const defaultTaglineByScope: Record<PrivateCommunityScope, string> = {
-      enterprise: '企业内部私有社区，主理人统一治理成员准入、共享节点、专属服务市场与内部公告',
+      enterprise: '企业内部私有社区，主理人统一治理成员准入、专属 Agents 服务市场与内部公告',
       opc: '由主理人自治运营的 OPC 私有社区，支持邀请码与申请准入，沉淀垂直领域主理人与项目机会',
-      topic: '面向特定技术或行业方向的私有社区，聚焦 Skills 沉淀、Agent 协同与专题内容交流',
+      topic: '面向特定技术或行业方向的私有社区，聚焦专家交流、Agent 服务对接与专题内容共创',
     };
 
     const newId = onCreateZone({
@@ -718,16 +658,16 @@ export function CollabSpacesPanel({
           isJoined={isZoneJoined(activeCommunity)}
           hasPendingApplication={hasMyPendingApplication(activeCommunity.id)}
           titleSwitcherSlot={
-            <div className="relative" ref={switcherRef}>
+            <div className="relative inline-block max-w-full" ref={switcherRef}>
               <button
                 type="button"
                 onClick={() => setSwitcherOpen((prev) => !prev)}
                 aria-haspopup="listbox"
                 aria-expanded={switcherOpen}
                 title="点击切换其他社区"
-                className="group inline-flex items-center gap-1.5 -ml-1.5 px-1.5 py-0.5 rounded-lg hover:bg-slate-200/60 transition-colors cursor-pointer text-left max-w-full"
+                className="group inline-flex items-center gap-2 px-2.5 py-1 -ml-1 rounded-lg border border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50 shadow-2xs transition-colors cursor-pointer text-left max-w-full"
               >
-                <h2 className="text-base font-bold text-slate-950 truncate">
+                <h2 className="text-[15px] font-bold text-slate-950 whitespace-nowrap truncate">
                   {activeCommunity.name}
                 </h2>
                 {otherManagedPendingCount > 0 && (
@@ -739,7 +679,7 @@ export function CollabSpacesPanel({
                   </span>
                 )}
                 <ChevronDown
-                  className={`w-4 h-4 text-slate-400 group-hover:text-slate-700 shrink-0 transition-transform ${
+                  className={`w-4 h-4 text-slate-500 group-hover:text-slate-900 shrink-0 transition-transform ${
                     switcherOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -750,8 +690,6 @@ export function CollabSpacesPanel({
           moreZonesCount={moreZonesCount}
           onOpenMoreCommunities={() => setSelectedTab('__more__')}
           onOpenCreateCommunity={() => onChangeCreateDrawerOpen(true)}
-          sharedNodes={sharedNodes}
-          myComputeNodes={myComputeNodes}
           allAgents={agents}
           humanExperts={humanExperts}
           communityPosts={communityPosts}
@@ -767,19 +705,12 @@ export function CollabSpacesPanel({
           onKickMember={onKickSpaceMember}
           onResolveApplication={onResolveSpaceApplication}
           onUpdateInviteCode={onUpdateZoneInviteCode}
-          onAddSharedNode={onAddSpaceSharedNode}
-          onToggleSharedNodeStatus={onToggleSpaceSharedNodeStatus}
-          onUpdateSharedNode={onUpdateSpaceSharedNode}
-          onRemoveSharedNode={onRemoveSpaceSharedNode}
           onToggleSpaceAgentOnline={onToggleSpaceAgentOnline}
           onPublishAgentToSpace={onPublishAgentToSpace}
           onRemoveAgentFromSpace={onRemoveAgentFromSpace}
           onTogglePinPost={onTogglePinPost}
           onDeletePost={onDeletePost}
           onCreatePost={onCreatePost}
-          marketSkills={marketSkills}
-          onToggleZoneSkillDistribution={onToggleZoneSkillDistribution}
-          onCreateSpaceSkill={onCreateSpaceSkill}
         />
       ) : (
         <div className="space-y-4">
@@ -883,7 +814,7 @@ export function CollabSpacesPanel({
               <div className="hidden @[880px]:grid @[880px]:grid-cols-[minmax(0,1fr)_164px_184px_96px_176px] @[880px]:items-center @[880px]:gap-4 px-5 py-2.5 bg-slate-50/90 border-b border-slate-200 rounded-t-xl text-[11px] font-semibold text-slate-500">
                 <div>社区</div>
                 <div>分类 / 运营归属</div>
-                <div>成员与社区资源</div>
+                <div>成员与社区服务</div>
                 <div>状态</div>
                 <div className="text-right">操作</div>
               </div>
@@ -897,7 +828,6 @@ export function CollabSpacesPanel({
                   const listedAgents = agents.filter((a) => a.listedZoneIds.includes(zone.id));
                   const activeAgentCnt = listedAgents.filter((a) => !suspendedSet.has(a.id)).length;
                   const offlineAgentCnt = listedAgents.length - activeAgentCnt;
-                  const sharedNodeCnt = sharedNodes.filter((n) => n.zoneId === zone.id).length;
                   const postCnt = communityPosts.filter((p) => p.zoneId === zone.id).length;
                   const openProjCnt = zoneProjects.filter(
                     (p) => p.zoneId === zone.id && p.status === 'open',
@@ -1011,14 +941,6 @@ export function CollabSpacesPanel({
                               <div className="flex items-center gap-1.5 text-slate-800 font-semibold">
                                 <Users className="w-3 h-3 text-slate-400 shrink-0" />
                                 <span>{zone.memberCount} 成员</span>
-                                {sharedNodeCnt > 0 && (
-                                  <>
-                                    <span className="text-slate-300" aria-hidden="true">
-                                      ·
-                                    </span>
-                                    <span className="text-indigo-700">{sharedNodeCnt} 共享节点</span>
-                                  </>
-                                )}
                               </div>
                               <div className="text-slate-500 truncate">
                                 {activeAgentCnt} 在线 Agent
@@ -1284,7 +1206,7 @@ export function CollabSpacesPanel({
                   {
                     id: 'enterprise',
                     label: '企业私有社区',
-                    desc: '企业内部隔离研发、共享节点与合规 Agent',
+                    desc: '企业内部隔离协同、成员准入与合规 Agent 服务',
                     defaultRegion: '企业内部 · 私有隔离',
                   },
                   {
@@ -1402,7 +1324,7 @@ export function CollabSpacesPanel({
               required
               value={newTagline}
               onChange={(e) => setNewTagline(e.target.value)}
-              placeholder="描述该私有社区的服务市场方向、成员准入标准、共享算力与项目协作规范..."
+              placeholder="描述该私有社区的服务市场方向、成员准入标准与专家协作规范..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 resize-none"
             />
           </div>
@@ -1477,9 +1399,6 @@ export function CollabSpacesPanel({
         }
       >
         {confirmDeleteZone && (() => {
-          const delSharedNodeCnt = sharedNodes.filter(
-            (n) => n.zoneId === confirmDeleteZone.id,
-          ).length;
           const delAgentCnt = agents.filter((a) =>
             a.listedZoneIds.includes(confirmDeleteZone.id),
           ).length;
@@ -1499,12 +1418,11 @@ export function CollabSpacesPanel({
                   <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
                     {confirmDeleteZone.typeLabel} · {confirmDeleteZone.memberCount} 成员
                     {delAgentCnt > 0 ? ` · ${delAgentCnt} Agent` : ''}
-                    {delSharedNodeCnt > 0 ? ` · ${delSharedNodeCnt} 共享节点` : ''}
                   </div>
                 </div>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                确认删除「<strong className="text-slate-900">{confirmDeleteZone.name}</strong>」后，该私有社区及其共享节点配置将从您的社区列表与切换器中永久移除，此操作无法撤销。
+                确认删除「<strong className="text-slate-900">{confirmDeleteZone.name}</strong>」后，该私有社区及其成员与服务市场配置将从您的社区列表与切换器中永久移除，此操作无法撤销。
               </p>
             </div>
           );

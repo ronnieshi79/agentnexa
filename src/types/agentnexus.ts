@@ -3,7 +3,6 @@ export type NavViewId = 'chat' | 'artifacts' | 'team' | 'community';
 export type CommunityHubTab =
   | 'service_agents'
   | 'service_humans'
-  | 'service_skills'
   | 'service_projects'
   | 'service_events'
   | 'social_all'
@@ -124,26 +123,6 @@ export interface SpaceMember {
   avatarInitials: string;
   avatarAccent: string;
   joinedAt: string;
-}
-
-export interface SpaceSharedNode {
-  id: string;
-  zoneId: string;
-  name: string;
-  os: NodeOsType;
-  osVersion: string;
-  origin: ComputeNodeOrigin;
-  region: string;
-  cpuCores: number;
-  memoryGb: number;
-  gpuSpec?: string;
-  status: ComputeNodeStatus;
-  supportedClis: string[];
-  sharedSandboxQuota: number;
-  usedSandboxes: number;
-  accessPolicy: 'all_members' | 'admins_only';
-  monthlyCostUsd: number;
-  addedAt: string;
 }
 
 export interface CommunityZone {
@@ -673,7 +652,6 @@ export type CommunityPostType =
   | 'discussion'
   | 'project'
   | 'event'
-  | 'skill_share'
   | 'agn_recommend'
   | 'announcement';
 
@@ -764,13 +742,11 @@ export interface CommunityPost {
   linkedEventId?: string;
   /** Present when this feed post showcases an expert Agent available in Service Market */
   linkedAgentId?: string;
-  /** Present when this feed post publishes a Skill / MCP available in Service Market */
-  linkedSkillId?: string;
 }
 
 export type SkillKind = 'skill' | 'mcp' | 'workflow';
 
-export type SkillOrigin = 'platform' | 'custom' | 'community';
+export type SkillOrigin = 'platform' | 'custom';
 
 export interface MarketSkill {
   id: string;
@@ -779,22 +755,26 @@ export interface MarketSkill {
   summary: string;
   category: AgentCategory;
   kind: SkillKind;
-  /** Asset source: platform-maintained value-added service, team custom self-built, or community-contributed */
+  /** Asset source: unified platform infrastructure asset or space-private self-built asset (not shareable/tradable) */
   origin?: SkillOrigin;
-  /** Community distribution revenue-share rate (%) when a platform skill is distributed via a community */
-  distributionSharePct?: number;
-  /** True when team-created skill is kept private inside AGN Space (not distributed to any community yet) */
+  /** Always true for space-private self-built assets */
   isPrivate?: boolean;
+  /** Optional MCP server endpoint / protocol URI for self-hosted or provider-billed MCP services */
+  mcpEndpoint?: string;
+  /** Clear billing explanation (e.g. '免费引入 · 按 MCP 服务商自身计费结算' or '平台统一维护 · 免费引入') */
+  billingNote?: string;
   compatibleRuntimes: string[];
   authorName: string;
   version: string;
   installs: number;
   rating: number;
-  /** Optional explicit rating tier ('S' | 'A+' | 'A') and one-time purchase price USD (0 = free) */
+  /** Optional explicit rating tier ('S' | 'A+' | 'A') */
   ratingTier?: 'S' | 'A+' | 'A';
+  /** Deprecated: Skills/MCP are never purchased on platform or traded in communities (always 0) */
   priceUsd?: number;
-  license: '免费开源' | '社区共享' | '付费买断';
-  zoneIds: string[];
+  license: '免费开源' | 'MCP 自身计费';
+  /** Deprecated legacy field kept optional for seed data compatibility; Skills/MCP are never scoped to communities */
+  zoneIds?: string[];
   installCommand: string;
   highlights: string[];
   readmeSnippet: string;

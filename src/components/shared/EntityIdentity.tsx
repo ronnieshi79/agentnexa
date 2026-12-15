@@ -724,59 +724,40 @@ export interface SkillPurchasePricing {
   priceUsd: number;
   priceLabel: string;
   licenseLabel: string;
+  isMcpSelfBilled: boolean;
 }
 
 /**
- * Computes transparent Skill / MCP rating tier & one-time purchase pricing (or free open source).
- * Skills are never leased — they are either free or one-time purchase for permanent use.
+ * Computes Skill / MCP rating tier & unified platform billing metadata.
+ * Skills & MCPs are managed at the platform level and imported into Spaces without purchase;
+ * any MCP execution/API costs are settled directly with the MCP provider itself.
  */
 export function getSkillPurchasePricing(skill: {
   rating: number;
   ratingTier?: 'S' | 'A+' | 'A';
   priceUsd?: number;
-  license: '免费开源' | '社区共享' | '付费买断';
+  license: '免费开源' | '社区共享' | 'MCP 自身计费';
   kind: 'skill' | 'mcp' | 'workflow';
+  billingNote?: string;
 }): SkillPurchasePricing {
   const ratingTier: 'S' | 'A+' | 'A' =
     skill.ratingTier || (skill.rating >= 4.95 ? 'S' : skill.rating >= 4.91 ? 'A+' : 'A');
 
-  if (skill.priceUsd !== undefined) {
-    const priceUsd = skill.priceUsd;
-    const isFree = priceUsd <= 0;
-    return {
-      ratingTier,
-      isFree,
-      priceUsd,
-      priceLabel: isFree ? '免费' : `$${priceUsd}`,
-      licenseLabel: isFree ? '免费开源' : '一次买断 · 永久使用',
-    };
-  }
-
-  if (skill.license === '免费开源') {
-    return {
-      ratingTier,
-      isFree: true,
-      priceUsd: 0,
-      priceLabel: '免费',
-      licenseLabel: '免费开源',
-    };
-  }
-
-  const priceUsd =
-    skill.license === '付费买断'
-      ? skill.kind === 'workflow'
-        ? 99
-        : 59
-      : skill.kind === 'mcp'
-        ? 39
-        : 29;
+  const isMcpSelfBilled =
+    skill.kind === 'mcp' || skill.license === 'MCP 自身计费';
 
   return {
     ratingTier,
-    isFree: false,
-    priceUsd,
-    priceLabel: `$${priceUsd}`,
-    licenseLabel: '一次买断 · 永久使用',
+    isFree: true,
+    priceUsd: 0,
+    priceLabel: isMcpSelfBilled ? 'MCP 自身计费' : '免费引入',
+    licenseLabel:
+      skill.billingNote ||
+      (isMcpSelfBilled
+        ? '免费引入 · 调用费用由 MCP 自身结算'
+        : '免费引入 · 空间内可直接装配'),
+    isMcpSelfBilled,
   };
 }
+
 

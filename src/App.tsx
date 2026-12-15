@@ -256,7 +256,6 @@ export default function App() {
               projectAgentAssignments={store.projectAgentAssignments}
               projectTaskTypes={store.projectTaskTypes}
               computeNodes={store.computeNodes}
-              spaceSharedNodes={store.spaceSharedNodes}
               storageVolumes={store.storageVolumes}
               teamExperts={store.teamExperts}
               agentLeases={store.agentLeases}
@@ -375,7 +374,6 @@ export default function App() {
               workspaces={store.workspaces}
               allAgents={store.agents}
               computeNodes={store.computeNodes}
-              spaceSharedNodes={store.spaceSharedNodes}
               storageVolumes={store.storageVolumes}
               humanExperts={store.humanExperts}
               agentLeases={store.agentLeases}
@@ -425,10 +423,6 @@ export default function App() {
               onInviteSpaceMember={store.inviteSpaceMember}
               onUpdateSpaceMemberRole={store.updateSpaceMemberRole}
               onKickSpaceMember={store.kickSpaceMember}
-              onAddSpaceSharedNode={store.addSpaceSharedNode}
-              onToggleSpaceSharedNodeStatus={store.toggleSpaceSharedNodeStatus}
-              onUpdateSpaceSharedNode={store.updateSpaceSharedNode}
-              onRemoveSpaceSharedNode={store.removeSpaceSharedNode}
               onToggleSpaceAgentOnline={store.toggleSpaceAgentOnline}
               onPublishAgentToSpace={store.publishAgentToSpace}
               onRemoveAgentFromSpace={store.removeAgentFromSpace}
@@ -437,7 +431,6 @@ export default function App() {
               onAcquireSkill={store.acquireSkill}
               onCreateSpaceSkill={store.createSpaceSkill}
               onToggleAgentSkillBinding={store.toggleAgentSkillBinding}
-              onToggleZoneSkillDistribution={store.toggleZoneSkillDistribution}
             />
           )}
 
@@ -454,9 +447,7 @@ export default function App() {
               marketplaceAgents={store.marketplaceAgents}
               privateAgents={store.privateAgents}
               humanExperts={store.humanExperts}
-              marketSkills={store.marketSkills}
               agentLeases={store.agentLeases}
-              purchasedSkillIds={store.purchasedSkillIds}
               teamExperts={store.teamExperts}
               hiredIds={store.hiredIds}
               dmHistories={store.dmHistories}
@@ -473,7 +464,6 @@ export default function App() {
               onSendDm={store.sendDirectMessage}
               onStartNegotiation={(agentId) => store.startOrOpenNegotiation(agentId, true)}
               onLeaseAgent={store.leaseAgent}
-              onAcquireSkill={store.acquireSkill}
               onInviteTeamExpert={store.inviteTeamExpert}
               onSavePrivateAgent={store.savePrivateAgent}
               onClearCategorySeed={store.clearMarketCategorySeed}
@@ -484,7 +474,6 @@ export default function App() {
               onToggleJoinZone={store.toggleJoinZone}
               onToggleFollowEntity={store.toggleFollowEntity}
               onCreatePost={store.createCommunityPost}
-              onPublishSkill={store.publishCommunitySkill}
               onTogglePinPost={store.togglePinPost}
               onToggleLikePost={store.toggleLikePost}
               onToggleBookmarkPost={store.toggleBookmarkPost}

@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
-  Blocks,
   Bookmark,
   Briefcase,
   CalendarDays,
@@ -25,10 +24,8 @@ import type {
   ExpertRelationType,
   HumanExpert,
   LeasePeriod,
-  MarketSkill,
   ProjectWorkspace,
   PublishCommunityEventInput,
-  SkillKind,
   TeamExpertMembership,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
@@ -59,9 +56,7 @@ interface CommunityHubViewProps {
   marketplaceAgents: ExpertAgent[];
   privateAgents: ExpertAgent[];
   humanExperts: HumanExpert[];
-  marketSkills: MarketSkill[];
   agentLeases: Record<string, AgentLeaseRecord>;
-  purchasedSkillIds: string[];
   teamExperts: TeamExpertMembership[];
   hiredIds: string[];
   dmHistories: Record<string, DirectMessage[]>;
@@ -82,12 +77,6 @@ interface CommunityHubViewProps {
     period: LeasePeriod,
     targetWorkspaceId?: string,
     firewallPolicy?: Partial<AgentSliceFirewallPolicy>,
-  ) => void;
-  onAcquireSkill: (
-    skillId: string,
-    skillName?: string,
-    priceUsd?: number,
-    sourceZoneId?: string,
   ) => void;
   onInviteTeamExpert: (input: {
     expertId: string;
@@ -113,17 +102,7 @@ interface CommunityHubViewProps {
     pinned?: boolean;
     pinnedBy?: string;
     linkedAgentId?: string;
-    linkedSkillId?: string;
   }) => void;
-  onPublishSkill: (input: {
-    zoneId: string;
-    name: string;
-    summary: string;
-    kind: SkillKind;
-    category: AgentCategory;
-    priceUsd: number;
-    postContent?: string;
-  }) => string;
   onTogglePinPost: (postId: string, principalName?: string) => void;
   onToggleLikePost: (postId: string) => void;
   onToggleBookmarkPost: (postId: string) => void;
@@ -168,9 +147,7 @@ export function CommunityHubView({
   marketplaceAgents,
   privateAgents,
   humanExperts,
-  marketSkills,
   agentLeases,
-  purchasedSkillIds,
   teamExperts,
   hiredIds,
   dmHistories,
@@ -187,7 +164,6 @@ export function CommunityHubView({
   onSendDm,
   onStartNegotiation,
   onLeaseAgent,
-  onAcquireSkill,
   onInviteTeamExpert,
   onSavePrivateAgent,
   onClearCategorySeed,
@@ -198,7 +174,6 @@ export function CommunityHubView({
   onToggleJoinZone,
   onToggleFollowEntity,
   onCreatePost,
-  onPublishSkill,
   onTogglePinPost,
   onToggleLikePost,
   onToggleBookmarkPost,
@@ -216,11 +191,7 @@ export function CommunityHubView({
     activeTab === 'service_projects' || activeTab === 'service_events';
 
   const marketEntityTab: MarketEntityTab =
-    activeTab === 'service_humans'
-      ? 'humans'
-      : activeTab === 'service_skills'
-        ? 'skills'
-        : 'agents';
+    activeTab === 'service_humans' ? 'humans' : 'agents';
 
   const socialFeedScope: SocialFeedScope =
     activeTab === 'social_following'
@@ -234,7 +205,7 @@ export function CommunityHubView({
             : 'all';
 
   const [marketFocusTarget, setMarketFocusTarget] = useState<{
-    type: 'agent' | 'human' | 'skill';
+    type: 'agent' | 'human';
     id: string;
   } | null>(null);
 
@@ -251,11 +222,6 @@ export function CommunityHubView({
           marketplaceAgents.some((a) => a.ownerHumanId === h.id),
       ),
     [activeZone.id, humanExperts, marketplaceAgents],
-  );
-
-  const zoneSkillsAll = useMemo(
-    () => marketSkills.filter((s) => s.zoneIds.includes(activeZone.id)),
-    [activeZone.id, marketSkills],
   );
 
   const zonePosts = useMemo(
@@ -276,7 +242,6 @@ export function CommunityHubView({
   );
 
   const zoneHumansCount = zoneHumansAll.length;
-  const zoneSkillsCount = zoneSkillsAll.length;
   const curatedProjectsCount = curatedProjects.length;
   const curatedEventsCount = curatedEvents.length;
 
@@ -386,12 +351,6 @@ export function CommunityHubView({
       label: 'FDE/AIBuilder',
       count: zoneHumansCount,
       icon: Briefcase,
-    },
-    {
-      id: 'service_skills',
-      label: 'Skills / MCP',
-      count: zoneSkillsCount,
-      icon: Blocks,
     },
   ];
 
@@ -512,7 +471,6 @@ export function CommunityHubView({
                   controlledEntityTab={marketEntityTab}
                   onChangeEntityTab={(next) => {
                     if (next === 'humans') onChangeTab('service_humans');
-                    else if (next === 'skills') onChangeTab('service_skills');
                     else onChangeTab('service_agents');
                   }}
                   focusTarget={marketFocusTarget}
@@ -525,9 +483,7 @@ export function CommunityHubView({
               agents={marketplaceAgents}
               privateAgents={privateAgents}
               humanExperts={humanExperts}
-              marketSkills={marketSkills}
               agentLeases={agentLeases}
-              purchasedSkillIds={purchasedSkillIds}
               teamExperts={teamExperts}
               hiredIds={hiredIds}
               dmHistories={dmHistories}
@@ -537,7 +493,6 @@ export function CommunityHubView({
               onSendDm={onSendDm}
               onStartNegotiation={onStartNegotiation}
               onLeaseAgent={onLeaseAgent}
-              onAcquireSkill={onAcquireSkill}
               onInviteTeamExpert={onInviteTeamExpert}
               onSavePrivateAgent={onSavePrivateAgent}
               categorySeed={categorySeed}
@@ -575,16 +530,12 @@ export function CommunityHubView({
               allAgents={allAgents}
               privateAgents={privateAgents}
               humanExperts={humanExperts}
-              marketSkills={marketSkills}
-              purchasedSkillIds={purchasedSkillIds}
               zoneSeed={zoneSeed}
               onClearZoneSeed={onClearZoneSeed}
               onSelectZone={onSelectZone}
               onToggleJoinZone={onToggleJoinZone}
               onToggleFollowEntity={onToggleFollowEntity}
               onCreatePost={onCreatePost}
-              onPublishSkill={onPublishSkill}
-              onAcquireSkill={onAcquireSkill}
               onTogglePinPost={onTogglePinPost}
               onToggleLikePost={onToggleLikePost}
               onToggleBookmarkPost={onToggleBookmarkPost}

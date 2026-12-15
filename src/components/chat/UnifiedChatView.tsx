@@ -21,7 +21,6 @@ import type {
   ProjectWorkspace,
   SettlementRecord,
   SpaceJoinApplication,
-  SpaceSharedNode,
   StorageVolume,
   TaskSessionMessage,
   TaskStatus,
@@ -47,7 +46,6 @@ interface UnifiedChatViewProps {
   projectAgentAssignments: Record<string, ProjectAgentAssignment[]>;
   projectTaskTypes: Record<string, ProjectTaskType[]>;
   computeNodes: ComputeNode[];
-  spaceSharedNodes: SpaceSharedNode[];
   storageVolumes: StorageVolume[];
   teamExperts: TeamExpertMembership[];
   agentLeases: Record<string, AgentLeaseRecord>;
@@ -171,7 +169,6 @@ export function UnifiedChatView({
   projectAgentAssignments,
   projectTaskTypes,
   computeNodes,
-  spaceSharedNodes,
   storageVolumes,
   teamExperts,
   agentLeases,
@@ -318,7 +315,6 @@ export function UnifiedChatView({
           pipelineSlots={projectPipelines[activeWorkspace.id] || []}
           taskTypes={projectTaskTypes[activeWorkspace.id] || []}
           computeNodes={computeNodes}
-          spaceSharedNodes={spaceSharedNodes}
           storageVolumes={storageVolumes}
           projectArtifacts={artifacts.filter((a) => a.projectId === activeWorkspace.id)}
           projectArtifactCount={
