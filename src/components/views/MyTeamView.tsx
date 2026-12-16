@@ -10,13 +10,13 @@ import {
   Cpu,
   Database,
   Download,
+  FolderKanban,
   Globe,
   MessageCircle,
   MoreHorizontal,
   Plus,
   Server,
   Settings2,
-  Share2,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
@@ -29,7 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { SpaceNodesPanel } from '../workspace/SpaceNodesPanel';
-import { SpaceShareZonesPanel } from '../workspace/SpaceShareZonesPanel';
+import { SpaceProjectsPanel } from '../workspace/SpaceProjectsPanel';
 import { SpaceSkillsPanel } from '../workspace/SpaceSkillsPanel';
 import { SpaceStoragePanel } from '../workspace/SpaceStoragePanel';
 import { optimizeExpertProfile } from '../../services/api';
@@ -63,6 +63,8 @@ import type {
   AgentSliceFirewallPolicy,
   CliAuthMode,
   CliToolType,
+  CommunityResourceAccessLevel,
+  CommunityResourceKind,
   CommunityZone,
   ComputeNode,
   ExpertAgent,
@@ -74,11 +76,11 @@ import type {
   NodeLeaseBillingCycle,
   NodeOsType,
   PrincipalRoleType,
+  ProjectLifecycleStatus,
+  ProjectRole,
   ProjectWorkspace,
   SkillKind,
   SkillOrigin,
-  SpaceMemberRole,
-  SpaceShareGroup,
   StorageBillingMode,
   StorageVolume,
   TeamExpertMembership,
@@ -94,7 +96,6 @@ interface MyTeamViewProps {
   allAgents: ExpertAgent[];
   computeNodes: ComputeNode[];
   storageVolumes: StorageVolume[];
-  spaceShareGroups: SpaceShareGroup[];
   humanExperts: HumanExpert[];
   agentLeases: Record<string, AgentLeaseRecord>;
   teamExperts: TeamExpertMembership[];
@@ -195,39 +196,6 @@ interface MyTeamViewProps {
     boundProjectIds: string[];
   }) => string;
   onExpandStorageVolume: (volumeId: string, addGb: number) => void;
-  onCreateSpaceShareGroup: (input: {
-    name: string;
-    description: string;
-    accentColor?: string;
-    memberExpertIds?: string[];
-    sharedNodeIds?: string[];
-    sharedVolumeIds?: string[];
-    sharedSkillIds?: string[];
-    sharedAgentIds?: string[];
-  }) => string;
-  onUpdateSpaceShareGroupMeta: (
-    groupId: string,
-    patch: { name?: string; description?: string; accentColor?: string },
-  ) => void;
-  onDeleteSpaceShareGroup: (groupId: string) => void;
-  onAddShareGroupMember: (
-    groupId: string,
-    input: {
-      humanExpertId?: string;
-      name: string;
-      title: string;
-      role: SpaceMemberRole;
-      avatarInitials?: string;
-      avatarAccent?: string;
-    },
-  ) => void;
-  onUpdateShareGroupMemberRole: (groupId: string, memberId: string, role: SpaceMemberRole) => void;
-  onRemoveShareGroupMember: (groupId: string, memberId: string) => void;
-  onToggleShareGroupResource: (
-    groupId: string,
-    resourceKind: 'node' | 'volume' | 'skill' | 'agent',
-    resourceId: string,
-  ) => void;
   marketSkills: MarketSkill[];
   purchasedSkillIds: string[];
   onAcquireSkill: (skillId: string, skillName?: string) => void;
@@ -242,6 +210,22 @@ interface MyTeamViewProps {
     bindAgentIds?: string[];
   }) => string;
   onToggleAgentSkillBinding: (agentId: string, skillId: string) => void;
+  onCreateProject: (name: string, goal: string, sourceZoneId?: string) => void;
+  onOpenProjectChat: (projectId: string) => void;
+  onUpdateProjectLifecycle: (workspaceId: string, status: ProjectLifecycleStatus) => void;
+  onUpdateProjectBackupArchive: (workspaceId: string, enabled: boolean, volumeId?: string) => void;
+  onAddAgentToProject: (projectId: string, agentId: string) => void;
+  onRemoveAgentFromProject: (projectId: string, agentId: string) => void;
+  onGrantCommunityResource?: (
+    zoneId: string,
+    input: {
+      resourceKind: CommunityResourceKind;
+      resourceId: string;
+      accessLevel: CommunityResourceAccessLevel;
+      quotaNote?: string;
+    },
+  ) => void;
+  onJumpToCommunityResources?: (zoneId: string) => void;
 }
 
 type TeamOwnershipTab = 'all' | 'private' | 'external';
@@ -283,13 +267,13 @@ export function MyTeamView({
   allAgents,
   computeNodes,
   storageVolumes,
-  spaceShareGroups,
   humanExperts,
   agentLeases,
   teamExperts,
   hiredAgents,
   privateAgents,
   hiredIds,
+  tasks,
   openMountDrawerSignal,
   teamSectionSeed,
   onClearTeamSectionSeed,
@@ -297,6 +281,8 @@ export function MyTeamView({
   onLeaseAgent,
   onUpdateAgentSliceFirewall,
   onInviteTeamExpert,
+  onAssignExpertToWorkspace,
+  onRemoveExpertFromWorkspace,
   onUpdateTeamExpertRelation,
   onRemoveTeamExpert,
   onOpenHumanDm,
@@ -315,18 +301,19 @@ export function MyTeamView({
   onToggleNodeStorageMount,
   onCreateStorageVolume,
   onExpandStorageVolume,
-  onCreateSpaceShareGroup,
-  onUpdateSpaceShareGroupMeta,
-  onDeleteSpaceShareGroup,
-  onAddShareGroupMember,
-  onUpdateShareGroupMemberRole,
-  onRemoveShareGroupMember,
-  onToggleShareGroupResource,
   marketSkills,
   purchasedSkillIds,
   onAcquireSkill,
   onCreateSpaceSkill,
   onToggleAgentSkillBinding,
+  onCreateProject,
+  onOpenProjectChat,
+  onUpdateProjectLifecycle,
+  onUpdateProjectBackupArchive,
+  onAddAgentToProject,
+  onRemoveAgentFromProject,
+  onGrantCommunityResource,
+  onJumpToCommunityResources,
 }: MyTeamViewProps) {
   const [teamSection, setTeamSection] = useState<TeamSectionTab>('agents');
   const [ownershipTab, setOwnershipTab] = useState<TeamOwnershipTab>('all');
@@ -334,13 +321,16 @@ export function MyTeamView({
   const [principalTypeFilter, setPrincipalTypeFilter] = useState<'all' | PrincipalRoleType>('all');
   const [statusFilter, setStatusFilter] = useState<AgentWorkStatusFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | AgentCategory>('all');
+  const [projectStatusFilter, setProjectStatusFilter] = useState<'all' | ProjectLifecycleStatus>('all');
+  const [projectRoleFilter, setProjectRoleFilter] = useState<'all' | ProjectRole>('all');
+  const [projectCreateModalOpen, setProjectCreateModalOpen] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
   const [skillPickerAgentId, setSkillPickerAgentId] = useState<string | null>(null);
   const [firewallPanelAgentId, setFirewallPanelAgentId] = useState<string | null>(null);
   const actionMenuContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Infrastructure Settings (Agent Nodes, Storage, Skills/MCP) state
+  // Infrastructure Settings (Personal Space Nodes, Storage, Skills/MCP) state
   const [nodeOsFilter, setNodeOsFilter] = useState<'all' | NodeOsType>('all');
   const [nodeOriginFilter, setNodeOriginFilter] = useState<'all' | 'private' | 'cloud'>('all');
   const [nodeMountDrawerOpen, setNodeMountDrawerOpen] = useState(false);
@@ -350,26 +340,11 @@ export function MyTeamView({
   const [skillOriginFilter, setSkillOriginFilter] = useState<'all' | SkillOrigin>('all');
   const [skillCreateDrawerOpen, setSkillCreateDrawerOpen] = useState(false);
 
-  // Space Share Zones (共享区) modal state
-  const [createShareGroupOpen, setCreateShareGroupOpen] = useState(false);
-
   const onlineNodesCount = computeNodes.filter((n) => n.status === 'online').length;
   const ownedSpaceSkills = useMemo(() => {
     const ownedSet = new Set(purchasedSkillIds);
     return marketSkills.filter((s) => ownedSet.has(s.id) || s.origin === 'custom');
   }, [marketSkills, purchasedSkillIds]);
-
-  const externalSharedNodes = useMemo(
-    () =>
-      spaceShareGroups
-        .filter((g) => g.ownership === 'shared_with_me')
-        .flatMap((g) => g.externalNodes || []),
-    [spaceShareGroups],
-  );
-  const externalNodeMap = useMemo(
-    () => new Map(externalSharedNodes.map((n) => [n.id, n])),
-    [externalSharedNodes],
-  );
 
   useEffect(() => {
     if (teamSectionSeed) {
@@ -769,19 +744,6 @@ export function MyTeamView({
       }
       return;
     }
-    const extNode = externalNodeMap.get(nextNodeId);
-    if (extNode) {
-      setRegion(`${extNode.name}（共享区）`);
-      setHostCliId('');
-      if (extNode.availableRuntimes.length > 0) {
-        const nextRuntime = extNode.availableRuntimes[0];
-        setRuntimeAgent(nextRuntime);
-        if (!defaultModel) {
-          setDefaultModel(getRuntimePreset(nextRuntime).defaultModel);
-        }
-      }
-      return;
-    }
     setHostCliId('');
   };
 
@@ -948,7 +910,6 @@ export function MyTeamView({
     const existing = isNew ? null : privateAgents.find((a) => a.id === editingId) || null;
     const normalizedHandle = handle.startsWith('@') ? handle.trim() : `@${handle.trim()}`;
     const resolvedNode = hostNodeId ? nodeMap.get(hostNodeId) || null : null;
-    const resolvedExtNode = !resolvedNode && hostNodeId ? externalNodeMap.get(hostNodeId) || null : null;
     const resolvedCli =
       resolvedNode?.installedClis.find((c) => c.id === hostCliId) || null;
     const effectiveRuntime = resolvedCli?.runtimeAgent || runtimeAgent;
@@ -956,9 +917,7 @@ export function MyTeamView({
     const effectiveStorageId = storageVolumeId || undefined;
     const resolvedRegionLabel = resolvedNode
       ? resolvedNode.name
-      : resolvedExtNode
-        ? `${resolvedExtNode.name}（共享区）`
-        : region.trim() || '空间节点';
+      : region.trim() || '空间节点';
 
     const nextAgent: ExpertAgent = {
       id: isNew ? `agent_priv_${Date.now().toString().slice(-4)}` : editingId,
@@ -999,7 +958,7 @@ export function MyTeamView({
                 : category === 'media'
                   ? 'MD'
                   : 'PV'),
-      hostNodeId: resolvedNode?.id || resolvedExtNode?.id,
+      hostNodeId: resolvedNode?.id,
       hostCliId: resolvedCli?.id,
       storageVolumeId: effectiveStorageId,
       cliConfig: resolvedCli
@@ -1077,14 +1036,14 @@ export function MyTeamView({
           />
           <RailNavButton
             variant="primary"
-            active={teamSection === 'share_zones'}
+            active={teamSection === 'projects'}
             onClick={() => {
-              setTeamSection('share_zones');
+              setTeamSection('projects');
               setOpenActionMenuId(null);
             }}
-            icon={<Share2 className="w-3.5 h-3.5" />}
-            label="共享区"
-            count={spaceShareGroups.length}
+            icon={<FolderKanban className="w-3.5 h-3.5" />}
+            label="项目群"
+            count={workspaces.length}
           />
         </div>
 
@@ -1128,7 +1087,6 @@ export function MyTeamView({
 
       {/* RIGHT WORKSPACE COLUMN: Top Search & Secondary Filters Aligned Flush with Roster Below */}
       <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 @container/view">
-        {teamSection !== 'share_zones' && (
         <ViewToolbar
           left={
             <>
@@ -1169,19 +1127,21 @@ export function MyTeamView({
                 placeholder={
                   teamSection === 'agents'
                     ? '搜索 Agent 名称、底座、已加载 Skill 或所属 FDE/AIBuilder...'
-                    : teamSection === 'nodes'
-                      ? '搜索 Win11 / Linux / macOS 节点、CLI 或账号凭证...'
-                      : teamSection === 'nodes_purchase'
-                        ? '搜索云端节点规格、系统或适用场景...'
-                        : teamSection === 'storage'
-                          ? '搜索共享云存储名称、挂载节点或可用区...'
-                          : teamSection === 'storage_purchase'
-                            ? '搜索平台共享云存储套餐、容量或计费方式...'
-                            : teamSection === 'skills'
-                              ? '搜索空间已引入或自建的 Skill / MCP、slug 或适配底座...'
-                              : teamSection === 'skills_purchase'
-                                ? '搜索平台统一能力库中的 Skill / MCP、底座或计费说明...'
-                                : '搜索合伙人（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
+                    : teamSection === 'projects'
+                      ? '搜索项目群名称、目标、关联社区或参与 Agent...'
+                      : teamSection === 'nodes'
+                        ? '搜索 Win11 / Linux / macOS 节点、CLI 或账号凭证...'
+                        : teamSection === 'nodes_purchase'
+                          ? '搜索云端节点规格、系统或适用场景...'
+                          : teamSection === 'storage'
+                            ? '搜索共享云存储名称、挂载节点或可用区...'
+                            : teamSection === 'storage_purchase'
+                              ? '搜索平台共享云存储套餐、容量或计费方式...'
+                              : teamSection === 'skills'
+                                ? '搜索空间已引入或自建的 Skill / MCP、slug 或适配底座...'
+                                : teamSection === 'skills_purchase'
+                                  ? '搜索平台统一能力库中的 Skill / MCP、底座或计费说明...'
+                                  : '搜索合伙人（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
                 }
                 widthClass="flex-1 min-w-[160px] max-w-[300px]"
               />
@@ -1292,6 +1252,52 @@ export function MyTeamView({
                       ]}
                     />
                   )}
+                </>
+              ) : teamSection === 'projects' ? (
+                <>
+                  <ToolbarDropdown
+                    label="状态"
+                    value={projectStatusFilter}
+                    defaultValue="all"
+                    onChange={setProjectStatusFilter}
+                    options={[
+                      { id: 'all', label: '全部状态', hint: `${workspaces.length}` },
+                      {
+                        id: 'active',
+                        label: '进行中',
+                        hint: `${workspaces.filter((w) => (w.lifecycleStatus || 'active') === 'active').length}`,
+                      },
+                      {
+                        id: 'completed',
+                        label: '已完结',
+                        hint: `${workspaces.filter((w) => w.lifecycleStatus === 'completed').length}`,
+                      },
+                      {
+                        id: 'archived',
+                        label: '已归档',
+                        hint: `${workspaces.filter((w) => w.lifecycleStatus === 'archived').length}`,
+                      },
+                    ]}
+                  />
+                  <ToolbarDropdown
+                    label="角色"
+                    value={projectRoleFilter}
+                    defaultValue="all"
+                    onChange={setProjectRoleFilter}
+                    options={[
+                      { id: 'all', label: '全部角色' },
+                      {
+                        id: 'leading',
+                        label: '我主导',
+                        hint: `${workspaces.filter((w) => w.role === 'leading').length}`,
+                      },
+                      {
+                        id: 'participating',
+                        label: '我参与',
+                        hint: `${workspaces.filter((w) => w.role === 'participating').length}`,
+                      },
+                    ]}
+                  />
                 </>
               ) : (
                 <>
@@ -1461,6 +1467,15 @@ export function MyTeamView({
                 <Plus className="w-3.5 h-3.5" />
                 <span>自建 Skill / MCP</span>
               </button>
+            ) : teamSection === 'projects' ? (
+              <button
+                type="button"
+                onClick={() => setProjectCreateModalOpen(true)}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>新建项目群</span>
+              </button>
             ) : (
               <>
                 <span className="hidden @[860px]:inline-flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums mr-1">
@@ -1489,7 +1504,6 @@ export function MyTeamView({
             )
           }
         />
-        )}
 
         {/* Scrollable Roster Canvas */}
         <div className="flex-1 min-h-0 overflow-y-auto clean-scroll pr-0.5 py-4">
@@ -1506,10 +1520,10 @@ export function MyTeamView({
                     icon: Users,
                   },
                   {
-                    id: 'share_zones' as const,
-                    label: '共享区',
-                    count: `${spaceShareGroups.length}`,
-                    icon: Share2,
+                    id: 'projects' as const,
+                    label: '项目群',
+                    count: `${workspaces.length}`,
+                    icon: FolderKanban,
                   },
                   {
                     id: 'nodes' as const,
@@ -1562,7 +1576,34 @@ export function MyTeamView({
               </div>
             </div>
 
-            {teamSection === 'nodes' || teamSection === 'nodes_purchase' ? (
+            {teamSection === 'projects' ? (
+              <SpaceProjectsPanel
+                workspaces={workspaces}
+                tasks={tasks}
+                allAgents={allAgents}
+                privateAgents={privateAgents}
+                agentLeases={agentLeases}
+                humanExperts={humanExperts}
+                teamExperts={teamExperts}
+                storageVolumes={storageVolumes}
+                zones={zones}
+                searchKeyword={searchKeyword}
+                statusFilter={projectStatusFilter}
+                roleFilter={projectRoleFilter}
+                createModalOpen={projectCreateModalOpen}
+                onChangeCreateModalOpen={setProjectCreateModalOpen}
+                onCreateProject={onCreateProject}
+                onOpenProjectChat={onOpenProjectChat}
+                onUpdateProjectLifecycle={onUpdateProjectLifecycle}
+                onUpdateProjectBackupArchive={onUpdateProjectBackupArchive}
+                onAddAgentToProject={onAddAgentToProject}
+                onRemoveAgentFromProject={onRemoveAgentFromProject}
+                onAssignExpertToWorkspace={onAssignExpertToWorkspace}
+                onRemoveExpertFromWorkspace={onRemoveExpertFromWorkspace}
+                onOpenHumanDm={onOpenHumanDm}
+                onJumpToAgents={() => setTeamSection('agents')}
+              />
+            ) : teamSection === 'nodes' || teamSection === 'nodes_purchase' ? (
               <SpaceNodesPanel
                 mode={teamSection === 'nodes_purchase' ? 'purchase' : 'list'}
                 nodes={computeNodes}
@@ -1585,6 +1626,9 @@ export function MyTeamView({
                 onToggleNodeStorageMount={onToggleNodeStorageMount}
                 onJumpToStorage={() => setTeamSection('storage')}
                 onJumpToAgents={() => setTeamSection('agents')}
+                zones={zones}
+                onGrantToCommunity={onGrantCommunityResource}
+                onJumpToCommunityResources={onJumpToCommunityResources}
               />
             ) : teamSection === 'storage' || teamSection === 'storage_purchase' ? (
               <SpaceStoragePanel
@@ -1602,6 +1646,9 @@ export function MyTeamView({
                 onCreateVolume={onCreateStorageVolume}
                 onExpandVolume={onExpandStorageVolume}
                 onToggleNodeStorageMount={onToggleNodeStorageMount}
+                zones={zones}
+                onGrantToCommunity={onGrantCommunityResource}
+                onJumpToCommunityResources={onJumpToCommunityResources}
               />
             ) : teamSection === 'skills' || teamSection === 'skills_purchase' ? (
               <SpaceSkillsPanel
@@ -1623,28 +1670,9 @@ export function MyTeamView({
                 onCreateSpaceSkill={onCreateSpaceSkill}
                 onJumpToAgents={() => setTeamSection('agents')}
                 onJumpToCommunityMarket={onJumpToMarket}
-              />
-            ) : teamSection === 'share_zones' ? (
-              <SpaceShareZonesPanel
-                shareGroups={spaceShareGroups}
-                computeNodes={computeNodes}
-                storageVolumes={storageVolumes}
-                availableSkills={ownedSpaceSkills}
-                privateAgents={privateAgents}
-                humanExperts={humanExperts}
-                teamExperts={teamExperts}
-                createModalOpen={createShareGroupOpen}
-                onChangeCreateModalOpen={setCreateShareGroupOpen}
-                onCreateShareGroup={onCreateSpaceShareGroup}
-                onUpdateShareGroupMeta={onUpdateSpaceShareGroupMeta}
-                onDeleteShareGroup={onDeleteSpaceShareGroup}
-                onAddMember={onAddShareGroupMember}
-                onUpdateMemberRole={onUpdateShareGroupMemberRole}
-                onRemoveMember={onRemoveShareGroupMember}
-                onToggleResource={onToggleShareGroupResource}
-                onJumpToAgents={() => setTeamSection('agents')}
-                onJumpToInfraNodes={() => setTeamSection('nodes')}
-                onJumpToInfraStorage={() => setTeamSection('storage')}
+                zones={zones}
+                onGrantToCommunity={onGrantCommunityResource}
+                onJumpToCommunityResources={onJumpToCommunityResources}
               />
             ) : teamSection === 'agents' ? (
               <>
@@ -1798,10 +1826,6 @@ export function MyTeamView({
                                     const boundNode = agent.hostNodeId
                                       ? nodeMap.get(agent.hostNodeId)
                                       : undefined;
-                                    const boundExtNode =
-                                      !boundNode && agent.hostNodeId
-                                        ? externalNodeMap.get(agent.hostNodeId)
-                                        : undefined;
                                     const boundCli = boundNode?.installedClis.find(
                                       (c) => c.id === agent.hostCliId,
                                     );
@@ -1823,13 +1847,6 @@ export function MyTeamView({
                                               {boundCli
                                                 ? ` · ${boundCli.runtimeAgent} (${boundCli.concurrency} 沙箱)`
                                                 : ''}
-                                            </span>
-                                          </span>
-                                        ) : boundExtNode ? (
-                                          <span className="inline-flex items-center gap-1 font-medium text-teal-700">
-                                            <Share2 className="w-3 h-3 text-teal-600 shrink-0" />
-                                            <span>
-                                              共享区节点：{boundExtNode.name}（{boundExtNode.ownerName}）
                                             </span>
                                           </span>
                                         ) : (
@@ -2799,7 +2816,7 @@ export function MyTeamView({
 
                   <label className="block">
                     <span className="text-[11px] font-semibold text-slate-600">
-                      承载节点（空间基础设施节点 / 共享区授权节点）
+                      承载节点（本空间基础设施节点）
                     </span>
                     <select
                       value={hostNodeId}
@@ -2823,15 +2840,6 @@ export function MyTeamView({
                           );
                         })}
                       </optgroup>
-                      {externalSharedNodes.length > 0 && (
-                        <optgroup label="共享区授权节点（他人共享给我）">
-                          {externalSharedNodes.map((en) => (
-                            <option key={en.id} value={en.id}>
-                              {en.name}（{en.shareGroupName} · {en.ownerName}）
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
                     </select>
                   </label>
 

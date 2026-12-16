@@ -8,6 +8,9 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import type {
+  CommunityResourceAccessLevel,
+  CommunityResourceKind,
+  CommunityZone,
   ComputeNode,
   ExpertAgent,
   ProjectWorkspace,
@@ -15,6 +18,7 @@ import type {
   StorageVolume,
 } from '../../types/agentnexus';
 import { ModalShell } from '../shared/UiPrimitives';
+import { ResourceCommunityGrantsBar } from './ResourceCommunityGrantsBar';
 
 interface StoragePlanPreset {
   id: string;
@@ -90,6 +94,17 @@ interface SpaceStoragePanelProps {
   }) => string;
   onExpandVolume: (volumeId: string, addGb: number) => void;
   onToggleNodeStorageMount?: (nodeId: string, volumeId: string) => void;
+  zones?: CommunityZone[];
+  onGrantToCommunity?: (
+    zoneId: string,
+    input: {
+      resourceKind: CommunityResourceKind;
+      resourceId: string;
+      accessLevel: CommunityResourceAccessLevel;
+      quotaNote?: string;
+    },
+  ) => void;
+  onJumpToCommunityResources?: (zoneId: string) => void;
 }
 
 export function SpaceStoragePanel({
@@ -107,6 +122,9 @@ export function SpaceStoragePanel({
   onCreateVolume,
   onExpandVolume,
   onToggleNodeStorageMount,
+  zones = [],
+  onGrantToCommunity,
+  onJumpToCommunityResources,
 }: SpaceStoragePanelProps) {
   // Self-mounted NAS / S3 / OSS Drawer State
   const [customName, setCustomName] = useState('');
@@ -549,6 +567,13 @@ export function SpaceStoragePanel({
                         )}
                       </span>
                     </div>
+                    <ResourceCommunityGrantsBar
+                      resourceKind="volume"
+                      resourceId={vol.id}
+                      zones={zones}
+                      onGrantToCommunity={onGrantToCommunity}
+                      onJumpToCommunityResources={onJumpToCommunityResources}
+                    />
                   </div>
                 </div>
               );

@@ -20,6 +20,9 @@ import {
 import type {
   CliAuthMode,
   CliToolType,
+  CommunityResourceAccessLevel,
+  CommunityResourceKind,
+  CommunityZone,
   ComputeNode,
   ExpertAgent,
   NodeCliEntry,
@@ -28,6 +31,7 @@ import type {
   StorageVolume,
 } from '../../types/agentnexus';
 import { ModalShell } from '../shared/UiPrimitives';
+import { ResourceCommunityGrantsBar } from './ResourceCommunityGrantsBar';
 
 const OS_META: Record<
   NodeOsType,
@@ -223,6 +227,17 @@ interface SpaceNodesPanelProps {
   onToggleNodeStorageMount: (nodeId: string, volumeId: string) => void;
   onJumpToStorage: () => void;
   onJumpToAgents: () => void;
+  zones?: CommunityZone[];
+  onGrantToCommunity?: (
+    zoneId: string,
+    input: {
+      resourceKind: CommunityResourceKind;
+      resourceId: string;
+      accessLevel: CommunityResourceAccessLevel;
+      quotaNote?: string;
+    },
+  ) => void;
+  onJumpToCommunityResources?: (zoneId: string) => void;
 }
 
 export function SpaceNodesPanel({
@@ -247,6 +262,9 @@ export function SpaceNodesPanel({
   onToggleNodeStorageMount,
   onJumpToStorage,
   onJumpToAgents,
+  zones = [],
+  onGrantToCommunity,
+  onJumpToCommunityResources,
 }: SpaceNodesPanelProps) {
   // Self-mounted Private Device Drawer state
   const [privOs, setPrivOs] = useState<NodeOsType>('macos');
@@ -993,6 +1011,13 @@ export function SpaceNodesPanel({
                         })}
                       </div>
                     )}
+                    <ResourceCommunityGrantsBar
+                      resourceKind="node"
+                      resourceId={node.id}
+                      zones={zones}
+                      onGrantToCommunity={onGrantToCommunity}
+                      onJumpToCommunityResources={onJumpToCommunityResources}
+                    />
                   </div>
                 </div>
               );

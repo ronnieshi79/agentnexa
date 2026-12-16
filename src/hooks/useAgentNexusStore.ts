@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
+  COMMUNITY_ORG_CATEGORY_META,
   INITIAL_AGENT_LEASES,
   INITIAL_ASSISTANT_MESSAGES,
   INITIAL_AUDIT_LOGS,
@@ -17,7 +18,6 @@ import {
   INITIAL_PROJECT_PIPELINES,
   INITIAL_SETTLEMENTS,
   INITIAL_SPACE_APPLICATIONS,
-  INITIAL_SPACE_SHARE_GROUPS,
   INITIAL_STORAGE_VOLUMES,
   INITIAL_TASKS,
   INITIAL_TASK_SESSIONS,
@@ -25,6 +25,7 @@ import {
   INITIAL_WORKSPACES,
   INITIAL_ZONES,
   INITIAL_ZONE_PROJECTS,
+  buildDefaultTierEntitlements,
 } from '../data/initialData';
 import {
   LEASE_PERIOD_META,
@@ -75,9 +76,14 @@ import type {
   CliToolType,
   CommunityEvent,
   CommunityHubTab,
+  CommunityOrgCategory,
   CommunityOverlayMode,
   CommunityPost,
   CommunityPostType,
+  CommunityResourceAccessLevel,
+  CommunityResourceGrant,
+  CommunityResourceKind,
+  CommunityTierEntitlementPolicy,
   CommunityZone,
   ComputeNode,
   ConversationInteractionMode,
@@ -108,7 +114,6 @@ import type {
   SpaceJoinApplication,
   SpaceMember,
   SpaceMemberRole,
-  SpaceShareGroup,
   StorageBillingMode,
   StorageVolume,
   TaskSessionMessage,
@@ -373,13 +378,13 @@ export function useAgentNexusStore() {
     return [...INITIAL_PROJECT_ARTIFACTS, ...derived];
   });
   const [marketSkills, setMarketSkills] = useState<MarketSkill[]>(INITIAL_MARKET_SKILLS);
-  const [spaceShareGroups, setSpaceShareGroups] = useState<SpaceShareGroup[]>(
-    INITIAL_SPACE_SHARE_GROUPS,
-  );
   const [activeCommunityTab, setActiveCommunityTab] = useState<CommunityHubTab>('social_all');
   const [communityOverlayMode, setCommunityOverlayMode] = useState<CommunityOverlayMode | null>(
     null,
   );
+  const [communityManageTabSeed, setCommunityManageTabSeed] = useState<
+    'overview' | 'members' | 'resources' | 'services' | 'content' | null
+  >(null);
 
   const [dmBusyAgentId, setDmBusyAgentId] = useState<string | null>(null);
   const [dmError, setDmError] = useState<string | null>(null);
@@ -625,13 +630,21 @@ export function useAgentNexusStore() {
     setActiveView('community');
   }, []);
 
-  const openCommunityManage = useCallback((zoneId?: string) => {
-    if (zoneId) {
-      setActiveZoneId(zoneId);
-    }
-    setCommunityOverlayMode('manage');
-    setActiveView('community');
-  }, []);
+  const openCommunityManage = useCallback(
+    (
+      zoneId?: string,
+      initialTab?: 'overview' | 'members' | 'resources' | 'services' | 'content',
+    ) => {
+      if (zoneId) {
+        setActiveZoneId(zoneId);
+      }
+      setActiveCommunityTab('manage');
+      setCommunityOverlayMode(null);
+      setCommunityManageTabSeed(initialTab || null);
+      setActiveView('community');
+    },
+    [],
+  );
 
   const openCommunityDirectory = useCallback(() => {
     setCommunityOverlayMode('discover');
@@ -927,6 +940,7 @@ export function useAgentNexusStore() {
       name: string;
       shortCode: string;
       visibility: 'public' | 'private';
+      orgCategory?: CommunityOrgCategory;
       regionCulture: string;
       tagline: string;
       focusDomains: string[];
@@ -935,6 +949,9 @@ export function useAgentNexusStore() {
     }) => {
       const newId = `zone_custom_${Date.now().toString().slice(-5)}`;
       const isPublic = input.visibility === 'public';
+      const resolvedCategory: CommunityOrgCategory =
+        input.orgCategory || (isPublic ? 'open_hub' : 'collab_studio');
+      const categoryMeta = COMMUNITY_ORG_CATEGORY_META[resolvedCategory];
       const ownerName = account?.name || '林致远（我）';
       const resolvedCode = isPublic
         ? undefined
@@ -944,8 +961,9 @@ export function useAgentNexusStore() {
         name: input.name.trim(),
         shortCode: input.shortCode.trim().slice(0, 2) || input.name.trim().slice(0, 1),
         kind: isPublic ? 'official' : 'private',
-        typeLabel: isPublic ? '公开' : '私有',
-        regionCulture: input.regionCulture.trim() || (isPublic ? '公开协作社区' : '私有邀请社区'),
+        orgCategory: resolvedCategory,
+        typeLabel: categoryMeta.label,
+        regionCulture: input.regionCulture.trim() || categoryMeta.defaultRegionHint,
         tagline: input.tagline.trim(),
         focusDomains: input.focusDomains,
         accentColor: input.accentColor,
@@ -968,6 +986,8 @@ export function useAgentNexusStore() {
           },
         ],
         suspendedAgentIds: [],
+        tierEntitlements: buildDefaultTierEntitlements(resolvedCategory),
+        resourceGrants: [],
       };
       setZones((prev) => [newZone, ...prev]);
       setJoinedZoneIds((prev) => (prev.includes(newId) ? prev : [...prev, newId]));
@@ -1080,12 +1100,14 @@ export function useAgentNexusStore() {
           };
         }),
       );
+      const roleLabel =
+        input.role === 'owner' ? '主理层' : input.role === 'core' ? '核心成员' : '普通成员';
       setAuditLogs((prev) => [
         {
           id: `aud_mem_add_${Date.now()}`,
           category: 'general',
-          title: `空间成员加入：${cleanName} → ${target.name}`,
-          detail: `角色：${input.role === 'admin' ? '空间管理员' : '普通成员'} · ${newMember.title}`,
+          title: `社区成员加入：${cleanName} → ${target.name}`,
+          detail: `成员层级：${roleLabel} · ${newMember.title}`,
           severity: 'success',
           timestamp: nowTimeStr(),
         },
@@ -1102,9 +1124,12 @@ export function useAgentNexusStore() {
           if (z.id !== zoneId) return z;
           return {
             ...z,
-            members: (z.members || []).map((m) =>
-              m.id === memberId && m.role !== 'owner' ? { ...m, role } : m,
-            ),
+            members: (z.members || []).map((m) => {
+              if (m.id !== memberId) return m;
+              // Protect the founder (current user) from losing owner tier
+              if (m.humanExpertId === 'human_me' && m.role === 'owner') return m;
+              return { ...m, role };
+            }),
           };
         }),
       );
@@ -1116,7 +1141,8 @@ export function useAgentNexusStore() {
     (zoneId: string, memberId: string) => {
       const target = zones.find((z) => z.id === zoneId);
       const member = target?.members?.find((m) => m.id === memberId);
-      if (!target || !member || member.role === 'owner') return;
+      if (!target || !member) return;
+      if (member.humanExpertId === 'human_me' && member.role === 'owner') return;
       setZones((prev) =>
         prev.map((z) => {
           if (z.id !== zoneId) return z;
@@ -2837,11 +2863,16 @@ export function useAgentNexusStore() {
   }, [settlements]);
 
   const resolveSpaceApplication = useCallback(
-    (applicationId: string, decision: 'approved' | 'rejected') => {
+    (
+      applicationId: string,
+      decision: 'approved' | 'rejected',
+      assignedRole?: SpaceMemberRole,
+    ) => {
       const app = spaceApplications.find((a) => a.id === applicationId);
       if (!app || app.status !== 'pending') return;
       if (!managedZoneIdSet.has(app.zoneId)) return;
       const ts = nowTimeStr();
+      const finalRole: SpaceMemberRole = assignedRole || app.requestedRole || 'member';
 
       setSpaceApplications((prev) =>
         prev.map((a) => (a.id === applicationId ? { ...a, status: decision } : a)),
@@ -2853,7 +2884,7 @@ export function useAgentNexusStore() {
           humanExpertId: app.humanExpertId,
           name: app.applicantName,
           title: app.applicantTitle,
-          role: app.requestedRole,
+          role: finalRole,
           avatarInitials: app.avatarInitials,
           avatarAccent: app.avatarAccent,
           joinedAt: ts,
@@ -5103,11 +5134,17 @@ export function useAgentNexusStore() {
         boundNodeIds: v.boundNodeIds.filter((id) => id !== nodeId),
       })),
     );
-    setSpaceShareGroups((prev) =>
-      prev.map((g) => ({
-        ...g,
-        sharedNodeIds: g.sharedNodeIds.filter((id) => id !== nodeId),
-      })),
+    setZones((prev) =>
+      prev.map((z) =>
+        z.resourceGrants?.some((g) => g.resourceKind === 'node' && g.resourceId === nodeId)
+          ? {
+              ...z,
+              resourceGrants: z.resourceGrants.filter(
+                (g) => !(g.resourceKind === 'node' && g.resourceId === nodeId),
+              ),
+            }
+          : z,
+      ),
     );
   }, []);
 
@@ -5587,184 +5624,82 @@ export function useAgentNexusStore() {
     [storageVolumes, workspaces],
   );
 
-  // ================= SPACE SHARE ZONES (INTERNAL TRUSTED COLLABORATION) =================
-  const createSpaceShareGroup = useCallback(
-    (input: {
-      name: string;
-      description: string;
-      accentColor?: string;
-      memberExpertIds?: string[];
-      sharedNodeIds?: string[];
-      sharedVolumeIds?: string[];
-      sharedSkillIds?: string[];
-      sharedAgentIds?: string[];
-    }) => {
-      const cleanName = input.name.trim();
-      if (!cleanName) return '';
-      const newId = `share_grp_${Date.now().toString().slice(-5)}`;
-      const ownerName = account?.name || '林致远（我）';
+  // ================= COMMUNITY RESOURCES & 3-TIER ENTITLEMENT GOVERNANCE =================
+  const grantCommunityResource = useCallback(
+    (
+      zoneId: string,
+      input: {
+        resourceKind: CommunityResourceKind;
+        resourceId: string;
+        accessLevel: CommunityResourceAccessLevel;
+        quotaNote?: string;
+      },
+    ) => {
+      const targetZone = zones.find((z) => z.id === zoneId);
+      if (!targetZone) return;
       const ts = nowTimeStr();
-      const ownerMember: SpaceMember = {
-        id: `sgm_owner_${newId}`,
-        humanExpertId: 'human_me',
-        name: ownerName,
-        title: '创建者 · 空间主理人',
-        role: 'owner',
-        avatarInitials: account?.avatarInitials || '致远',
-        avatarAccent: input.accentColor || '#1e40af',
-        joinedAt: ts,
-      };
-      const invitedMembers: SpaceMember[] = (input.memberExpertIds || [])
-        .map((hid) => humanExperts.find((h) => h.id === hid))
-        .filter((h): h is NonNullable<typeof h> => Boolean(h && !h.isCurrentUser))
-        .map((h) => ({
-          id: `sgm_${h.id}_${Date.now().toString().slice(-4)}`,
-          humanExpertId: h.id,
-          name: h.name,
-          title: h.title,
-          role: 'member' as SpaceMemberRole,
-          avatarInitials: h.avatarInitials,
-          avatarAccent: h.avatarAccent,
-          joinedAt: ts,
-        }));
-      const newGroup: SpaceShareGroup = {
-        id: newId,
-        name: cleanName,
-        description:
-          input.description.trim() ||
-          '面向受邀可信成员的内部共享区，仅在本共享区内授权节点、存储与能力，不对外分享或交易。',
-        ownership: 'owned',
-        ownerName,
-        accentColor: input.accentColor || '#1e40af',
-        createdAt: ts,
-        members: [ownerMember, ...invitedMembers],
-        sharedNodeIds: input.sharedNodeIds || [],
-        sharedVolumeIds: input.sharedVolumeIds || [],
-        sharedSkillIds: input.sharedSkillIds || [],
-        sharedAgentIds: input.sharedAgentIds || [],
-      };
-      setSpaceShareGroups((prev) => [newGroup, ...prev]);
+      const granter = account?.name || '林致远（我）';
+      const defaultQuota =
+        input.accessLevel === 'owner_only'
+          ? '仅主理层可管理与使用'
+          : input.accessLevel === 'all_members'
+            ? '全员开放 · 普通成员限额使用'
+            : '核心成员及以上按配额使用';
+
+      setZones((prev) =>
+        prev.map((z) => {
+          if (z.id !== zoneId) return z;
+          const existing = z.resourceGrants || [];
+          if (
+            existing.some(
+              (g) =>
+                g.resourceKind === input.resourceKind && g.resourceId === input.resourceId,
+            )
+          ) {
+            return z;
+          }
+          const nextGrant: CommunityResourceGrant = {
+            id: `grant_${Date.now().toString().slice(-6)}`,
+            resourceKind: input.resourceKind,
+            resourceId: input.resourceId,
+            accessLevel: input.accessLevel,
+            quotaNote: input.quotaNote?.trim() || defaultQuota,
+            enabled: true,
+            grantedBy: granter,
+            grantedAt: ts,
+          };
+          return { ...z, resourceGrants: [nextGrant, ...existing] };
+        }),
+      );
+
       setAuditLogs((prev) => [
         {
-          id: `aud_sg_new_${Date.now()}`,
+          id: `aud_res_grant_${Date.now()}`,
           category: 'general',
-          title: `已新建空间共享区：${cleanName}`,
-          detail: `成员 ${newGroup.members.length} 人 · 共享节点 ${newGroup.sharedNodeIds.length} · 存储 ${newGroup.sharedVolumeIds.length} · Skills/MCP ${newGroup.sharedSkillIds.length}。`,
+          title: `社区资源授权：已挂载至「${targetZone.name}」`,
+          detail: `${input.resourceKind === 'node' ? '算力节点' : input.resourceKind === 'volume' ? '共享存储' : 'Skills / MCP'} · ${input.quotaNote?.trim() || defaultQuota}`,
           severity: 'success',
           timestamp: ts,
         },
         ...prev,
       ]);
-      return newId;
     },
-    [account?.avatarInitials, account?.name, humanExperts],
+    [account?.name, zones],
   );
 
-  const updateSpaceShareGroupMeta = useCallback(
-    (groupId: string, patch: { name?: string; description?: string; accentColor?: string }) => {
-      setSpaceShareGroups((prev) =>
-        prev.map((g) =>
-          g.id === groupId
-            ? {
-                ...g,
-                name: patch.name !== undefined ? patch.name.trim() || g.name : g.name,
-                description:
-                  patch.description !== undefined ? patch.description.trim() : g.description,
-                accentColor: patch.accentColor || g.accentColor,
-              }
-            : g,
-        ),
-      );
-    },
-    [],
-  );
-
-  const deleteSpaceShareGroup = useCallback(
-    (groupId: string) => {
-      const target = spaceShareGroups.find((g) => g.id === groupId);
-      if (!target) return;
-      const extNodeIds = new Set((target.externalNodes || []).map((n) => n.id));
-      setSpaceShareGroups((prev) => prev.filter((g) => g.id !== groupId));
-      if (extNodeIds.size > 0) {
-        setAgents((prev) =>
-          prev.map((a) =>
-            a.hostNodeId && extNodeIds.has(a.hostNodeId)
-              ? { ...a, hostNodeId: undefined, hostCliId: undefined }
-              : a,
-          ),
-        );
-      }
-      setAuditLogs((prev) => [
-        {
-          id: `aud_sg_del_${Date.now()}`,
-          category: 'audit',
-          title:
-            target.ownership === 'owned'
-              ? `已解散共享区：${target.name}`
-              : `已退出外部共享区：${target.name}`,
-          detail:
-            target.ownership === 'owned'
-              ? '已回收该共享区内全部成员对本空间节点、存储与能力的内部授权。'
-              : '已断开该外部共享区的节点与能力访问权限。',
-          severity: 'warning',
-          timestamp: nowTimeStr(),
-        },
-        ...prev,
-      ]);
-    },
-    [spaceShareGroups],
-  );
-
-  const addShareGroupMember = useCallback(
+  const updateCommunityResourceGrant = useCallback(
     (
-      groupId: string,
-      input: {
-        humanExpertId?: string;
-        name: string;
-        title: string;
-        role: SpaceMemberRole;
-        avatarInitials?: string;
-        avatarAccent?: string;
-      },
+      zoneId: string,
+      grantId: string,
+      patch: Partial<Pick<CommunityResourceGrant, 'accessLevel' | 'quotaNote' | 'enabled'>>,
     ) => {
-      const cleanName = input.name.trim();
-      if (!cleanName) return;
-      const ts = nowTimeStr();
-      setSpaceShareGroups((prev) =>
-        prev.map((g) => {
-          if (g.id !== groupId || g.ownership !== 'owned') return g;
-          if (
-            input.humanExpertId &&
-            g.members.some((m) => m.humanExpertId === input.humanExpertId)
-          ) {
-            return g;
-          }
-          const newMember: SpaceMember = {
-            id: `sgm_${Date.now().toString().slice(-5)}`,
-            humanExpertId: input.humanExpertId,
-            name: cleanName,
-            title: input.title.trim() || '共享区协作成员',
-            role: input.role === 'owner' ? 'admin' : input.role,
-            avatarInitials: input.avatarInitials || cleanName.slice(0, 2),
-            avatarAccent: input.avatarAccent || '#0f766e',
-            joinedAt: ts,
-          };
-          return { ...g, members: [...g.members, newMember] };
-        }),
-      );
-    },
-    [],
-  );
-
-  const updateShareGroupMemberRole = useCallback(
-    (groupId: string, memberId: string, role: SpaceMemberRole) => {
-      setSpaceShareGroups((prev) =>
-        prev.map((g) => {
-          if (g.id !== groupId || g.ownership !== 'owned') return g;
+      setZones((prev) =>
+        prev.map((z) => {
+          if (z.id !== zoneId) return z;
           return {
-            ...g,
-            members: g.members.map((m) =>
-              m.id === memberId && m.role !== 'owner' ? { ...m, role } : m,
+            ...z,
+            resourceGrants: (z.resourceGrants || []).map((g) =>
+              g.id === grantId ? { ...g, ...patch } : g,
             ),
           };
         }),
@@ -5773,38 +5708,73 @@ export function useAgentNexusStore() {
     [],
   );
 
-  const removeShareGroupMember = useCallback((groupId: string, memberId: string) => {
-    setSpaceShareGroups((prev) =>
-      prev.map((g) => {
-        if (g.id !== groupId || g.ownership !== 'owned') return g;
-        return {
-          ...g,
-          members: g.members.filter((m) => m.id !== memberId || m.role === 'owner'),
-        };
-      }),
-    );
-  }, []);
-
-  const toggleShareGroupResource = useCallback(
-    (groupId: string, resourceKind: 'node' | 'volume' | 'skill' | 'agent', resourceId: string) => {
-      setSpaceShareGroups((prev) =>
-        prev.map((g) => {
-          if (g.id !== groupId || g.ownership !== 'owned') return g;
-          const fieldMap = {
-            node: 'sharedNodeIds',
-            volume: 'sharedVolumeIds',
-            skill: 'sharedSkillIds',
-            agent: 'sharedAgentIds',
-          } as const;
-          const key = fieldMap[resourceKind];
-          const exists = g[key].includes(resourceId);
+  const revokeCommunityResourceGrant = useCallback(
+    (zoneId: string, grantId: string) => {
+      const targetZone = zones.find((z) => z.id === zoneId);
+      setZones((prev) =>
+        prev.map((z) => {
+          if (z.id !== zoneId) return z;
           return {
-            ...g,
-            [key]: exists
-              ? g[key].filter((id) => id !== resourceId)
-              : [...g[key], resourceId],
+            ...z,
+            resourceGrants: (z.resourceGrants || []).filter((g) => g.id !== grantId),
           };
         }),
+      );
+      if (targetZone) {
+        setAuditLogs((prev) => [
+          {
+            id: `aud_res_revoke_${Date.now()}`,
+            category: 'audit',
+            title: `已撤销社区资源授权：${targetZone.name}`,
+            detail: '该资源已从社区共享池移除，个人空间原资产不受影响。',
+            severity: 'info',
+            timestamp: nowTimeStr(),
+          },
+          ...prev,
+        ]);
+      }
+    },
+    [zones],
+  );
+
+  const updateCommunityTierEntitlement = useCallback(
+    (
+      zoneId: string,
+      tier: SpaceMemberRole,
+      patch: Partial<Omit<CommunityTierEntitlementPolicy, 'tier'>>,
+    ) => {
+      setZones((prev) =>
+        prev.map((z) => {
+          if (z.id !== zoneId) return z;
+          const base = z.tierEntitlements || buildDefaultTierEntitlements(z.orgCategory);
+          return {
+            ...z,
+            tierEntitlements: {
+              ...base,
+              [tier]: {
+                ...base[tier],
+                ...patch,
+                tier,
+              },
+            },
+          };
+        }),
+      );
+    },
+    [],
+  );
+
+  const applyCommunityEntitlementPreset = useCallback(
+    (zoneId: string, presetCategory: CommunityOrgCategory) => {
+      setZones((prev) =>
+        prev.map((z) =>
+          z.id === zoneId
+            ? {
+                ...z,
+                tierEntitlements: buildDefaultTierEntitlements(presetCategory),
+              }
+            : z,
+        ),
       );
     },
     [],
@@ -6527,16 +6497,15 @@ export function useAgentNexusStore() {
     setActiveCommunityTab,
     communityOverlayMode,
     setCommunityOverlayMode,
+    communityManageTabSeed,
+    clearCommunityManageTabSeed: () => setCommunityManageTabSeed(null),
     artifacts,
     marketSkills,
-    spaceShareGroups,
-    createSpaceShareGroup,
-    updateSpaceShareGroupMeta,
-    deleteSpaceShareGroup,
-    addShareGroupMember,
-    updateShareGroupMemberRole,
-    removeShareGroupMember,
-    toggleShareGroupResource,
+    grantCommunityResource,
+    updateCommunityResourceGrant,
+    revokeCommunityResourceGrant,
+    updateCommunityTierEntitlement,
+    applyCommunityEntitlementPreset,
     createProjectArtifact,
     shareArtifactToProjectChat,
     toggleStarArtifact,

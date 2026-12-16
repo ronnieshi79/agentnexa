@@ -16,7 +16,9 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import { COMMUNITY_ORG_CATEGORY_META } from '../../data/initialData';
 import type {
+  CommunityOrgCategory,
   CommunityPost,
   CommunityPostType,
   CommunityZone,
@@ -67,6 +69,7 @@ interface CollabSpacesPanelProps {
     name: string;
     shortCode: string;
     visibility: 'public' | 'private';
+    orgCategory?: CommunityOrgCategory;
     regionCulture: string;
     tagline: string;
     focusDomains: string[];
@@ -75,7 +78,11 @@ interface CollabSpacesPanelProps {
   }) => string;
   onToggleJoinZone: (zoneId: string) => void;
   onApplyToJoinZone?: (zoneId: string, note: string) => void;
-  onResolveSpaceApplication?: (applicationId: string, decision: 'approved' | 'rejected') => void;
+  onResolveSpaceApplication?: (
+    applicationId: string,
+    decision: 'approved' | 'rejected',
+    assignedRole?: SpaceMemberRole,
+  ) => void;
   onUpdateZoneInviteCode?: (zoneId: string, newCode: string) => void;
   onDeleteZone: (zoneId: string) => void;
   onEnterZoneCommunity: (zoneId: string) => void;
@@ -168,9 +175,10 @@ export function CollabSpacesPanel({
     );
   });
 
-  // Inline filters inside the unified "更多社区" list
+  // Inline filters inside the unified "发现社区" directory
   const [listSearch, setListSearch] = useState('');
   const [listStatusFilter, setListStatusFilter] = useState<'all' | 'joined' | 'unjoined'>('all');
+  const [listCategoryFilter, setListCategoryFilter] = useState<'all' | CommunityOrgCategory>('all');
   const [listKindFilter, setListKindFilter] = useState<'all' | 'private' | 'official'>('all');
 
   // Private community join inline state (invite code OR join application)
@@ -269,11 +277,14 @@ export function CollabSpacesPanel({
     setSwitcherOpen(false);
   }, [mode]);
 
-  // Create Community Drawer Form State (Unified visibility: private invite/approval vs public open)
+  // Create Community Modal Form State (Organization Category + Access Visibility)
+  const [newOrgCategory, setNewOrgCategory] = useState<CommunityOrgCategory>('collab_studio');
   const [newVisibility, setNewVisibility] = useState<'private' | 'public'>('private');
   const [newName, setNewName] = useState('');
   const [newShortCode, setNewShortCode] = useState('');
-  const [newRegionCulture, setNewRegionCulture] = useState('中文 · 私有共创');
+  const [newRegionCulture, setNewRegionCulture] = useState(
+    COMMUNITY_ORG_CATEGORY_META.collab_studio.defaultRegionHint,
+  );
   const [newTagline, setNewTagline] = useState('');
   const [newDomainsText, setNewDomainsText] = useState('多 Agent 协同, 全栈交付, 专家对接');
   const [newAccent, setNewAccent] = useState('#0f766e');
@@ -292,12 +303,14 @@ export function CollabSpacesPanel({
   const matchesListFilters = (z: CommunityZone) => {
     if (effectiveKindFilter === 'official' && z.kind !== 'official') return false;
     if (effectiveKindFilter === 'private' && z.kind !== 'private') return false;
+    if (listCategoryFilter !== 'all' && z.orgCategory !== listCategoryFilter) return false;
     if (listStatusFilter === 'joined' && !isZoneJoined(z)) return false;
     if (listStatusFilter === 'unjoined' && isZoneJoined(z)) return false;
     if (!effectiveSearch) return true;
     return (
       z.name.toLowerCase().includes(effectiveSearch) ||
       z.tagline.toLowerCase().includes(effectiveSearch) ||
+      z.typeLabel.toLowerCase().includes(effectiveSearch) ||
       (z.regionCulture || '').toLowerCase().includes(effectiveSearch) ||
       z.principalName.toLowerCase().includes(effectiveSearch) ||
       z.focusDomains.some((d) => d.toLowerCase().includes(effectiveSearch))
@@ -382,17 +395,18 @@ export function CollabSpacesPanel({
       .filter(Boolean)
       .slice(0, 5);
 
-    const defaultRegion =
-      newVisibility === 'public' ? '中文 · 公开社区' : '中文 · 私有共创';
+    const catMeta = COMMUNITY_ORG_CATEGORY_META[newOrgCategory];
+    const defaultRegion = catMeta.defaultRegionHint;
     const defaultTagline =
       newVisibility === 'public'
-        ? '面向开放目录的专家与 Agent 交流社区，成员可自由加入、发帖讨论与雇佣社区 Agent'
-        : '由主理人统一治理的私有社区，支持邀请码与申请审批准入，聚焦成员协同与专属 Agent 服务对接';
+        ? `${catMeta.shortDesc}，开放目录可自由加入、发帖交流并按层级使用开放资源与服务市场`
+        : `${catMeta.shortDesc}，支持邀请码与审批准入，按主理/核心/普通三层管理成员与组织基础设施权益`;
 
     const newId = onCreateZone({
       name: cleanedName,
       shortCode: derivedShort,
       visibility: newVisibility,
+      orgCategory: newOrgCategory,
       regionCulture: newRegionCulture.trim() || defaultRegion,
       tagline: newTagline.trim() || defaultTagline,
       focusDomains: parsedDomains.length > 0 ? parsedDomains : ['多 Agent 协同', '项目交付'],
@@ -759,10 +773,35 @@ export function CollabSpacesPanel({
                 ))}
               </div>
 
+              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 border border-slate-200/70 overflow-x-auto">
+                {(
+                  [
+                    { id: 'all', label: '全部分类' },
+                    { id: 'open_hub', label: '开放广场' },
+                    { id: 'opc_guild', label: 'OPC 联盟' },
+                    { id: 'collab_studio', label: '共创工坊' },
+                    { id: 'prod_org', label: '研发生产组' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setListCategoryFilter(item.id)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      listCategoryFilter === item.id
+                        ? 'bg-white text-slate-950 font-semibold shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
               <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 border border-slate-200/70">
                 {(
                   [
-                    { id: 'all', label: '全部类型' },
+                    { id: 'all', label: '全部准入' },
                     { id: 'private', label: '私有' },
                     { id: 'official', label: '公开' },
                   ] as const
@@ -793,12 +832,16 @@ export function CollabSpacesPanel({
             <div className="py-14 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-3">
               <p className="text-sm font-medium text-slate-700">当前筛选下暂无匹配的社区</p>
               <div className="flex items-center justify-center gap-2">
-                {(listSearch || listStatusFilter !== 'all' || listKindFilter !== 'all') && (
+                {(listSearch ||
+                  listStatusFilter !== 'all' ||
+                  listCategoryFilter !== 'all' ||
+                  listKindFilter !== 'all') && (
                   <button
                     type="button"
                     onClick={() => {
                       setListSearch('');
                       setListStatusFilter('all');
+                      setListCategoryFilter('all');
                       setListKindFilter('all');
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
@@ -938,7 +981,7 @@ export function CollabSpacesPanel({
                           </div>
                         </div>
 
-                        {/* Col 2: Category & Principal / Language Region */}
+                        {/* Col 2: Community Organization Category & Principal */}
                         <div className="min-w-0 space-y-0.5">
                           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                             {renderCommunityKindIcon(zone)}
@@ -948,11 +991,12 @@ export function CollabSpacesPanel({
                             {zone.regionCulture || zone.principalName}
                           </div>
                           <div className="text-[11px] text-slate-400 truncate">
-                            {zone.kind === 'official' ? '官方语言区运营' : `主理人：${zone.principalName}`}
+                            {zone.kind === 'official' ? '公开加入' : '私有准入'} ·{' '}
+                            {zone.kind === 'official' ? '官方运营' : `主理：${zone.principalName}`}
                           </div>
                         </div>
 
-                        {/* Col 3: Scale & Community Resources */}
+                        {/* Col 3: Scale, Shared Infra & Community Services */}
                         <div className="min-w-0 space-y-0.5 text-[11px] font-mono tabular-nums">
                           {isComingSoon ? (
                             <div className="text-slate-400 font-sans">
@@ -963,6 +1007,11 @@ export function CollabSpacesPanel({
                               <div className="flex items-center gap-1.5 text-slate-800 font-semibold">
                                 <Users className="w-3 h-3 text-slate-400 shrink-0" />
                                 <span>{zone.memberCount} 成员</span>
+                                {(zone.resourceGrants?.length || 0) > 0 && (
+                                  <span className="text-slate-400 font-normal">
+                                    · {zone.resourceGrants?.length} 共享资源
+                                  </span>
+                                )}
                               </div>
                               <div className="text-slate-500 truncate">
                                 {activeAgentCnt} 在线 Agent
@@ -1219,19 +1268,19 @@ export function CollabSpacesPanel({
         </div>
       )}
 
-      {/* Modal: Create Community (Unified Visibility: Private Invite/Approval vs Public Open) */}
+      {/* Modal: Create Community (Organization Category + Access Visibility) */}
       <ModalShell
         open={createDrawerOpen}
         onClose={() => onChangeCreateDrawerOpen(false)}
         icon={<Globe className="w-4 h-4 text-blue-600" />}
-        title="新建社区"
-        subtitle="创建由你担任主理人的社区，统一治理成员准入、Agent 服务市场与社区内容。"
+        title="新建协作社区"
+        subtitle="创建 AI 时代轻量开放型协作组织，在主理台按三层成员权益统一治理成员、共享资源与服务市场。"
         maxWidthClass="max-w-xl"
         onSubmit={handleCreateSubmit}
         footer={
           <>
             <span className="text-[11px] text-slate-500">
-              社区聚焦人与 Agent 服务协作，算力/存储基础设施保留在「空间 → 共享区」
+              创建后可在「社区管理 → 资源与权益」按主理/核心/普通三层授权算力、存储与 Skills/MCP
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -1252,24 +1301,60 @@ export function CollabSpacesPanel({
         }
       >
         <div className="space-y-4">
-          {/* Unified Community Visibility */}
+          {/* Community Organization Category */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700">社区可见性与准入方式 *</label>
+            <label className="text-xs font-semibold text-slate-700">社区组织分类 *</label>
+            <div className="grid grid-cols-2 gap-2">
+              {(['collab_studio', 'opc_guild', 'prod_org', 'open_hub'] as CommunityOrgCategory[]).map(
+                (catId) => {
+                  const meta = COMMUNITY_ORG_CATEGORY_META[catId];
+                  const active = newOrgCategory === catId;
+                  return (
+                    <button
+                      key={catId}
+                      type="button"
+                      onClick={() => {
+                        setNewOrgCategory(catId);
+                        setNewVisibility(meta.defaultVisibility);
+                        setNewRegionCulture(meta.defaultRegionHint);
+                      }}
+                      className={`p-2.5 rounded-xl border text-left cursor-pointer transition-colors space-y-0.5 ${
+                        active
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{meta.label}</div>
+                      <p
+                        className={`text-[10.5px] leading-snug ${
+                          active ? 'text-slate-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {meta.shortDesc}
+                      </p>
+                    </button>
+                  );
+                },
+              )}
+            </div>
+          </div>
+
+          {/* Community Access Visibility */}
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-slate-700">准入方式 *</label>
             <div className="grid grid-cols-2 gap-2.5">
               {(
                 [
                   {
                     id: 'private',
-                    label: '私有社区',
-                    desc: '需凭邀请链接 / 邀请码或主理人审批准入，适用于圈层、团队与行业私密协作',
-                    defaultRegion: '中文 · 私有共创',
+                    label: '私有准入',
+                    desc: '凭邀请码或主理审批加入，适合高信任协作与共享基础设施',
                     icon: Lock,
                   },
                   {
                     id: 'public',
-                    label: '公开社区',
-                    desc: '面向开放目录展示，成员可自由加入、发帖交流与雇佣社区 Agent',
-                    defaultRegion: '中文 · 公开社区',
+                    label: '公开加入',
+                    desc: '目录开放、成员一键加入，默认落普通成员层体验开放能力',
                     icon: Globe,
                   },
                 ] as const
@@ -1280,11 +1365,8 @@ export function CollabSpacesPanel({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => {
-                      setNewVisibility(opt.id);
-                      setNewRegionCulture(opt.defaultRegion);
-                    }}
-                    className={`p-3 rounded-xl border text-left cursor-pointer transition-colors space-y-1 ${
+                    onClick={() => setNewVisibility(opt.id)}
+                    className={`p-2.5 rounded-xl border text-left cursor-pointer transition-colors space-y-0.5 ${
                       active
                         ? 'border-slate-900 bg-slate-900 text-white'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1295,7 +1377,7 @@ export function CollabSpacesPanel({
                       <span>{opt.label}</span>
                     </div>
                     <p
-                      className={`text-[11px] leading-snug ${
+                      className={`text-[10.5px] leading-snug ${
                         active ? 'text-slate-300' : 'text-slate-500'
                       }`}
                     >

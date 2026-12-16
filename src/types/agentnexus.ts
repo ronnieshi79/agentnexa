@@ -9,7 +9,8 @@ export type CommunityHubTab =
   | 'social_following'
   | 'social_mine'
   | 'social_favorites'
-  | 'social_comments';
+  | 'social_comments'
+  | 'manage';
 
 export type CommunityOverlayMode = 'manage' | 'discover';
 
@@ -112,7 +113,39 @@ export interface HumanExpert {
   isCurrentUser?: boolean;
 }
 
-export type SpaceMemberRole = 'owner' | 'admin' | 'member';
+/** AI-native lightweight community organization categories (more open & flat than enterprise hierarchies) */
+export type CommunityOrgCategory = 'open_hub' | 'opc_guild' | 'collab_studio' | 'prod_org';
+
+/** 3-tier community membership: 主理层 / 核心成员（生产层） / 普通成员（交流消费层） */
+export type SpaceMemberRole = 'owner' | 'core' | 'member';
+
+export type CommunityResourceKind = 'node' | 'volume' | 'skill';
+
+export type CommunityResourceAccessLevel = 'owner_only' | 'core_and_above' | 'all_members';
+
+export type CommunityStoragePermission = 'admin' | 'read_write' | 'read_only' | 'none';
+
+export interface CommunityTierEntitlementPolicy {
+  tier: SpaceMemberRole;
+  canUseComputeNodes: boolean;
+  maxConcurrentSandboxes: number;
+  storageAccess: CommunityStoragePermission;
+  storageQuotaGb: number;
+  canInvokeSkillsMcp: boolean;
+  dailySkillCallsLimit: number;
+  canPublishAgents: boolean;
+}
+
+export interface CommunityResourceGrant {
+  id: string;
+  resourceKind: CommunityResourceKind;
+  resourceId: string;
+  accessLevel: CommunityResourceAccessLevel;
+  quotaNote: string;
+  enabled: boolean;
+  grantedBy: string;
+  grantedAt: string;
+}
 
 export interface SpaceMember {
   id: string;
@@ -130,6 +163,8 @@ export interface CommunityZone {
   name: string;
   shortCode: string;
   kind: ZoneKind;
+  /** AI-native collaboration organization category */
+  orgCategory: CommunityOrgCategory;
   typeLabel: string;
   tagline: string;
   focusDomains: string[];
@@ -137,7 +172,7 @@ export interface CommunityZone {
   memberCount: number;
   principalName: string;
   isCurrentUserPrincipal?: boolean;
-  /** Language-region or organizational label (e.g., 中文 · 官方运营, 企业内部 · 私有隔离) */
+  /** Language-region or organizational label (e.g., 中文 · 官方运营, 跨境研发 · 生产协同) */
   regionCulture?: string;
   /** Platform-provided official default community every user joins automatically without application */
   isPlatformDefault?: boolean;
@@ -149,10 +184,14 @@ export interface CommunityZone {
   createdByMe?: boolean;
   /** Optional invite code for private communities */
   inviteCode?: string;
-  /** Member roster for private community principal governance */
+  /** 3-tier member roster for community governance */
   members?: SpaceMember[];
   /** Agent IDs temporarily taken offline (suspended) in this community's service market */
   suspendedAgentIds?: string[];
+  /** Community-scoped shared infrastructure grants (authorized from personal Space or org-owned) */
+  resourceGrants?: CommunityResourceGrant[];
+  /** 3-tier resource entitlement baseline policies */
+  tierEntitlements?: Record<SpaceMemberRole, CommunityTierEntitlementPolicy>;
 }
 
 export type CapabilityTier = 'S 级稀缺' | 'A+ 资深' | 'A 级专业';
@@ -533,61 +572,6 @@ export interface StorageVolume {
   updatedAt: string;
 }
 
-export type SpaceShareGroupOwnership = 'owned' | 'shared_with_me';
-
-export interface SharedExternalNodeRef {
-  id: string;
-  name: string;
-  os: NodeOsType;
-  region: string;
-  cpuCores: number;
-  memoryGb: number;
-  gpuSpec?: string;
-  status: ComputeNodeStatus;
-  ownerName: string;
-  shareGroupId: string;
-  shareGroupName: string;
-  availableRuntimes: string[];
-}
-
-export interface SharedExternalVolumeRef {
-  id: string;
-  name: string;
-  quotaGb: number;
-  usedGb: number;
-  region: string;
-  mountPath: string;
-  permission: 'read_write' | 'read_only';
-}
-
-export interface SharedExternalSkillRef {
-  id: string;
-  name: string;
-  kind: SkillKind;
-  summary: string;
-  version: string;
-}
-
-export interface SpaceShareGroup {
-  id: string;
-  name: string;
-  description: string;
-  ownership: SpaceShareGroupOwnership;
-  ownerName: string;
-  accentColor: string;
-  createdAt: string;
-  members: SpaceMember[];
-  /** For owned groups: IDs of my Space infrastructure & Agents authorized to this group's members */
-  sharedNodeIds: string[];
-  sharedVolumeIds: string[];
-  sharedSkillIds: string[];
-  sharedAgentIds: string[];
-  /** For shared_with_me groups: external partner resources authorized for my Space usage */
-  externalNodes?: SharedExternalNodeRef[];
-  externalVolumes?: SharedExternalVolumeRef[];
-  externalSkills?: SharedExternalSkillRef[];
-}
-
 export type PipelineHandoffMode = 'auto' | 'manual';
 
 export interface ProjectStageSlot {
@@ -646,7 +630,7 @@ export type WorkspaceTabId =
 export type TeamSectionTab =
   | 'agents'
   | 'principals'
-  | 'share_zones'
+  | 'projects'
   | 'nodes'
   | 'nodes_purchase'
   | 'storage'

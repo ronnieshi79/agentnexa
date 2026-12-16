@@ -10,6 +10,9 @@ import {
 } from 'lucide-react';
 import type {
   AgentCategory,
+  CommunityResourceAccessLevel,
+  CommunityResourceKind,
+  CommunityZone,
   ExpertAgent,
   MarketSkill,
   SkillKind,
@@ -20,6 +23,7 @@ import {
   getSkillPurchasePricing,
 } from '../shared/EntityIdentity';
 import { EmptyStateCard, ModalShell } from '../shared/UiPrimitives';
+import { ResourceCommunityGrantsBar } from './ResourceCommunityGrantsBar';
 
 const CATEGORY_LABELS: Record<AgentCategory, string> = {
   engineering: '开发工程',
@@ -73,6 +77,17 @@ interface SpaceSkillsPanelProps {
   }) => string;
   onJumpToAgents?: () => void;
   onJumpToCommunityMarket?: () => void;
+  zones?: CommunityZone[];
+  onGrantToCommunity?: (
+    zoneId: string,
+    input: {
+      resourceKind: CommunityResourceKind;
+      resourceId: string;
+      accessLevel: CommunityResourceAccessLevel;
+      quotaNote?: string;
+    },
+  ) => void;
+  onJumpToCommunityResources?: (zoneId: string) => void;
 }
 
 export function SpaceSkillsPanel({
@@ -90,6 +105,9 @@ export function SpaceSkillsPanel({
   onReturnToList,
   onAcquireSkill,
   onCreateSpaceSkill,
+  zones = [],
+  onGrantToCommunity,
+  onJumpToCommunityResources,
 }: SpaceSkillsPanelProps) {
   // Create custom Space Skill/MCP Drawer State (strictly space-private infrastructure)
   const [newName, setNewName] = useState('');
@@ -503,6 +521,13 @@ export function SpaceSkillsPanel({
                         在「协同 → Agents」中可按需加载或卸载
                       </span>
                     </div>
+                    <ResourceCommunityGrantsBar
+                      resourceKind="skill"
+                      resourceId={skill.id}
+                      zones={zones}
+                      onGrantToCommunity={onGrantToCommunity}
+                      onJumpToCommunityResources={onJumpToCommunityResources}
+                    />
                   </div>
                 </div>
               );

@@ -23,6 +23,7 @@ import {
   Power,
   PowerOff,
   RefreshCw,
+  Server,
   Shield,
   ShieldCheck,
   Trash2,
@@ -33,14 +34,22 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  CommunityOrgCategory,
   CommunityPost,
   CommunityPostType,
+  CommunityResourceAccessLevel,
+  CommunityResourceGrant,
+  CommunityResourceKind,
+  CommunityTierEntitlementPolicy,
   CommunityZone,
+  ComputeNode,
   ExpertAgent,
   HumanExpert,
+  MarketSkill,
   PrincipalRoleType,
   SpaceJoinApplication,
   SpaceMemberRole,
+  StorageVolume,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
 import {
@@ -54,6 +63,7 @@ import {
   CommunityDynamicTicker,
   type CommunityTickerItem,
 } from './CommunityDynamicTicker';
+import { CommunityResourcesEntitlementsTab } from './CommunityResourcesEntitlementsTab';
 
 const POST_DISTRIBUTION_META: {
   id: CommunityPostType;
@@ -67,12 +77,24 @@ const POST_DISTRIBUTION_META: {
   { id: 'discussion', label: '讨论', barCls: 'bg-slate-400' },
 ];
 
-type CommunityDetailTab = 'overview' | 'members' | 'services' | 'content';
+export type CommunityDetailTab = 'overview' | 'members' | 'resources' | 'services' | 'content';
 
-const ROLE_LABELS: Record<SpaceMemberRole, { label: string; cls: string }> = {
-  owner: { label: '主理人', cls: 'text-blue-700 bg-blue-50 border-blue-200' },
-  admin: { label: '管理员', cls: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
-  member: { label: '成员', cls: 'text-slate-600 bg-slate-100 border-slate-200' },
+const ROLE_LABELS: Record<SpaceMemberRole, { label: string; desc: string; cls: string }> = {
+  owner: {
+    label: '主理层',
+    desc: '组织治理、成员分级与资源权益配置',
+    cls: 'text-blue-700 bg-blue-50 border-blue-200',
+  },
+  core: {
+    label: '核心成员',
+    desc: '按配额使用社区节点/存储/Skills 与协同生产',
+    cls: 'text-indigo-700 bg-indigo-50 border-indigo-200',
+  },
+  member: {
+    label: '普通成员',
+    desc: '社区交流、服务对接与限额开放能力体验',
+    cls: 'text-slate-600 bg-slate-100 border-slate-200',
+  },
 };
 
 const POST_TYPE_LABELS: Record<CommunityPostType, { label: string; cls: string }> = {
@@ -95,6 +117,12 @@ interface CollabSpaceManagePanelProps {
   communityPosts: CommunityPost[];
   zoneProjects?: ZoneProjectOpportunity[];
   spaceApplications: SpaceJoinApplication[];
+  computeNodes?: ComputeNode[];
+  storageVolumes?: StorageVolume[];
+  marketSkills?: MarketSkill[];
+  purchasedSkillIds?: string[];
+  initialTab?: CommunityDetailTab;
+  onClearInitialTab?: () => void;
   onBack?: () => void;
   /** Optional interactive community context-switcher title slot (Scheme 2 merged header) */
   titleSwitcherSlot?: ReactNode;
@@ -120,8 +148,33 @@ interface CollabSpaceManagePanelProps {
   ) => void;
   onUpdateMemberRole: (zoneId: string, memberId: string, role: SpaceMemberRole) => void;
   onKickMember: (zoneId: string, memberId: string) => void;
-  onResolveApplication?: (applicationId: string, decision: 'approved' | 'rejected') => void;
+  onResolveApplication?: (
+    applicationId: string,
+    decision: 'approved' | 'rejected',
+    assignedRole?: SpaceMemberRole,
+  ) => void;
   onUpdateInviteCode?: (zoneId: string, newCode: string) => void;
+  onGrantResource?: (
+    zoneId: string,
+    input: {
+      resourceKind: CommunityResourceKind;
+      resourceId: string;
+      accessLevel: CommunityResourceAccessLevel;
+      quotaNote?: string;
+    },
+  ) => void;
+  onUpdateResourceGrant?: (
+    zoneId: string,
+    grantId: string,
+    patch: Partial<Pick<CommunityResourceGrant, 'accessLevel' | 'quotaNote' | 'enabled'>>,
+  ) => void;
+  onRevokeResourceGrant?: (zoneId: string, grantId: string) => void;
+  onUpdateTierEntitlement?: (
+    zoneId: string,
+    tier: SpaceMemberRole,
+    patch: Partial<Omit<CommunityTierEntitlementPolicy, 'tier'>>,
+  ) => void;
+  onApplyEntitlementPreset?: (zoneId: string, presetCategory: CommunityOrgCategory) => void;
   onToggleSpaceAgentOnline: (zoneId: string, agentId: string) => void;
   onPublishAgentToSpace: (zoneId: string, agentId: string) => void;
   onRemoveAgentFromSpace: (zoneId: string, agentId: string) => void;
@@ -149,6 +202,12 @@ export function CollabSpaceManagePanel({
   communityPosts,
   zoneProjects = [],
   spaceApplications,
+  computeNodes = [],
+  storageVolumes = [],
+  marketSkills = [],
+  purchasedSkillIds = [],
+  initialTab,
+  onClearInitialTab,
   onBack,
   titleSwitcherSlot,
   moreZonesCount,
@@ -164,6 +223,11 @@ export function CollabSpaceManagePanel({
   onKickMember,
   onResolveApplication,
   onUpdateInviteCode,
+  onGrantResource,
+  onUpdateResourceGrant,
+  onRevokeResourceGrant,
+  onUpdateTierEntitlement,
+  onApplyEntitlementPreset,
   onToggleSpaceAgentOnline,
   onPublishAgentToSpace,
   onRemoveAgentFromSpace,
@@ -171,7 +235,14 @@ export function CollabSpaceManagePanel({
   onDeletePost,
   onCreatePost,
 }: CollabSpaceManagePanelProps) {
-  const [activeTab, setActiveTab] = useState<CommunityDetailTab>('overview');
+  const [activeTab, setActiveTab] = useState<CommunityDetailTab>(initialTab || 'overview');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+      onClearInitialTab?.();
+    }
+  }, [initialTab, onClearInitialTab]);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -211,9 +282,10 @@ export function CollabSpaceManagePanel({
 
   // Member invite state
   const [showInviteBox, setShowInviteBox] = useState(false);
+  const [quickInviteRole, setQuickInviteRole] = useState<SpaceMemberRole>('core');
   const [customMemberName, setCustomMemberName] = useState('');
   const [customMemberTitle, setCustomMemberTitle] = useState('');
-  const [customMemberRole, setCustomMemberRole] = useState<SpaceMemberRole>('member');
+  const [customMemberRole, setCustomMemberRole] = useState<SpaceMemberRole>('core');
 
   // Publish Agent to Community Market state
   const [agentToPublishId, setAgentToPublishId] = useState<string>('');
@@ -258,6 +330,20 @@ export function CollabSpaceManagePanel({
   const openProjectsCount = zoneProjects.filter(
     (p) => p.zoneId === zone.id && p.status === 'open',
   ).length;
+
+  const resourceGrants = zone.resourceGrants || [];
+  const enabledResourceGrantsCount = resourceGrants.filter((g) => g.enabled).length;
+  const grantedNodeCount = resourceGrants.filter((g) => g.resourceKind === 'node').length;
+  const grantedVolumeCount = resourceGrants.filter((g) => g.resourceKind === 'volume').length;
+  const grantedSkillCount = resourceGrants.filter((g) => g.resourceKind === 'skill').length;
+
+  const tierMemberCounts = useMemo(() => {
+    const counts: Record<SpaceMemberRole, number> = { owner: 0, core: 0, member: 0 };
+    members.forEach((m) => {
+      counts[m.role] += 1;
+    });
+    return counts;
+  }, [members]);
 
   const zoneHumans = useMemo(() => {
     const memberExpertIds = new Set(
@@ -489,6 +575,12 @@ export function CollabSpaceManagePanel({
           icon: Users,
         },
         {
+          id: 'resources',
+          label: '资源与权益',
+          count: `${enabledResourceGrantsCount}/${resourceGrants.length}`,
+          icon: Server,
+        },
+        {
           id: 'services',
           label: '服务管理',
           count: `${onlineAgentCount}/${publishedAgents.length}`,
@@ -506,10 +598,12 @@ export function CollabSpaceManagePanel({
     return tabs;
   }, [
     canManage,
+    enabledResourceGrantsCount,
     members.length,
     onlineAgentCount,
     pendingZoneApps.length,
     publishedAgents.length,
+    resourceGrants.length,
     zonePosts.length,
   ]);
 
@@ -986,8 +1080,20 @@ export function CollabSpaceManagePanel({
                   </div>
                   <div className="mt-1 text-[11px] text-slate-400 font-mono tabular-nums">
                     {canManage
-                      ? `${members.filter((m) => m.role !== 'member').length} 位管理 · ${pendingZoneApps.length} 待审`
+                      ? `${tierMemberCounts.owner} 主理 · ${tierMemberCounts.core} 核心 · ${pendingZoneApps.length} 待审`
                       : `${totalTypedMembers} 位活跃 FDE / AIBuilder / OPC`}
+                  </div>
+                </div>
+                <div className="px-5 py-4">
+                  <div className="text-[11px] font-medium text-slate-500">共享基础设施</div>
+                  <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-slate-950">
+                    {enabledResourceGrantsCount}
+                    <span className="text-xs font-normal text-slate-400">
+                      /{resourceGrants.length}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-400 font-mono tabular-nums">
+                    {grantedNodeCount} 节点 · {grantedVolumeCount} 存储 · {grantedSkillCount} Skills
                   </div>
                 </div>
                 <div className="px-5 py-4">
@@ -996,16 +1102,7 @@ export function CollabSpaceManagePanel({
                     {onlineAgentCount}
                   </div>
                   <div className="mt-1 text-[11px] text-slate-400 font-mono tabular-nums">
-                    共 {publishedAgents.length} 个上架服务
-                  </div>
-                </div>
-                <div className="px-5 py-4">
-                  <div className="text-[11px] font-medium text-slate-500">开放项目</div>
-                  <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-slate-950">
-                    {openProjectsCount}
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-400 font-mono tabular-nums">
-                    开放协作撮合
+                    共 {publishedAgents.length} 个服务 · {openProjectsCount} 开放项目
                   </div>
                 </div>
                 <div className="px-5 py-4">
@@ -1217,9 +1314,41 @@ export function CollabSpaceManagePanel({
           </div>
         ) : (
           <div className="p-6 space-y-5">
-            {/* ================= TAB 1: MEMBERS & JOIN APPLICATIONS (PRINCIPAL/ADMIN) ================= */}
+            {/* ================= TAB 1: 3-TIER MEMBERS & JOIN APPLICATIONS ================= */}
             {canManage && effectiveTab === 'members' && (
         <div className="space-y-4">
+          {/* 3-Tier Membership Overview Strip */}
+          <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80">
+              {(['owner', 'core', 'member'] as SpaceMemberRole[]).map((tier) => {
+                const meta = ROLE_LABELS[tier];
+                return (
+                  <div key={tier} className="px-4 py-3 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-900">{meta.label}</span>
+                        <span className="text-xs font-mono tabular-nums font-semibold text-slate-600">
+                          {tierMemberCounts[tier]} 人
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">{meta.desc}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="px-4 py-2 border-t border-slate-200/70 bg-white flex items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span>各层级的算力并发、存储配额与 Skills/MCP 调用上限统一在「资源与权益」配置。</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('resources')}
+                className="text-blue-700 hover:text-blue-900 font-semibold whitespace-nowrap cursor-pointer shrink-0"
+              >
+                配置资源权益 →
+              </button>
+            </div>
+          </div>
+
           {/* Pending Join Applications Queue */}
           {pendingZoneApps.length > 0 && onResolveApplication && (
             <div className="bg-amber-50/70 rounded-xl border border-amber-200 p-4 space-y-3">
@@ -1229,7 +1358,7 @@ export function CollabSpaceManagePanel({
                   <span>待审批的社区加入申请（{pendingZoneApps.length}）</span>
                 </div>
                 <span className="text-[11px] text-amber-800/80">
-                  同意后自动加入成员列表并同步通知 Nexa 助理
+                  审批时可直接授予「核心成员」或「普通成员」身份并自动生效对应资源权益
                 </span>
               </div>
               <div className="divide-y divide-amber-200/70 rounded-lg border border-amber-200/80 bg-white">
@@ -1258,14 +1387,22 @@ export function CollabSpaceManagePanel({
                         <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{app.note}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onResolveApplication(app.id, 'approved')}
+                        onClick={() => onResolveApplication(app.id, 'approved', 'core')}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 hover:bg-slate-800 text-[11px] font-semibold text-white cursor-pointer whitespace-nowrap"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>同意（核心）</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onResolveApplication(app.id, 'approved', 'member')}
                         className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-[11px] font-semibold text-white cursor-pointer whitespace-nowrap"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>同意加入</span>
+                        <span>同意（普通）</span>
                       </button>
                       <button
                         type="button"
@@ -1291,7 +1428,7 @@ export function CollabSpaceManagePanel({
                   <span>社区准入邀请码</span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  成员输入邀请码可直接加入本私有社区；未持有邀请码的外部用户可提交申请由主理人审批。
+                  成员输入邀请码可直接加入本私有社区（默认普通成员，可随时升级为核心成员）；未持有邀请码的外部用户可提交申请由主理层审批。
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -1366,7 +1503,7 @@ export function CollabSpaceManagePanel({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs text-slate-600">
-              主理人统一管理「{zone.name}」的成员准入与权限，支持审批外部加入申请、主动邀请成员、指定管理员与移出社区。
+              主理层统一管理「{zone.name}」的三层成员结构与准入，随时调整成员层级以匹配组织基础设施使用权益。
             </div>
             <button
               type="button"
@@ -1382,16 +1519,30 @@ export function CollabSpaceManagePanel({
             open={showInviteBox}
             onClose={() => setShowInviteBox(false)}
             title={`邀请成员加入「${zone.name}」`}
-            subtitle="从平台专家快速邀请，或直接录入同事/合伙人信息加入本私有社区"
+            subtitle="从平台专家快速邀请，或直接录入协作者信息并指定三层成员身份"
             icon={<UserPlus className="w-4 h-4 text-slate-700" />}
             maxWidthClass="max-w-2xl"
           >
             <div className="space-y-4">
               {/* Quick Invite from Platform Experts */}
               <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-900">从平台专家 / 协作者快速邀请</div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-slate-900">从平台专家 / 协作者快速邀请</div>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+                    <span>默认授予层级:</span>
+                    <select
+                      value={quickInviteRole}
+                      onChange={(e) => setQuickInviteRole(e.target.value as SpaceMemberRole)}
+                      className="h-7 rounded-md border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-900 focus:bg-white focus:outline-none"
+                    >
+                      <option value="core">核心成员（可用组织基建）</option>
+                      <option value="member">普通成员（交流与服务）</option>
+                      <option value="owner">主理层（协管治理）</option>
+                    </select>
+                  </div>
+                </div>
                 {invitableExperts.length === 0 ? (
-                  <div className="text-xs text-slate-400">全部已知专家均已加入该私有社区。</div>
+                  <div className="text-xs text-slate-400">全部已知专家均已加入该社区。</div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {invitableExperts.slice(0, 6).map((exp) => (
@@ -1420,7 +1571,7 @@ export function CollabSpaceManagePanel({
                               humanExpertId: exp.id,
                               name: exp.name,
                               title: exp.title,
-                              role: 'member',
+                              role: quickInviteRole,
                               avatarInitials: exp.avatarInitials,
                               avatarAccent: exp.avatarAccent,
                             })
@@ -1441,7 +1592,7 @@ export function CollabSpaceManagePanel({
                 className="pt-3 border-t border-slate-100 space-y-2.5"
               >
                 <div className="text-xs font-bold text-slate-900">
-                  邀请新成员（同事 / OPC 合伙人）
+                  邀请新成员（搭子 / OPC 合伙人 / 外部专家）
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
@@ -1464,8 +1615,9 @@ export function CollabSpaceManagePanel({
                     onChange={(e) => setCustomMemberRole(e.target.value as SpaceMemberRole)}
                     className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
                   >
-                    <option value="member">角色：普通成员</option>
-                    <option value="admin">角色：社区管理员</option>
+                    <option value="core">层级：核心成员</option>
+                    <option value="member">层级：普通成员</option>
+                    <option value="owner">层级：主理层（协管）</option>
                   </select>
                 </div>
                 <div className="flex items-center justify-end gap-2 pt-1">
@@ -1491,7 +1643,7 @@ export function CollabSpaceManagePanel({
           <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
             {members.map((mem) => {
               const roleMeta = ROLE_LABELS[mem.role];
-              const isOwner = mem.role === 'owner';
+              const isFounder = mem.humanExpertId === 'human_me' && mem.role === 'owner';
               const memberAgentsCount = mem.humanExpertId
                 ? publishedAgents.filter((a) => a.ownerHumanId === mem.humanExpertId).length
                 : 0;
@@ -1529,22 +1681,27 @@ export function CollabSpaceManagePanel({
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    {!isOwner ? (
+                    {!isFounder ? (
                       <>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onUpdateMemberRole(
-                              zone.id,
-                              mem.id,
-                              mem.role === 'admin' ? 'member' : 'admin',
-                            )
-                          }
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                        >
-                          <Shield className="w-3 h-3 text-indigo-600" />
-                          <span>{mem.role === 'admin' ? '降为成员' : '设为管理员'}</span>
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <Shield className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <select
+                            aria-label={`调整 ${mem.name} 的成员层级`}
+                            value={mem.role}
+                            onChange={(e) =>
+                              onUpdateMemberRole(
+                                zone.id,
+                                mem.id,
+                                e.target.value as SpaceMemberRole,
+                              )
+                            }
+                            className="h-7 rounded-md border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-slate-800 focus:bg-white focus:outline-none cursor-pointer"
+                          >
+                            <option value="owner">主理层（协管）</option>
+                            <option value="core">核心成员</option>
+                            <option value="member">普通成员</option>
+                          </select>
+                        </div>
                         <button
                           type="button"
                           onClick={() => onKickMember(zone.id, mem.id)}
@@ -1557,7 +1714,7 @@ export function CollabSpaceManagePanel({
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
                         <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                        <span>主理人最高权限</span>
+                        <span>主理人 · 发起人</span>
                       </span>
                     )}
                   </div>
@@ -1568,13 +1725,30 @@ export function CollabSpaceManagePanel({
         </div>
       )}
 
-      {/* ================= TAB 2: COMMUNITY SERVICE MARKET MANAGEMENT (AGENTS) ================= */}
+      {/* ================= TAB 2: COMMUNITY RESOURCES & 3-TIER ENTITLEMENTS ================= */}
+      {canManage && effectiveTab === 'resources' && onGrantResource && onUpdateResourceGrant && onRevokeResourceGrant && onUpdateTierEntitlement && onApplyEntitlementPreset && (
+        <CommunityResourcesEntitlementsTab
+          zone={zone}
+          members={members}
+          computeNodes={computeNodes}
+          storageVolumes={storageVolumes}
+          marketSkills={marketSkills}
+          purchasedSkillIds={purchasedSkillIds}
+          onGrantResource={onGrantResource}
+          onUpdateResourceGrant={onUpdateResourceGrant}
+          onRevokeResourceGrant={onRevokeResourceGrant}
+          onUpdateTierEntitlement={onUpdateTierEntitlement}
+          onApplyEntitlementPreset={onApplyEntitlementPreset}
+        />
+      )}
+
+      {/* ================= TAB 3: COMMUNITY SERVICE MARKET MANAGEMENT (AGENTS) ================= */}
       {canManage && effectiveTab === 'services' && (
         <div className="space-y-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="text-xs text-slate-600 leading-relaxed">
               <span className="font-semibold text-slate-900">社区服务市场管理：</span>
-              管理已上架到「{zone.name}」服务市场的 Agents（节点、存储与 Skills / MCP 属平台基础设施，统一在「我的空间 → 基础设施」管理，不在社区内分享或交易）。点击「下线停服」可立即暂停在本社区服务市场的曝光与接单。
+              管理上架到「{zone.name}」服务市场的 Agents（组织共享的算力节点、存储与 Skills / MCP 请在「资源与权益」中按三层成员权益统一管控，不对外售卖）。点击「下线停服」可立即暂停在本社区服务市场的曝光与接单。
             </div>
 
             {publishableAgents.length > 0 && (
