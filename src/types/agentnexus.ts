@@ -1,6 +1,7 @@
 export type NavViewId = 'chat' | 'artifacts' | 'team' | 'community';
 
 export type CommunityHubTab =
+  | 'service_products'
   | 'service_agents'
   | 'service_humans'
   | 'service_projects'
@@ -9,8 +10,7 @@ export type CommunityHubTab =
   | 'social_following'
   | 'social_mine'
   | 'social_favorites'
-  | 'social_comments'
-  | 'manage';
+  | 'social_comments';
 
 export type CommunityOverlayMode = 'manage' | 'discover';
 
@@ -20,6 +20,7 @@ export type ChatChannelType =
   | 'new_session'
   | 'assistant'
   | 'group'
+  | 'ai_group'
   | 'task_session'
   | 'dm'
   | 'human_dm';
@@ -28,6 +29,7 @@ export type ActiveChatChannel =
   | { type: 'new_session' }
   | { type: 'assistant' }
   | { type: 'group'; projectId: string }
+  | { type: 'ai_group'; zoneId: string }
   | { type: 'task_session'; taskId: string; projectId: string }
   | { type: 'dm'; agentId: string }
   | { type: 'human_dm'; expertId: string };
@@ -110,6 +112,8 @@ export interface HumanExpert {
   reputationScore: number;
   completedProjects: number;
   specialties: string[];
+  /** Creator identity tags in the unified public AI community (e.g. AI 媒体 / 社群主理 / FDE / AIBuilder / OPC) */
+  creatorTags?: string[];
   isCurrentUser?: boolean;
 }
 
@@ -134,6 +138,10 @@ export interface CommunityTierEntitlementPolicy {
   canInvokeSkillsMcp: boolean;
   dailySkillCallsLimit: number;
   canPublishAgents: boolean;
+  /** Whether members of this tier can contribute personal Space infrastructure into the community pool */
+  canContributeResources?: boolean;
+  /** Whether members of this tier can accept project delivery orders as FDE / AIBuilder in Service Market */
+  canAcceptProjectOrders?: boolean;
 }
 
 export interface CommunityResourceGrant {
@@ -188,6 +196,8 @@ export interface CommunityZone {
   members?: SpaceMember[];
   /** Agent IDs temporarily taken offline (suspended) in this community's service market */
   suspendedAgentIds?: string[];
+  /** Human expert (FDE/AIBuilder) IDs temporarily paused from taking project orders in this community's service market */
+  suspendedExpertIds?: string[];
   /** Community-scoped shared infrastructure grants (authorized from personal Space or org-owned) */
   resourceGrants?: CommunityResourceGrant[];
   /** 3-tier resource entitlement baseline policies */
@@ -630,7 +640,7 @@ export type WorkspaceTabId =
 export type TeamSectionTab =
   | 'agents'
   | 'principals'
-  | 'projects'
+  | 'groups'
   | 'nodes'
   | 'nodes_purchase'
   | 'storage'
@@ -685,10 +695,69 @@ export interface ZoneProjectOpportunity {
 
 export type CommunityPostType =
   | 'discussion'
+  | 'product'
+  | 'service_promo'
   | 'project'
   | 'event'
   | 'agn_recommend'
   | 'announcement';
+
+export type CommunityProductCategory =
+  | 'dev_tool'
+  | 'agent_platform'
+  | 'productivity'
+  | 'vertical_ai'
+  | 'open_source';
+
+export interface CommunityProduct {
+  id: string;
+  name: string;
+  tagline: string;
+  summary: string;
+  category: CommunityProductCategory;
+  pricingModel: '开源免费' | 'Freemium' | '商业订阅';
+  websiteUrl?: string;
+  creatorName: string;
+  creatorHandle: string;
+  creatorExpertId?: string;
+  creatorTags: string[];
+  /** Optional private AI 社群 operated by the creator for public-to-private funnel */
+  sourceZoneId?: string;
+  highlights: string[];
+  upvotes: number;
+  upvotedByMe?: boolean;
+  createdAt: string;
+}
+
+export interface PublishCommunityProductInput {
+  name: string;
+  tagline: string;
+  summary: string;
+  category: CommunityProductCategory;
+  pricingModel: '开源免费' | 'Freemium' | '商业订阅';
+  websiteUrl?: string;
+  sourceZoneId?: string;
+  highlights?: string[];
+  creatorTags?: string[];
+}
+
+export interface AiGroupMessage {
+  id: string;
+  zoneId: string;
+  senderName: string;
+  senderRole: string;
+  senderAvatarCode: string;
+  senderAccent: string;
+  senderExpertId?: string;
+  isCurrentUser?: boolean;
+  isPrincipal?: boolean;
+  content: string;
+  timestamp: string;
+  kind?: 'chat' | 'announcement' | 'event_card' | 'project_card' | 'infra_share';
+  linkedEventId?: string;
+  linkedProjectId?: string;
+  promotedToPublic?: boolean;
+}
 
 export type CommunityEventFormat = 'offline_meetup' | 'online_live' | 'workshop_training';
 
@@ -777,6 +846,14 @@ export interface CommunityPost {
   linkedEventId?: string;
   /** Present when this feed post showcases an expert Agent available in Service Market */
   linkedAgentId?: string;
+  /** Present when this feed post promotes an AI product listed in Service Market -> 产品推广 */
+  linkedProductId?: string;
+  /** Present when this feed post promotes an FDE / AIBuilder personal service */
+  linkedExpertId?: string;
+  /** Creator identity tags for public community filtering (e.g. AI 媒体 / 社群主理 / FDE / AIBuilder / OPC) */
+  creatorTags?: string[];
+  /** Optional region or domain tag for public community filtering */
+  regionTag?: string;
 }
 
 export type SkillKind = 'skill' | 'mcp' | 'workflow';

@@ -29,6 +29,8 @@ const POST_TYPE_LABELS: Record<CommunityPostType, string> = {
   project: '项目',
   event: '活动',
   agn_recommend: 'Agents',
+  product: '产品推广',
+  service_promo: 'FDE/服务',
   announcement: '公告',
 };
 

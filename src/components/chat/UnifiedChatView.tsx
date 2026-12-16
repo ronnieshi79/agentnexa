@@ -4,13 +4,16 @@ import type {
   ActiveWorkflowStage,
   AgentLeaseRecord,
   AgentNexusAccount,
+  AiGroupMessage,
   AssistantMessage,
   ChatMessage,
+  CommunityEvent,
   CommunityZone,
   ComputeNode,
   ExpertAgent,
   HumanDirectThread,
   HumanExpert,
+  MarketSkill,
   NegotiationThread,
   PlatformAuditLog,
   ProjectAgentAssignment,
@@ -19,6 +22,7 @@ import type {
   ProjectStageSlot,
   ProjectTaskType,
   ProjectWorkspace,
+  PublishCommunityEventInput,
   SettlementRecord,
   SpaceJoinApplication,
   StorageVolume,
@@ -28,9 +32,11 @@ import type {
   TeamExpertMembership,
   WorkCardType,
   WorkflowTask,
+  ZoneProjectOpportunity,
 } from '../../types/agentnexus';
 import type { TaskTemplatePackId } from '../../utils/pipelineSync';
 import { GroupChatView } from '../views/GroupChatView';
+import { AiGroupChatPane } from './AiGroupChatPane';
 import { DirectNegotiationPane } from './DirectNegotiationPane';
 import { HumanDirectChatPane } from './HumanDirectChatPane';
 import { NewSessionLauncherPane } from './NewSessionLauncherPane';
@@ -159,6 +165,36 @@ interface UnifiedChatViewProps {
     syncToGroup?: boolean;
   }) => Promise<void>;
   onReactivateProject?: (projectId: string) => void;
+  // Private AI 社群 chat props
+  aiGroupMessages: Record<string, AiGroupMessage[]>;
+  communityEvents: CommunityEvent[];
+  zoneProjects: ZoneProjectOpportunity[];
+  marketSkills: MarketSkill[];
+  onSendAiGroupMessage: (
+    zoneId: string,
+    content: string,
+    options?: { kind?: AiGroupMessage['kind'] },
+  ) => void;
+  onPublishAiGroupEvent: (
+    zoneId: string,
+    input: Omit<PublishCommunityEventInput, 'zoneId'>,
+    promoteToPublic: boolean,
+  ) => string;
+  onPublishAiGroupProject: (
+    zoneId: string,
+    input: {
+      title: string;
+      summary: string;
+      budgetUsd: number;
+      durationDays: number;
+      requiredRoles: string[];
+    },
+    promoteToPublic: boolean,
+  ) => string;
+  onToggleRegisterEvent: (eventId: string, note?: string) => void;
+  onClaimZoneProject: (oppId: string) => string;
+  onOpenHumanDm: (expertId: string) => void;
+  onOpenManageGroup?: (zoneId: string) => void;
 }
 
 export function UnifiedChatView({
@@ -243,6 +279,17 @@ export function UnifiedChatView({
   onCreateProjectForLauncher,
   onLaunchNewTaskSession,
   onReactivateProject,
+  aiGroupMessages,
+  communityEvents,
+  zoneProjects,
+  marketSkills,
+  onSendAiGroupMessage,
+  onPublishAiGroupEvent,
+  onPublishAiGroupProject,
+  onToggleRegisterEvent,
+  onClaimZoneProject,
+  onOpenHumanDm,
+  onOpenManageGroup,
 }: UnifiedChatViewProps) {
   const activeDmThread =
     activeChannel.type === 'dm'
@@ -362,6 +409,32 @@ export function UnifiedChatView({
           onReactivateProject={onReactivateProject}
         />
       )}
+
+      {activeChannel.type === 'ai_group' &&
+        (() => {
+          const activeGroupZone = zones.find((z) => z.id === activeChannel.zoneId);
+          if (!activeGroupZone) return null;
+          return (
+            <AiGroupChatPane
+              zone={activeGroupZone}
+              messages={aiGroupMessages[activeGroupZone.id] || []}
+              events={communityEvents}
+              projects={zoneProjects}
+              humanExperts={humanExperts}
+              computeNodes={computeNodes}
+              storageVolumes={storageVolumes}
+              marketSkills={marketSkills}
+              onSendMessage={onSendAiGroupMessage}
+              onPublishEvent={onPublishAiGroupEvent}
+              onPublishProject={onPublishAiGroupProject}
+              onToggleRegisterEvent={onToggleRegisterEvent}
+              onClaimProject={onClaimZoneProject}
+              onSelectProjectChat={onSelectProjectChat}
+              onOpenHumanDm={onOpenHumanDm}
+              onOpenManageGroup={onOpenManageGroup}
+            />
+          );
+        })()}
 
       {activeChannel.type === 'task_session' && activeTask && (
         <TaskSessionPane

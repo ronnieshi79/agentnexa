@@ -1,9 +1,10 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
+  Briefcase,
   CalendarDays,
   Hash,
   Heading2,
-  Megaphone,
+  Package,
   Pin,
   Rocket,
   Sparkles,
@@ -114,10 +115,11 @@ export function CommunityInlineComposer({
     label: string;
     icon: typeof Rocket;
   }[] = [
-    { mode: 'project', label: '项目', icon: Rocket },
-    { mode: 'event', label: '活动', icon: CalendarDays },
+    { mode: 'product', label: '产品推广', icon: Package },
+    { mode: 'service_promo', label: 'FDE/服务', icon: Briefcase },
     { mode: 'agn_recommend', label: 'Agents', icon: Sparkles },
-    { mode: 'announcement', label: '公告', icon: Megaphone },
+    { mode: 'project', label: '项目招募', icon: Rocket },
+    { mode: 'event', label: '活动', icon: CalendarDays },
   ];
 
   return (
@@ -149,7 +151,7 @@ export function CommunityInlineComposer({
         }}
         onChange={(e) => setContent(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder={`在「${communityName}」分享观点、实战复盘，或直接发起讨论...`}
+        placeholder={`在「${communityName}」分享 AI 实战、发布产品推广、推介 Agents 或 FDE 服务...`}
         className="w-full bg-transparent text-[14px] leading-[1.65] text-slate-900 placeholder:text-slate-400 focus:outline-none resize-none"
       />
 
@@ -204,7 +206,7 @@ export function CommunityInlineComposer({
                   ? 'bg-amber-50 text-amber-700'
                   : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100/80'
               }`}
-              title="主理置顶此条动态"
+              title="置顶此条动态"
             >
               <Pin className="w-3 h-3 shrink-0" />
               <span>置顶</span>

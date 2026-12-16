@@ -45,6 +45,7 @@ const EVENT_FORMAT_LABELS: Record<CommunityEventFormat, string> = {
 
 interface MarketOpportunitiesViewProps {
   mode: 'projects' | 'events';
+  unifiedPublicMode?: boolean;
   activeZone: CommunityZone;
   zoneProjects: ZoneProjectOpportunity[];
   communityEvents: CommunityEvent[];
@@ -83,6 +84,7 @@ function parseRelativeMinutes(label: string | undefined, fallbackIndex: number):
 
 export function MarketOpportunitiesView({
   mode,
+  unifiedPublicMode = true,
   activeZone,
   zoneProjects,
   communityEvents,
@@ -113,8 +115,8 @@ export function MarketOpportunitiesView({
     Record<string, { id: string; content: string; timestamp: string }[]>
   >({});
 
-  // Only principal-owned private communities expose market curation actions (official zone is read-only showcase)
   const canCurateMarket =
+    !unifiedPublicMode &&
     activeZone.kind === 'private' &&
     Boolean(activeZone.isCurrentUserPrincipal || activeZone.createdByMe);
 
@@ -144,10 +146,12 @@ export function MarketOpportunitiesView({
 
   const curatedProjects = useMemo(
     () =>
-      zoneProjects.filter(
-        (p) => p.zoneId === activeZone.id && Boolean(p.featuredInMarket),
-      ),
-    [activeZone.id, zoneProjects],
+      unifiedPublicMode
+        ? zoneProjects.filter((p) => p.featuredInMarket !== false)
+        : zoneProjects.filter(
+            (p) => p.zoneId === activeZone.id && Boolean(p.featuredInMarket),
+          ),
+    [activeZone.id, unifiedPublicMode, zoneProjects],
   );
 
   const filteredProjects = useMemo(() => {
@@ -205,10 +209,12 @@ export function MarketOpportunitiesView({
 
   const curatedEvents = useMemo(
     () =>
-      communityEvents.filter(
-        (ev) => ev.zoneId === activeZone.id && Boolean(ev.featuredInMarket),
-      ),
-    [activeZone.id, communityEvents],
+      unifiedPublicMode
+        ? communityEvents.filter((ev) => ev.featuredInMarket !== false)
+        : communityEvents.filter(
+            (ev) => ev.zoneId === activeZone.id && Boolean(ev.featuredInMarket),
+          ),
+    [activeZone.id, communityEvents, unifiedPublicMode],
   );
 
   const filteredEvents = useMemo(() => {

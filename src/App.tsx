@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Compass, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { AccountAuthModal } from './components/account/AccountPanel';
 import { UnifiedChatView } from './components/chat/UnifiedChatView';
 import { Sidebar } from './components/layout/Sidebar';
@@ -9,12 +9,11 @@ import {
   type BreadcrumbItem,
   type TopbarProjectOption,
 } from './components/layout/TopHeader';
-import { ZoneSelectorDropdown } from './components/shared/ZoneSelectorDropdown';
 import { ArtifactsView } from './components/views/ArtifactsView';
 import { CommunityHubView } from './components/views/CommunityHubView';
 import { MyTeamView } from './components/views/MyTeamView';
 import { useAgentNexusStore } from './hooks/useAgentNexusStore';
-import type { CommunityZone, TeamSectionTab } from './types/agentnexus';
+import type { TeamSectionTab } from './types/agentnexus';
 
 export default function App() {
   const store = useAgentNexusStore();
@@ -25,21 +24,6 @@ export default function App() {
     section: TeamSectionTab;
     managedZoneName?: string | null;
   }>({ section: 'agents' });
-
-  const isActiveZoneManaged = Boolean(
-    store.activeZone.createdByMe || store.activeZone.isCurrentUserPrincipal,
-  );
-
-  const pendingCountByZoneId = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const app of store.spaceApplications) {
-      if (app.status !== 'pending') continue;
-      counts[app.zoneId] = (counts[app.zoneId] || 0) + 1;
-    }
-    return counts;
-  }, [store.spaceApplications]);
-
-  const activeZonePendingCount = pendingCountByZoneId[store.activeZone.id] || 0;
 
   const totalArtifactCount = useMemo(() => {
     const existingTaskIds = new Set(store.artifacts.map((a) => a.sourceTaskId).filter(Boolean));
@@ -58,18 +42,26 @@ export default function App() {
     [],
   );
 
-  // Unified 1st-level navigation breadcrumb across all primary views
+  // Unified navigation breadcrumb across all primary views
   const breadcrumbs = useMemo<BreadcrumbItem[]>(() => {
     if (store.activeView === 'team') {
-      return [
+      const items: BreadcrumbItem[] = [
         {
           label: '空间',
           onClick:
-            teamBreadcrumbCtx.section !== 'agents'
+            teamBreadcrumbCtx.section !== 'agents' || teamBreadcrumbCtx.managedZoneName
               ? () => store.openTeamTab('agents')
               : undefined,
         },
       ];
+      if (teamBreadcrumbCtx.section === 'groups' && teamBreadcrumbCtx.managedZoneName) {
+        items.push({
+          label: 'AI 社群',
+          onClick: () => store.openTeamTab('groups'),
+        });
+        items.push({ label: teamBreadcrumbCtx.managedZoneName });
+      }
+      return items;
     }
 
     if (store.activeView === 'artifacts') {
@@ -79,7 +71,7 @@ export default function App() {
     if (store.activeView === 'community') {
       return [
         {
-          label: '社区',
+          label: 'AgentNexus 公共社区',
           onClick:
             store.activeCommunityTab !== 'social_all'
               ? () => store.setActiveCommunityTab('social_all')
@@ -88,7 +80,7 @@ export default function App() {
       ];
     }
 
-    // Chat view unified 1st-level label
+    // Chat view unified label
     const ch = store.activeChatChannel;
     if (ch.type === 'new_session') {
       return [{ label: '新会话' }];
@@ -96,20 +88,14 @@ export default function App() {
     if (ch.type === 'task_session') {
       return [{ label: '任务会话' }];
     }
+    if (ch.type === 'ai_group') {
+      const groupZone = store.zones.find((z) => z.id === ch.zoneId);
+      return groupZone
+        ? [{ label: '聊天对话' }, { label: `AI 社群 · ${groupZone.name}` }]
+        : [{ label: '聊天对话' }];
+    }
     return [{ label: '聊天对话' }];
-  }, [store, teamBreadcrumbCtx.section]);
-
-  const getZoneStat = useCallback(
-    (z: CommunityZone) => {
-      const suspended = new Set(z.suspendedAgentIds || []);
-      const agentCnt = store.agents.filter(
-        (a) => a.listedZoneIds.includes(z.id) && !suspended.has(a.id),
-      ).length;
-      const postCnt = store.communityPosts.filter((p) => p.zoneId === z.id).length;
-      return `${agentCnt} Agent · ${postCnt} 动态 · ${z.memberCount} 成员`;
-    },
-    [store.agents, store.communityPosts],
-  );
+  }, [store, teamBreadcrumbCtx.managedZoneName, teamBreadcrumbCtx.section]);
 
   const projectOptions = useMemo<TopbarProjectOption[]>(
     () =>
@@ -131,31 +117,8 @@ export default function App() {
     [store.allTasks, store.workspaces],
   );
 
-  // Unified TopHeader center slot: shows Community or Project dropdown switcher whenever inside a Community or Project
+  // Unified TopHeader center slot: Project dropdown switcher when inside a Project Group Chat or Task Session
   const topHeaderCenterContent = useMemo(() => {
-    // 1. Inside AGN社区 -> Community Dropdown Switcher
-    if (store.activeView === 'community') {
-      return (
-        <ZoneSelectorDropdown
-          variant="topbar"
-          zones={store.joinedZones}
-          activeZoneId={store.activeZone.id}
-          onSelectZone={(zoneId) => {
-            store.setActiveZoneId(zoneId);
-            store.closeCommunityOverlay();
-          }}
-          onOpenCommunityManage={
-            isActiveZoneManaged ? () => store.openCommunityManage(store.activeZone.id) : undefined
-          }
-          onOpenCommunityDiscover={store.openCommunityDirectory}
-          pendingApplicationsCount={activeZonePendingCount}
-          pendingCountByZoneId={pendingCountByZoneId}
-          getZoneStat={getZoneStat}
-        />
-      );
-    }
-
-    // 2. Inside 聊天对话 / 任务会话 -> Project Group Chat or Task Session -> Project Dropdown Switcher
     if (store.activeView === 'chat') {
       const ch = store.activeChatChannel;
       if (ch.type === 'group') {
@@ -183,37 +146,7 @@ export default function App() {
     }
 
     return undefined;
-  }, [
-    activeZonePendingCount,
-    getZoneStat,
-    isActiveZoneManaged,
-    pendingCountByZoneId,
-    projectOptions,
-    store,
-  ]);
-
-  // Community TopHeader right slot: single global "发现社区" action (active-community management lives cleanly in the Community left rail)
-  const topHeaderRightActions = useMemo(() => {
-    if (store.activeView !== 'community') return undefined;
-    const isDiscoverOpen = store.communityOverlayMode === 'discover';
-
-    return (
-      <button
-        type="button"
-        onClick={() =>
-          isDiscoverOpen ? store.closeCommunityOverlay() : store.openCommunityDirectory()
-        }
-        className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-          isDiscoverOpen
-            ? 'bg-slate-900 text-white border-slate-900'
-            : 'bg-white text-slate-700 border-slate-200/90 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-950'
-        }`}
-      >
-        <Compass className="w-3.5 h-3.5 shrink-0" />
-        <span>{isDiscoverOpen ? '返回当前社区' : '发现社区'}</span>
-      </button>
-    );
-  }, [store]);
+  }, [projectOptions, store]);
 
   return (
     <div className="h-screen w-screen overflow-hidden flex bg-slate-50 text-slate-900">
@@ -221,7 +154,9 @@ export default function App() {
         activeView={store.activeView}
         activeChatChannel={store.activeChatChannel}
         conversationMode={store.conversationMode}
-        zones={store.joinedZones}
+        zones={store.zones}
+        joinedZoneIds={store.joinedZoneIds}
+        aiGroupMessages={store.aiGroupMessages}
         workspaces={store.workspaces}
         agents={store.agents}
         humanExperts={store.humanExperts}
@@ -243,6 +178,7 @@ export default function App() {
         onCloseMobile={() => setMobileMenuOpen(false)}
         onSelectView={store.setActiveView}
         onSelectProjectChat={store.selectSession}
+        onSelectAiGroupChat={store.openAiGroupChat}
         onSelectDm={(agentId) => store.startOrOpenNegotiation(agentId, true)}
         onSelectHumanDm={store.openHumanDm}
         onSelectAssistant={store.openAssistantChat}
@@ -262,7 +198,6 @@ export default function App() {
         <TopHeader
           breadcrumbs={breadcrumbs}
           centerContent={topHeaderCenterContent}
-          rightActions={topHeaderRightActions}
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebarCollapse={() => setSidebarCollapsed((v) => !v)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -286,7 +221,7 @@ export default function App() {
           {store.activeView === 'chat' && (
             <UnifiedChatView
               activeChannel={store.activeChatChannel}
-              zones={store.joinedZones}
+              zones={store.zones}
               workspaces={store.workspaces}
               activeWorkspace={store.activeWorkspace}
               projectPipelines={store.projectPipelines}
@@ -372,6 +307,17 @@ export default function App() {
               onReactivateProject={(projectId) =>
                 store.updateProjectLifecycle(projectId, 'active')
               }
+              aiGroupMessages={store.aiGroupMessages}
+              communityEvents={store.communityEvents}
+              zoneProjects={store.zoneProjects}
+              marketSkills={store.marketSkills}
+              onSendAiGroupMessage={store.sendAiGroupMessage}
+              onPublishAiGroupEvent={store.publishAiGroupEvent}
+              onPublishAiGroupProject={store.publishAiGroupProject}
+              onToggleRegisterEvent={store.toggleRegisterCommunityEvent}
+              onClaimZoneProject={store.claimZoneProject}
+              onOpenHumanDm={store.openHumanDm}
+              onOpenManageGroup={(zoneId) => store.openCommunityManage(zoneId, 'overview')}
             />
           )}
 
@@ -393,7 +339,7 @@ export default function App() {
 
           {store.activeView === 'team' && (
             <MyTeamView
-              zones={store.joinedZones}
+              zones={store.zones}
               activeZone={store.activeZone}
               workspace={store.activeWorkspace}
               workspaces={store.workspaces}
@@ -443,46 +389,21 @@ export default function App() {
               onAcquireSkill={store.acquireSkill}
               onCreateSpaceSkill={store.createSpaceSkill}
               onToggleAgentSkillBinding={store.toggleAgentSkillBinding}
-              onCreateProject={(name, goal, sourceZoneId) =>
-                store.createSession(name, goal, sourceZoneId, undefined, undefined, {
-                  stayOnCurrentChannel: true,
-                })
-              }
-              onOpenProjectChat={store.selectSession}
-              onUpdateProjectLifecycle={store.updateProjectLifecycle}
-              onUpdateProjectBackupArchive={store.updateProjectBackupArchive}
-              onAddAgentToProject={store.addProjectAgentAssignment}
-              onRemoveAgentFromProject={store.removeProjectAgentAssignment}
-              onGrantCommunityResource={store.grantCommunityResource}
-              onJumpToCommunityResources={(zoneId) =>
-                store.openCommunityManage(zoneId, 'resources')
-              }
-            />
-          )}
-
-          {store.activeView === 'community' && (
-            <CommunityHubView
-              activeTab={store.activeCommunityTab}
-              onChangeTab={store.setActiveCommunityTab}
-              overlayMode={store.communityOverlayMode}
-              onChangeOverlayMode={store.setCommunityOverlayMode}
+              joinedZoneIds={store.joinedZoneIds}
+              communityPosts={store.communityPosts}
+              zoneProjects={store.zoneProjects}
+              communityEvents={store.communityEvents}
+              spaceApplications={store.spaceApplications}
+              managedGroupIdSeed={store.managedSpaceGroupIdSeed}
+              onClearManagedGroupIdSeed={store.clearManagedSpaceGroupIdSeed}
               manageTabSeed={store.communityManageTabSeed}
               onClearManageTabSeed={store.clearCommunityManageTabSeed}
-              zones={store.joinedZones}
-              allZones={store.zones}
-              activeZone={store.activeZone}
-              joinedZoneIds={store.joinedZoneIds}
-              spaceApplications={store.spaceApplications}
-              onOpenAssistant={store.openAssistantChat}
+              onEnterAiGroupChat={store.openAiGroupChat}
               onCreateCollabZone={store.createCollabZone}
               onDeleteCollabZone={store.deleteCollabZone}
-              onApplyToJoinZone={store.applyToJoinZone}
+              onToggleJoinZone={store.toggleJoinZone}
               onResolveSpaceApplication={store.resolveSpaceApplication}
               onUpdateZoneInviteCode={store.updateZoneInviteCode}
-              computeNodes={store.computeNodes}
-              storageVolumes={store.storageVolumes}
-              marketSkills={store.marketSkills}
-              purchasedSkillIds={store.purchasedSkillIds}
               onGrantCommunityResource={store.grantCommunityResource}
               onUpdateCommunityResourceGrant={store.updateCommunityResourceGrant}
               onRevokeCommunityResourceGrant={store.revokeCommunityResourceGrant}
@@ -494,7 +415,31 @@ export default function App() {
               onToggleSpaceAgentOnline={store.toggleSpaceAgentOnline}
               onPublishAgentToSpace={store.publishAgentToSpace}
               onRemoveAgentFromSpace={store.removeAgentFromSpace}
+              onToggleSpaceExpertOrderStatus={store.toggleSpaceExpertOrderStatus}
+              onCertifyExpertToSpace={store.certifyExpertToSpace}
+              onRemoveExpertFromSpaceMarket={store.removeExpertFromSpaceMarket}
+              onToggleFeatureProject={store.toggleFeatureProjectInMarket}
+              onToggleFeatureEvent={store.toggleFeatureEventInMarket}
+              onTogglePinPost={store.togglePinPost}
               onDeleteCommunityPost={store.deleteCommunityPost}
+              onCreatePost={store.createCommunityPost}
+              onJumpToCommunityResources={(zoneId) =>
+                store.openCommunityManage(zoneId, 'resources')
+              }
+            />
+          )}
+
+          {store.activeView === 'community' && (
+            <CommunityHubView
+              activeTab={store.activeCommunityTab}
+              onChangeTab={store.setActiveCommunityTab}
+              zones={store.joinedZones}
+              allZones={store.zones}
+              activeZone={store.activeZone}
+              joinedZoneIds={store.joinedZoneIds}
+              spaceApplications={store.spaceApplications}
+              onApplyToJoinZone={store.applyToJoinZone}
+              onEnterAiGroupChat={store.openAiGroupChat}
               onOpenHumanDm={store.openHumanDm}
               workspace={store.activeWorkspace}
               workspaces={store.workspaces}
@@ -512,6 +457,7 @@ export default function App() {
               zoneProjects={store.zoneProjects}
               communityEvents={store.communityEvents}
               communityPosts={store.communityPosts}
+              communityProducts={store.communityProducts}
               followedEntityKeys={store.followedEntityKeys}
               zoneSeed={store.discoverZoneSeed}
               onSelectZone={store.setActiveZoneId}
@@ -529,6 +475,8 @@ export default function App() {
               onToggleJoinZone={store.toggleJoinZone}
               onToggleFollowEntity={store.toggleFollowEntity}
               onCreatePost={store.createCommunityPost}
+              onPublishProduct={store.publishCommunityProduct}
+              onToggleUpvoteProduct={store.toggleUpvoteProduct}
               onTogglePinPost={store.togglePinPost}
               onToggleLikePost={store.toggleLikePost}
               onToggleBookmarkPost={store.toggleBookmarkPost}
@@ -553,3 +501,4 @@ export default function App() {
     </div>
   );
 }
+

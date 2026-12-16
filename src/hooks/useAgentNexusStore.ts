@@ -2,10 +2,12 @@ import { useCallback, useMemo, useState } from 'react';
 import {
   COMMUNITY_ORG_CATEGORY_META,
   INITIAL_AGENT_LEASES,
+  INITIAL_AI_GROUP_MESSAGES,
   INITIAL_ASSISTANT_MESSAGES,
   INITIAL_AUDIT_LOGS,
   INITIAL_COMMUNITY_EVENTS,
   INITIAL_COMMUNITY_POSTS,
+  INITIAL_COMMUNITY_PRODUCTS,
   INITIAL_COMPUTE_NODES,
   INITIAL_EXPERT_AGENTS,
   INITIAL_HUMAN_DMS,
@@ -68,6 +70,7 @@ import type {
   AgentLeaseRecord,
   AgentNexusAccount,
   AgentSliceFirewallPolicy,
+  AiGroupMessage,
   ArtifactKind,
   ArtifactSourceType,
   AssistantMessage,
@@ -80,6 +83,7 @@ import type {
   CommunityOverlayMode,
   CommunityPost,
   CommunityPostType,
+  CommunityProduct,
   CommunityResourceAccessLevel,
   CommunityResourceGrant,
   CommunityResourceKind,
@@ -109,6 +113,7 @@ import type {
   ProjectTaskType,
   ProjectWorkspace,
   PublishCommunityEventInput,
+  PublishCommunityProductInput,
   SettlementRecord,
   SkillKind,
   SpaceJoinApplication,
@@ -268,7 +273,7 @@ export interface CreateWorkCardInput {
 
 export function useAgentNexusStore() {
   const [zones, setZones] = useState<CommunityZone[]>(INITIAL_ZONES);
-  const [humanExperts] = useState(INITIAL_HUMAN_EXPERTS);
+  const [humanExperts, setHumanExperts] = useState(INITIAL_HUMAN_EXPERTS);
   const [activeZoneId, setActiveZoneId] = useState<string>('zone_aibuilder');
   const [joinedZoneIds, setJoinedZoneIds] = useState<string[]>([
     'zone_public',
@@ -286,6 +291,13 @@ export function useAgentNexusStore() {
   const [workspaces, setWorkspaces] = useState<ProjectWorkspace[]>(INITIAL_WORKSPACES);
   const [zoneProjects, setZoneProjects] = useState<ZoneProjectOpportunity[]>(INITIAL_ZONE_PROJECTS);
   const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>(INITIAL_COMMUNITY_POSTS);
+  const [communityProducts, setCommunityProducts] = useState<CommunityProduct[]>(
+    INITIAL_COMMUNITY_PRODUCTS,
+  );
+  const [aiGroupMessages, setAiGroupMessages] = useState<Record<string, AiGroupMessage[]>>(
+    INITIAL_AI_GROUP_MESSAGES,
+  );
+  const [managedSpaceGroupIdSeed, setManagedSpaceGroupIdSeed] = useState<string | null>(null);
   const [followedEntityKeys, setFollowedEntityKeys] = useState<string[]>([
     'human:程予安',
     'human:唐星河',
@@ -383,7 +395,7 @@ export function useAgentNexusStore() {
     null,
   );
   const [communityManageTabSeed, setCommunityManageTabSeed] = useState<
-    'overview' | 'members' | 'resources' | 'services' | 'content' | null
+    'overview' | 'members' | 'entitlements' | 'resources' | 'services' | 'content' | null
   >(null);
 
   const [dmBusyAgentId, setDmBusyAgentId] = useState<string | null>(null);
@@ -488,13 +500,10 @@ export function useAgentNexusStore() {
     [agents, hiredIds],
   );
 
-  // Zone-scoped Expert Market: controlled inside Expert Market view (excludes space-suspended Agents)
+  // Unified open public AI community Service Market: lists all public-listed Agents across the network
   const marketplaceAgents = useMemo(() => {
-    const suspended = new Set(activeZone.suspendedAgentIds || []);
-    return agents.filter(
-      (a) => a.listedZoneIds.includes(activeZone.id) && !suspended.has(a.id),
-    );
-  }, [agents, activeZone.id, activeZone.suspendedAgentIds]);
+    return agents.filter((a) => a.isListedInMarket);
+  }, [agents]);
 
   const totalMarketExpertsCount = useMemo(
     () => agents.filter((a) => a.isListedInMarket).length,
@@ -610,6 +619,12 @@ export function useAgentNexusStore() {
     setActiveView('team');
   }, []);
 
+  const openAiGroupChat = useCallback((zoneId: string) => {
+    setPreferredConversationMode('chat');
+    setActiveChatChannel({ type: 'ai_group', zoneId });
+    setActiveView('chat');
+  }, []);
+
   const openCommunityService = useCallback(
     (zoneId?: string, subTab: CommunityHubTab = 'service_agents') => {
       if (zoneId) setActiveZoneId(zoneId);
@@ -633,22 +648,22 @@ export function useAgentNexusStore() {
   const openCommunityManage = useCallback(
     (
       zoneId?: string,
-      initialTab?: 'overview' | 'members' | 'resources' | 'services' | 'content',
+      initialTab?: 'overview' | 'members' | 'entitlements' | 'resources' | 'services' | 'content',
     ) => {
       if (zoneId) {
         setActiveZoneId(zoneId);
+        setManagedSpaceGroupIdSeed(zoneId);
       }
-      setActiveCommunityTab('manage');
-      setCommunityOverlayMode(null);
+      setTeamTabSeed('groups');
       setCommunityManageTabSeed(initialTab || null);
-      setActiveView('community');
+      setActiveView('team');
     },
     [],
   );
 
   const openCommunityDirectory = useCallback(() => {
-    setCommunityOverlayMode('discover');
-    setActiveView('community');
+    setTeamTabSeed('groups');
+    setActiveView('team');
   }, []);
 
   const closeCommunityOverlay = useCallback(() => {
@@ -1284,6 +1299,117 @@ export function useAgentNexusStore() {
     [agents, zones],
   );
 
+  const toggleSpaceExpertOrderStatus = useCallback(
+    (zoneId: string, expertId: string) => {
+      const targetZone = zones.find((z) => z.id === zoneId);
+      const targetExpert = humanExperts.find((h) => h.id === expertId);
+      if (!targetZone || !targetExpert) return;
+      const currentlySuspended = (targetZone.suspendedExpertIds || []).includes(expertId);
+      setZones((prev) =>
+        prev.map((z) => {
+          if (z.id !== zoneId) return z;
+          const cur = z.suspendedExpertIds || [];
+          return {
+            ...z,
+            suspendedExpertIds: currentlySuspended
+              ? cur.filter((id) => id !== expertId)
+              : [...cur, expertId],
+          };
+        }),
+      );
+      setAuditLogs((prev) => [
+        {
+          id: `aud_zexp_toggle_${Date.now()}`,
+          category: 'general',
+          title: currentlySuspended
+            ? `已恢复接单曝光：${targetExpert.name}（${targetZone.name}）`
+            : `已暂停接单曝光：${targetExpert.name}（${targetZone.name}）`,
+          detail: currentlySuspended
+            ? '该 FDE/AIBuilder 已重新出现在本社区服务市场的「FDE/AIBuilder」接单名录中。'
+            : '已暂时从本社区服务市场隐藏该专家接单曝光，不影响其社区成员身份或进行中项目。',
+          severity: currentlySuspended ? 'success' : 'warning',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+    },
+    [humanExperts, zones],
+  );
+
+  const certifyExpertToSpace = useCallback(
+    (zoneId: string, expertId: string) => {
+      const targetZone = zones.find((z) => z.id === zoneId);
+      const targetExpert = humanExperts.find((h) => h.id === expertId);
+      if (!targetZone || !targetExpert) return;
+      setHumanExperts((prev) =>
+        prev.map((h) =>
+          h.id === expertId
+            ? { ...h, zoneIds: Array.from(new Set([...h.zoneIds, zoneId])) }
+            : h,
+        ),
+      );
+      setZones((prev) =>
+        prev.map((z) =>
+          z.id === zoneId
+            ? {
+                ...z,
+                suspendedExpertIds: (z.suspendedExpertIds || []).filter((id) => id !== expertId),
+              }
+            : z,
+        ),
+      );
+      setAuditLogs((prev) => [
+        {
+          id: `aud_zexp_cert_${Date.now()}`,
+          category: 'general',
+          title: `已认证 FDE/AIBuilder 挂牌接单：${targetExpert.name}（${targetZone.name}）`,
+          detail: '已将该专家纳入本社区服务市场接单名录，成员可直接预约咨询与发包协作。',
+          severity: 'success',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+    },
+    [humanExperts, zones],
+  );
+
+  const removeExpertFromSpaceMarket = useCallback(
+    (zoneId: string, expertId: string) => {
+      const targetZone = zones.find((z) => z.id === zoneId);
+      const targetExpert = humanExperts.find((h) => h.id === expertId);
+      if (!targetZone || !targetExpert) return;
+      setHumanExperts((prev) =>
+        prev.map((h) =>
+          h.id === expertId
+            ? { ...h, zoneIds: h.zoneIds.filter((id) => id !== zoneId) }
+            : h,
+        ),
+      );
+      setZones((prev) =>
+        prev.map((z) =>
+          z.id === zoneId
+            ? {
+                ...z,
+                suspendedExpertIds: Array.from(new Set([...(z.suspendedExpertIds || []), expertId])),
+              }
+            : z,
+        ),
+      );
+      setAuditLogs((prev) => [
+        {
+          id: `aud_zexp_rm_${Date.now()}`,
+          category: 'general',
+          title: `已取消服务市场挂牌：${targetExpert.name}（${targetZone.name}）`,
+          detail: '该专家已移出本社区服务市场接单名录。',
+          severity: 'info',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+    },
+    [humanExperts, zones],
+  );
+
   const createSession = useCallback(
     (
       name: string,
@@ -1651,22 +1777,28 @@ export function useAgentNexusStore() {
       title: string;
       content: string;
       tags?: string[];
+      creatorTags?: string[];
+      regionTag?: string;
       pinned?: boolean;
       pinnedBy?: string;
       linkedEventId?: string;
       linkedAgentId?: string;
+      linkedProductId?: string;
+      linkedExpertId?: string;
     }) => {
       const cleanedContent = input.content.trim();
       const cleanedTitle = input.title.trim() || cleanedContent.slice(0, 32);
       if (!cleanedContent) return;
       const defaultTagMap: Record<Exclude<CommunityPostType, 'project'>, string> = {
         discussion: '讨论',
+        product: '产品推广',
+        service_promo: 'FDE/AIBuilder 服务',
         event: '活动',
         agn_recommend: 'Agents',
         announcement: '公告',
       };
 
-      // If publishing/showcasing an Agent in this community, automatically ensure it is listed in the community's Service Market
+      // If publishing/showcasing an Agent in the public community, ensure it is listed in Service Market
       if (input.linkedAgentId) {
         setAgents((prev) =>
           prev.map((ag) => {
@@ -1689,7 +1821,12 @@ export function useAgentNexusStore() {
         type: input.type,
         authorName: account ? account.name : '林致远（我）',
         authorHandle: account ? `@${account.name}` : '@zhiyuan_opc',
-        authorRole: input.type === 'announcement' ? '社区主理' : 'OPC 成员',
+        authorRole:
+          input.type === 'service_promo'
+            ? 'AIBuilder · FDE 服务提供方'
+            : input.type === 'product'
+              ? 'AIBuilder · 产品作者'
+              : '社群主理 · OPC 创客',
         authorAccent: '#0f172a',
         authorCode: account ? account.avatarInitials : '致远',
         title: cleanedTitle,
@@ -1698,6 +1835,11 @@ export function useAgentNexusStore() {
           input.tags && input.tags.length > 0
             ? input.tags
             : [defaultTagMap[input.type]],
+        creatorTags:
+          input.creatorTags && input.creatorTags.length > 0
+            ? input.creatorTags
+            : ['社群主理人', 'AIBuilder'],
+        regionTag: input.regionTag,
         createdAt: '刚刚',
         likes: 0,
         likedByMe: false,
@@ -1705,6 +1847,8 @@ export function useAgentNexusStore() {
         pinnedBy: input.pinned ? input.pinnedBy || (account ? account.name : '林致远（我）') : undefined,
         linkedEventId: input.linkedEventId,
         linkedAgentId: input.linkedAgentId,
+        linkedProductId: input.linkedProductId,
+        linkedExpertId: input.linkedExpertId,
         comments: [],
       };
       setCommunityPosts((prev) => [newPost, ...prev]);
@@ -1712,8 +1856,105 @@ export function useAgentNexusStore() {
     [account],
   );
 
+  const publishCommunityProduct = useCallback(
+    (input: PublishCommunityProductInput) => {
+      const cleanedName = input.name.trim();
+      if (!cleanedName) return '';
+      const id = `prod_${Date.now().toString().slice(-6)}`;
+      const creatorName = account ? account.name : '林致远（我）';
+      const creatorHandle = account ? `@${account.name}` : '@zhiyuan_opc';
+      const newProduct: CommunityProduct = {
+        id,
+        name: cleanedName,
+        tagline: input.tagline.trim() || '面向 AI 时代的新一代效率与协作产品',
+        summary: input.summary.trim() || input.tagline.trim() || cleanedName,
+        category: input.category,
+        pricingModel: input.pricingModel,
+        websiteUrl: input.websiteUrl?.trim() || undefined,
+        creatorName,
+        creatorHandle,
+        creatorExpertId: 'human_me',
+        creatorTags:
+          input.creatorTags && input.creatorTags.length > 0
+            ? input.creatorTags
+            : ['AIBuilder', '社群主理人'],
+        sourceZoneId: input.sourceZoneId,
+        highlights: (input.highlights || []).map((h) => h.trim()).filter(Boolean),
+        upvotes: 1,
+        upvotedByMe: true,
+        createdAt: '刚刚',
+      };
+      setCommunityProducts((prev) => [newProduct, ...prev]);
+      createCommunityPost({
+        zoneId: input.sourceZoneId || 'zone_public',
+        type: 'product',
+        title: `【产品推广】${cleanedName}：${newProduct.tagline}`,
+        content: newProduct.summary,
+        tags: ['产品推广', input.pricingModel],
+        creatorTags: newProduct.creatorTags,
+        linkedProductId: id,
+      });
+      return id;
+    },
+    [account, createCommunityPost],
+  );
+
+  const toggleUpvoteProduct = useCallback((productId: string) => {
+    setCommunityProducts((prev) =>
+      prev.map((p) => {
+        if (p.id !== productId) return p;
+        const nextUpvoted = !p.upvotedByMe;
+        return {
+          ...p,
+          upvotedByMe: nextUpvoted,
+          upvotes: Math.max(0, p.upvotes + (nextUpvoted ? 1 : -1)),
+        };
+      }),
+    );
+  }, []);
+
+  const sendAiGroupMessage = useCallback(
+    (
+      zoneId: string,
+      content: string,
+      options?: {
+        kind?: AiGroupMessage['kind'];
+        linkedEventId?: string;
+        linkedProjectId?: string;
+        promotedToPublic?: boolean;
+      },
+    ) => {
+      const cleaned = content.trim();
+      if (!cleaned) return;
+      const zone = zones.find((z) => z.id === zoneId);
+      const isPrincipal = Boolean(zone?.createdByMe || zone?.isCurrentUserPrincipal);
+      const msg: AiGroupMessage = {
+        id: `agm_${Date.now().toString().slice(-6)}`,
+        zoneId,
+        senderName: account ? account.name : '林致远（我）',
+        senderRole: isPrincipal ? '主理人' : '社群成员',
+        senderAvatarCode: account ? account.avatarInitials : '致远',
+        senderAccent: '#0284c7',
+        senderExpertId: 'human_me',
+        isCurrentUser: true,
+        isPrincipal,
+        kind: options?.kind || 'chat',
+        content: cleaned,
+        timestamp: `今天 ${nowTimeStr()}`,
+        linkedEventId: options?.linkedEventId,
+        linkedProjectId: options?.linkedProjectId,
+        promotedToPublic: options?.promotedToPublic,
+      };
+      setAiGroupMessages((prev) => ({
+        ...prev,
+        [zoneId]: [...(prev[zoneId] || []), msg],
+      }));
+    },
+    [account, zones],
+  );
+
   const publishCommunityEvent = useCallback(
-    (input: PublishCommunityEventInput) => {
+    (input: PublishCommunityEventInput, options?: { publishToPublicFeed?: boolean }) => {
       const cleanedTitle = input.title.trim();
       if (!cleanedTitle) return '';
       const id = `ev_${Date.now().toString().slice(-6)}`;
@@ -1727,21 +1968,22 @@ export function useAgentNexusStore() {
           : input.format === 'online_live'
             ? '线上直播分享'
             : '实战培训';
+      const publishToPublic = options?.publishToPublicFeed !== false;
 
       const newEvent: CommunityEvent = {
         id,
         zoneId: input.zoneId,
         title: cleanedTitle,
-        summary: input.summary.trim() || `${formatLabel}活动，欢迎社区成员报名参加并深度交流。`,
+        summary: input.summary.trim() || `${formatLabel}活动，欢迎社群成员报名参加并深度交流。`,
         format: input.format,
         hostName,
-        hostRole: '社区主理 · 活动发起人',
+        hostRole: '社群主理 · 活动发起人',
         hostAccent: '#0284c7',
         hostCode,
         startTimeLabel: input.startTimeLabel.trim() || '近期开场（具体时间报名后通知）',
         location:
           input.location.trim() ||
-          (input.format === 'online_live' ? '社区直播间' : '线下活动场地待定'),
+          (input.format === 'online_live' ? '社群直播间' : '线下活动场地待定'),
         isFree: priceCny <= 0,
         priceCny,
         capacity,
@@ -1754,24 +1996,26 @@ export function useAgentNexusStore() {
             : ['活动', formatLabel, priceCny <= 0 ? '免费活动' : '付费活动'],
         agenda: (input.agenda || []).map((s) => s.trim()).filter(Boolean),
         createdAt: '刚刚',
-        featuredInMarket: false,
+        featuredInMarket: publishToPublic,
       };
 
       setCommunityEvents((prev) => [newEvent, ...prev]);
-      createCommunityPost({
-        zoneId: input.zoneId,
-        type: 'event',
-        title: `【${formatLabel}】${cleanedTitle}${priceCny <= 0 ? '（免费报名）' : `（¥${priceCny}/人）`}`,
-        content:
-          `${newEvent.summary}\n\n时间：${newEvent.startTimeLabel} · 地点/方式：${newEvent.location}（限 ${capacity} 席）`,
-        tags: ['活动', formatLabel],
-        linkedEventId: id,
-      });
+      if (publishToPublic) {
+        createCommunityPost({
+          zoneId: input.zoneId,
+          type: 'event',
+          title: `【${formatLabel}】${cleanedTitle}${priceCny <= 0 ? '（免费报名）' : `（¥${priceCny}/人）`}`,
+          content:
+            `${newEvent.summary}\n\n时间：${newEvent.startTimeLabel} · 地点/方式：${newEvent.location}（限 ${capacity} 席）`,
+          tags: ['活动', formatLabel],
+          linkedEventId: id,
+        });
+      }
       setAuditLogs((prev) => [
         {
           id: `aud_ev_pub_${Date.now()}`,
           category: 'general',
-          title: `已发布社区活动：${cleanedTitle.slice(0, 26)}`,
+          title: `已发布活动：${cleanedTitle.slice(0, 26)}`,
           detail: `${formatLabel} · ${priceCny <= 0 ? '免费' : `收费 ¥${priceCny}/人`} · 限 ${capacity} 人`,
           severity: 'info',
           timestamp: nowTimeStr(),
@@ -1781,6 +2025,99 @@ export function useAgentNexusStore() {
       return id;
     },
     [account, createCommunityPost],
+  );
+
+  const publishAiGroupEvent = useCallback(
+    (zoneId: string, input: Omit<PublishCommunityEventInput, 'zoneId'>, promoteToPublic: boolean) => {
+      const eventId = publishCommunityEvent(
+        { ...input, zoneId },
+        { publishToPublicFeed: promoteToPublic },
+      );
+      if (!eventId) return '';
+      sendAiGroupMessage(
+        zoneId,
+        `发起了社群活动「${input.title.trim()}」· ${input.startTimeLabel.trim() || '近期开场'} · ${input.location.trim() || '线上直播间'}${promoteToPublic ? '（已同步推广至公共社区）' : '（仅社群内部可见）'}`,
+        {
+          kind: 'event_card',
+          linkedEventId: eventId,
+          promotedToPublic: promoteToPublic,
+        },
+      );
+      return eventId;
+    },
+    [publishCommunityEvent, sendAiGroupMessage],
+  );
+
+  const publishAiGroupProject = useCallback(
+    (
+      zoneId: string,
+      input: {
+        title: string;
+        summary: string;
+        budgetUsd: number;
+        durationDays: number;
+        requiredRoles: string[];
+      },
+      promoteToPublic: boolean,
+    ) => {
+      const cleanedTitle = input.title.trim();
+      if (!cleanedTitle) return '';
+      const newOppId = `zproj_${Date.now().toString().slice(-5)}`;
+      const newOpp: ZoneProjectOpportunity = {
+        id: newOppId,
+        zoneId,
+        title: cleanedTitle,
+        publisher: account ? `${account.name}（社群内部）` : '林致远（社群内部）',
+        summary: input.summary.trim() || '社群内部协作项目招募，成员认领后自动建立独立项目群交付。',
+        budgetUsd: Math.max(500, Math.round(input.budgetUsd || 3000)),
+        durationDays: Math.max(1, Math.round(input.durationDays || 7)),
+        requiredRoles:
+          input.requiredRoles.length > 0 ? input.requiredRoles : ['核心研发', '协作交付'],
+        serviceModePref: 'any',
+        direction: 'recruiting',
+        status: 'open',
+        postedAt: '刚刚',
+        featuredInMarket: promoteToPublic,
+      };
+      setZoneProjects((prev) => [newOpp, ...prev]);
+
+      if (promoteToPublic) {
+        setCommunityPosts((prev) => [
+          {
+            id: `post_gproj_${Date.now().toString().slice(-5)}`,
+            zoneId,
+            type: 'project',
+            authorName: account ? account.name : '林致远（我）',
+            authorHandle: account ? `@${account.name}` : '@zhiyuan_opc',
+            authorRole: '社群主理 · 项目招募',
+            authorAccent: '#0284c7',
+            authorCode: account ? account.avatarInitials : '致远',
+            title: `【项目招募】${cleanedTitle}（预算 ${formatUsd(newOpp.budgetUsd)} · ${newOpp.durationDays} 天）`,
+            content: newOpp.summary,
+            tags: ['项目招募', ...newOpp.requiredRoles.slice(0, 2)],
+            creatorTags: ['社群主理人', 'AIBuilder'],
+            createdAt: '刚刚',
+            likes: 1,
+            likedByMe: true,
+            linkedProjectId: newOppId,
+            comments: [],
+          },
+          ...prev,
+        ]);
+      }
+
+      sendAiGroupMessage(
+        zoneId,
+        `发布了内部协作项目「${cleanedTitle}」（预算 ${formatUsd(newOpp.budgetUsd)} · ${newOpp.durationDays} 天）${promoteToPublic ? '，并已同步推广至公共社区' : '，优先社群内认领'}`,
+        {
+          kind: 'project_card',
+          linkedProjectId: newOppId,
+          promotedToPublic: promoteToPublic,
+        },
+      );
+      return newOppId;
+    },
+    [account, sendAiGroupMessage],
   );
 
   const toggleRegisterCommunityEvent = useCallback((eventId: string, note?: string) => {
@@ -5576,6 +5913,52 @@ export function useAgentNexusStore() {
     [workspaces],
   );
 
+  const updateProjectSettings = useCallback(
+    (
+      workspaceId: string,
+      patch: Partial<Pick<ProjectWorkspace, 'name' | 'goal' | 'budgetCapUsd' | 'sourceZoneId'>>,
+    ) => {
+      setWorkspaces((prev) =>
+        prev.map((w) => {
+          if (w.id !== workspaceId) return w;
+          const nextName = patch.name !== undefined ? patch.name.trim() || w.name : w.name;
+          const nextGoal = patch.goal !== undefined ? patch.goal.trim() || w.goal : w.goal;
+          const nextBudget =
+            patch.budgetCapUsd !== undefined
+              ? Math.max(0, Math.round(Number(patch.budgetCapUsd) || 0))
+              : w.budgetCapUsd;
+          const nextSourceZoneId =
+            patch.sourceZoneId !== undefined ? patch.sourceZoneId || undefined : w.sourceZoneId;
+          return {
+            ...w,
+            name: nextName,
+            goal: nextGoal,
+            budgetCapUsd: nextBudget,
+            sourceZoneId: nextSourceZoneId,
+          };
+        }),
+      );
+      const proj = workspaces.find((w) => w.id === workspaceId);
+      if (proj) {
+        setAuditLogs((prev) => [
+          {
+            id: `aud_proj_cfg_${Date.now()}`,
+            category: 'audit',
+            title: `已更新项目基础配置：${patch.name?.trim() || proj.name}`,
+            detail:
+              patch.budgetCapUsd !== undefined
+                ? `项目预算上限调整为 $${Math.max(0, Math.round(Number(patch.budgetCapUsd) || 0)).toLocaleString()}。`
+                : '项目名称、目标范围或关联社区已同步保存。',
+            severity: 'info',
+            timestamp: nowTimeStr(),
+          },
+          ...prev,
+        ]);
+      }
+    },
+    [workspaces],
+  );
+
   const updateProjectBackupArchive = useCallback(
     (workspaceId: string, enabled: boolean, volumeId?: string) => {
       const targetVolId = enabled ? volumeId || storageVolumes[0]?.id : undefined;
@@ -6448,6 +6831,9 @@ export function useAgentNexusStore() {
     toggleSpaceAgentOnline,
     publishAgentToSpace,
     removeAgentFromSpace,
+    toggleSpaceExpertOrderStatus,
+    certifyExpertToSpace,
+    removeExpertFromSpaceMarket,
     activeView,
     setActiveView,
     activeChatChannel,
@@ -6457,6 +6843,16 @@ export function useAgentNexusStore() {
     workspaces,
     zoneProjects,
     communityPosts,
+    communityProducts,
+    aiGroupMessages,
+    publishCommunityProduct,
+    toggleUpvoteProduct,
+    openAiGroupChat,
+    sendAiGroupMessage,
+    publishAiGroupEvent,
+    publishAiGroupProject,
+    managedSpaceGroupIdSeed,
+    clearManagedSpaceGroupIdSeed: () => setManagedSpaceGroupIdSeed(null),
     openZoneProjectsCount,
     activeWorkspace,
     selectSession,
@@ -6546,6 +6942,7 @@ export function useAgentNexusStore() {
     assignAgentHostNode,
     updateAgentCliConfig,
     updateProjectLifecycle,
+    updateProjectSettings,
     updateProjectBackupArchive,
     updateProjectStageSlot,
     addProjectAgentAssignment,

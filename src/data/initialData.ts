@@ -1,10 +1,12 @@
 import type {
   AgentLeaseRecord,
+  AiGroupMessage,
   AssistantMessage,
   ChatMessage,
   CommunityEvent,
   CommunityOrgCategory,
   CommunityPost,
+  CommunityProduct,
   CommunityTierEntitlementPolicy,
   CommunityZone,
   ComputeNode,
@@ -77,6 +79,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 5000,
         canPublishAgents: true,
+        canContributeResources: true,
+        canAcceptProjectOrders: true,
       },
       core: {
         tier: 'core',
@@ -87,6 +91,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 1200,
         canPublishAgents: true,
+        canContributeResources: true,
+        canAcceptProjectOrders: true,
       },
       member: {
         tier: 'member',
@@ -97,6 +103,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 100,
         canPublishAgents: false,
+        canContributeResources: false,
+        canAcceptProjectOrders: false,
       },
     };
   }
@@ -111,6 +119,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 3000,
         canPublishAgents: true,
+        canContributeResources: true,
+        canAcceptProjectOrders: true,
       },
       core: {
         tier: 'core',
@@ -121,6 +131,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 800,
         canPublishAgents: true,
+        canContributeResources: true,
+        canAcceptProjectOrders: true,
       },
       member: {
         tier: 'member',
@@ -131,6 +143,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 150,
         canPublishAgents: false,
+        canContributeResources: false,
+        canAcceptProjectOrders: false,
       },
     };
   }
@@ -145,6 +159,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 2500,
         canPublishAgents: true,
+        canContributeResources: true,
+        canAcceptProjectOrders: true,
       },
       core: {
         tier: 'core',
@@ -155,6 +171,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 600,
         canPublishAgents: true,
+        canContributeResources: true,
+        canAcceptProjectOrders: true,
       },
       member: {
         tier: 'member',
@@ -165,6 +183,8 @@ export function buildDefaultTierEntitlements(
         canInvokeSkillsMcp: true,
         dailySkillCallsLimit: 200,
         canPublishAgents: true,
+        canContributeResources: false,
+        canAcceptProjectOrders: true,
       },
     };
   }
@@ -179,6 +199,8 @@ export function buildDefaultTierEntitlements(
       canInvokeSkillsMcp: true,
       dailySkillCallsLimit: 3000,
       canPublishAgents: true,
+      canContributeResources: true,
+      canAcceptProjectOrders: true,
     },
     core: {
       tier: 'core',
@@ -189,6 +211,8 @@ export function buildDefaultTierEntitlements(
       canInvokeSkillsMcp: true,
       dailySkillCallsLimit: 500,
       canPublishAgents: true,
+      canContributeResources: true,
+      canAcceptProjectOrders: true,
     },
     member: {
       tier: 'member',
@@ -199,6 +223,8 @@ export function buildDefaultTierEntitlements(
       canInvokeSkillsMcp: true,
       dailySkillCallsLimit: 80,
       canPublishAgents: true,
+      canContributeResources: false,
+      canAcceptProjectOrders: false,
     },
   };
 }
@@ -221,6 +247,7 @@ export const INITIAL_HUMAN_EXPERTS: HumanExpert[] = [
     reputationScore: 99,
     completedProjects: 148,
     specialties: ['分布式架构', '支付清结算', 'TypeScript 全栈', '安全审计'],
+    creatorTags: ['FDE 专家', '社群主理人', '金融架构'],
   },
   {
     id: 'human_su',
@@ -275,6 +302,7 @@ export const INITIAL_HUMAN_EXPERTS: HumanExpert[] = [
     reputationScore: 98,
     completedProjects: 112,
     specialties: ['Stripe/本地钱包', '多语种 SEO', '独立站转化漏斗', '出海冷启动'],
+    creatorTags: ['OPC 主理人', 'AI 媒体', '出海增长'],
   },
   {
     id: 'human_luli',
@@ -293,6 +321,7 @@ export const INITIAL_HUMAN_EXPERTS: HumanExpert[] = [
     reputationScore: 97,
     completedProjects: 58,
     specialties: ['出海 MVP 交付', 'i18n 多语种', '订阅计费集成'],
+    creatorTags: ['AIBuilder', '社群主理人', '开源作者'],
   },
   {
     id: 'human_he',
@@ -311,6 +340,7 @@ export const INITIAL_HUMAN_EXPERTS: HumanExpert[] = [
     reputationScore: 99,
     completedProjects: 104,
     specialties: ['AI 硬件端云', '低延迟推理', '离线私有化部署', '弱网设备压测'],
+    creatorTags: ['FDE 专家', '社群主理人', '张江硬科技'],
   },
   {
     id: 'human_qin',
@@ -437,6 +467,7 @@ export const INITIAL_HUMAN_EXPERTS: HumanExpert[] = [
     reputationScore: 98,
     completedProjects: 94,
     specialties: ['React/Next.js 全栈', 'LLM Tool-Calling', 'Supabase 极速后端', 'Product Hunt 上线'],
+    creatorTags: ['AIBuilder', '独立产品', 'AI 媒体'],
   },
   {
     id: 'human_xu',
@@ -473,6 +504,7 @@ export const INITIAL_HUMAN_EXPERTS: HumanExpert[] = [
     reputationScore: 98,
     completedProjects: 25,
     specialties: ['跨境支付架构', 'React 前端工程', '多 Agent 编排'],
+    creatorTags: ['社群主理人', 'AIBuilder', 'OPC'],
     isCurrentUser: true,
   },
 ];
@@ -1366,6 +1398,79 @@ export const INITIAL_ZONE_PROJECTS: ZoneProjectOpportunity[] = [
 ];
 
 export const INITIAL_COMMUNITY_POSTS: CommunityPost[] = [
+  // --- 开放 AI 产品推广与 FDE/AIBuilder 服务推广（公共社区置顶与最新动态） ---
+  {
+    id: 'post_pub_prod_01',
+    zoneId: 'zone_aibuilder',
+    type: 'product',
+    authorName: '唐星河',
+    authorHandle: '@xinghe_builder',
+    authorRole: 'AIBuilder · 独立产品作者',
+    authorAccent: '#0891b2',
+    authorCode: '星河',
+    title: '【产品上线】FlowCanvas AI 2.0：支持多 Agent 并行编排与一键生成可运行 Next.js 工程',
+    content:
+      '历时 6 周打磨，FlowCanvas AI 2.0 正式面向公共社区开放公测！支持把 PRD 拆解、前端组件生成与接口联调串成可视化 Agent 流水线，导出干净 TypeScript 源码。核心模板与私有 MCP 接入指南已同步到「AIBuilder交流社区」，欢迎试用并进群交流！',
+    tags: ['产品推广', 'AI 原生工具', '开发效率'],
+    creatorTags: ['AIBuilder', '独立产品', 'AI 媒体'],
+    regionTag: '全栈工具 · 全球',
+    createdAt: '10 分钟前',
+    likes: 46,
+    bookmarks: 29,
+    linkedProductId: 'prod_flowcanvas',
+    comments: [
+      {
+        id: 'cmt_prod_1',
+        authorName: '许知夏',
+        authorHandle: '@zhixia_ui',
+        authorRole: 'Agentic UI 设计师',
+        content: '刚用 2.0 跑了一套 SaaS 计费页，导出的 Tailwind Token 规范很干净，已点赞支持！',
+        timestamp: '6 分钟前',
+      },
+    ],
+  },
+  {
+    id: 'post_pub_svc_01',
+    zoneId: 'zone_fintech_private',
+    type: 'service_promo',
+    authorName: '陈明远',
+    authorHandle: '@mingyuan_arch',
+    authorRole: 'FDE 专家 · 金融分布式架构师',
+    authorAccent: '#1d4ed8',
+    authorCode: '陈明',
+    title: '【FDE 服务开放】12 月开放 2 个「支付清结算 / 高并发风控网关」架构护航与落地名额',
+    content:
+      '本月底前释放 2 个短期 FDE 驻场与多 Agent 联合交付档期：覆盖多币种幂等清算、Stripe/本地钱包对账架构评审及生产级压测护航。需要架构把关或整包落地的团队可直接通过下方服务卡片发起 1v1 沟通，也可申请加入我的私域社群「星辰金科研发社区」获取内部审计清单。',
+    tags: ['FDE 服务', '架构护航', '支付清结算'],
+    creatorTags: ['FDE 专家', '社群主理人', '金融架构'],
+    regionTag: '上海 · 金融科技',
+    createdAt: '35 分钟前',
+    likes: 31,
+    bookmarks: 18,
+    linkedExpertId: 'human_chen',
+    comments: [],
+  },
+  {
+    id: 'post_pub_prod_02',
+    zoneId: 'zone_hz_dnx',
+    type: 'product',
+    authorName: '沈知行',
+    authorHandle: '@zhixing_opc',
+    authorRole: 'OPC 主理人 · 出海增长媒体',
+    authorAccent: '#0f766e',
+    authorCode: '知行',
+    title: '【产品推广】PayBridge Kit：面向独立开发者的多币种订阅计费与本地钱包统一 SDK',
+    content:
+      '帮 30+ 出海独立站踩完坑后沉淀出的轻量 SDK，一套接口同时适配 Stripe、Paddle 与东南亚本地钱包，内置 Webhook 幂等防重与自动开票。开源核心版免费使用，商业插件与出海增长拆解周报都在「DN杭州OPC共创社区」同步更新。',
+    tags: ['产品推广', '出海支付', '开源框架'],
+    creatorTags: ['OPC 主理人', 'AI 媒体', '出海增长'],
+    regionTag: '杭州 · 出海 OPC',
+    createdAt: '1 小时前',
+    likes: 52,
+    bookmarks: 34,
+    linkedProductId: 'prod_paybridge',
+    comments: [],
+  },
   // --- 中文 AI 社区（平台默认开放空间） ---
   {
     id: 'post_pub_ann',
@@ -1375,7 +1480,7 @@ export const INITIAL_COMMUNITY_POSTS: CommunityPost[] = [
     pinnedBy: '林致远（我）',
     authorName: '林致远（我）',
     authorHandle: '@zhiyuan_opc',
-    authorRole: '中文 AI 社区 · 社区主理',
+    authorRole: 'AgentNexus 公共社区',
     authorAccent: '#0284c7',
     authorCode: '致远',
     title: '【社区公告】服务市场已上线 Skills/MCP 能力包与「能力/成本指数」评估体系',
@@ -6923,3 +7028,260 @@ export const INITIAL_PROJECT_AGENT_ASSIGNMENTS: Record<string, ProjectAgentAssig
     },
   ],
 };
+
+export const INITIAL_COMMUNITY_PRODUCTS: CommunityProduct[] = [
+  {
+    id: 'prod_flowcanvas',
+    name: 'FlowCanvas AI 2.0',
+    tagline: '可视化多 Agent 研发流水线，一键导出干净 Next.js + TypeScript 生产工程',
+    summary:
+      '面向独立创客与 AIBuilder 团队的 AI 原生应用构建器，内置 PRD 拆解、Design Token 同步与自动化回归节点，让 48 小时完成高质量 MVP 成为常态。',
+    category: 'agent_platform',
+    pricingModel: 'Freemium',
+    websiteUrl: 'https://flowcanvas.ai',
+    creatorName: '唐星河',
+    creatorHandle: '@xinghe_builder',
+    creatorExpertId: 'human_tang',
+    creatorTags: ['AIBuilder', '独立产品', 'AI 媒体'],
+    sourceZoneId: 'zone_aibuilder',
+    highlights: ['可视化多 Agent 节点编排', '零锁定导出 React/Next.js 源码', '内置 20+ SaaS 业务模板'],
+    upvotes: 168,
+    upvotedByMe: true,
+    createdAt: '今天 10:15',
+  },
+  {
+    id: 'prod_paybridge',
+    name: 'PayBridge Kit',
+    tagline: '面向出海独立开发者的多币种订阅计费与本地钱包统一 SDK',
+    summary:
+      '统一封装 Stripe、Paddle 与东南亚/欧洲本地支付渠道，自带 Webhook 幂等防重、账单对账面板与税务发票模板，10 分钟完成出海独立站收款闭环。',
+    category: 'dev_tool',
+    pricingModel: '开源免费',
+    websiteUrl: 'https://github.com/paybridge-kit',
+    creatorName: '沈知行',
+    creatorHandle: '@zhixing_opc',
+    creatorExpertId: 'human_shen',
+    creatorTags: ['OPC 主理人', 'AI 媒体', '出海增长'],
+    sourceZoneId: 'zone_hz_dnx',
+    highlights: ['多渠道统一回调契约', '内置幂等锁与对账告警', 'MIT 协议核心开源'],
+    upvotes: 142,
+    createdAt: '昨天 19:20',
+  },
+  {
+    id: 'prod_robomcp',
+    name: 'RoboMCP Edge Runtime',
+    tagline: '低延迟 ESP32 / Linux 具身与桌面机器人端云语音及 MCP Skills 运行时',
+    summary:
+      '专为 AI 陪伴与桌面助理机器人打造的轻量端云桥接运行时，支持 500ms 内实时语音打断、OTA 增量热更新与云端 Skills 动态装载。',
+    category: 'open_source',
+    pricingModel: '开源免费',
+    websiteUrl: 'https://robomcp.dev',
+    creatorName: '顾明远',
+    creatorHandle: '@mingyuan_robot',
+    creatorExpertId: 'human_gu',
+    creatorTags: ['FDE 专家', '硬件架构', '开源作者'],
+    sourceZoneId: 'zone_ai_robotics',
+    highlights: ['<500ms 端云语音唤醒打断', '标准 MCP Skills 协议热插拔', '已适配 ESP32-S3 / RK3588'],
+    upvotes: 129,
+    createdAt: '2 天前',
+  },
+  {
+    id: 'prod_clinicshield',
+    name: 'ClinicShield 数据脱敏网关',
+    tagline: '医疗科研与企业私域大模型推理前置脱敏与等保审计代理',
+    summary:
+      '在调用外部或私有大模型前实时拦截患者隐私、财务凭证与敏感字段，自动可逆占位替换并输出符合等保三级要求的全链路审计日志。',
+    category: 'vertical_ai',
+    pricingModel: '商业订阅',
+    websiteUrl: 'https://clinicshield.cn',
+    creatorName: '秦岚',
+    creatorHandle: '@qinlan_sec',
+    creatorExpertId: 'human_qin',
+    creatorTags: ['FDE 专家', '数据合规', '张江硬科技'],
+    sourceZoneId: 'zone_zj_opc',
+    highlights: ['毫秒级流式敏感字段识别', '可逆映射还原不影响推理质量', '一键导出等保三级审计报表'],
+    upvotes: 94,
+    createdAt: '3 天前',
+  },
+  {
+    id: 'prod_indieseo',
+    name: 'IndiePulse SEO Copilot',
+    tagline: '出海一人公司专属的多语种长尾词挖掘、竞品监控与内容矩阵工作台',
+    summary:
+      '结合多语种搜索意图聚类与 AI 内容审校，帮助独立开发者持续稳定获取欧美及日韩自然流量，支持一键同步博客与文档站点。',
+    category: 'productivity',
+    pricingModel: 'Freemium',
+    websiteUrl: 'https://indiepulse.app',
+    creatorName: '陆离',
+    creatorHandle: '@luli_dev',
+    creatorExpertId: 'human_luli',
+    creatorTags: ['AIBuilder', '社群主理人', '开源作者'],
+    sourceZoneId: 'zone_indie_makers',
+    highlights: ['英/日/德/法 12 语种意图聚类', '自动生成结构化对比落地页', '实时追踪 GSC 排名波动'],
+    upvotes: 116,
+    createdAt: '4 天前',
+  },
+];
+
+export const INITIAL_AI_GROUP_MESSAGES: Record<string, AiGroupMessage[]> = {
+  zone_my_company: [
+    {
+      id: 'agm_xf_1',
+      zoneId: 'zone_my_company',
+      senderName: '林致远（我）',
+      senderRole: '主理人',
+      senderAvatarCode: '致远',
+      senderAccent: '#0284c7',
+      senderExpertId: 'human_me',
+      isCurrentUser: true,
+      isPrincipal: true,
+      kind: 'announcement',
+      content:
+        '【社群公告】本周华东研发集群（node_cloud_sh）已完成 Claude Code & Codex 双 CLI 升级，核心成员单人并发沙箱已放开至 4 路，请在右侧「共享基础设施」直接获取挂载配置。',
+      timestamp: '昨天 18:10',
+    },
+    {
+      id: 'agm_xf_2',
+      zoneId: 'zone_my_company',
+      senderName: '陈明远',
+      senderRole: '核心成员 · 分布式架构师',
+      senderAvatarCode: '陈明',
+      senderAccent: '#1d4ed8',
+      senderExpertId: 'human_chen',
+      kind: 'chat',
+      content:
+        '收到！刚把跨境结算状态机的并发锁压测脚本传到了共享存储盘 `vol_team_code`，大家跑新版本前可以直接复用这组边界用例。',
+      timestamp: '今天 09:42',
+    },
+    {
+      id: 'agm_xf_3',
+      zoneId: 'zone_my_company',
+      senderName: '陈可心',
+      senderRole: '核心成员 · SaaS 产品与 QA',
+      senderAvatarCode: '可心',
+      senderAccent: '#d97706',
+      senderExpertId: 'human_kexin',
+      kind: 'chat',
+      content:
+        '我下午准备发起一个内部短平快项目——「多币种异常退款对账看板」，优先在群里招募 1 位前端 + 1 位 QA 协作，不需要外发公共社区。',
+      timestamp: '今天 10:18',
+    },
+  ],
+  zone_aibuilder: [
+    {
+      id: 'agm_ab_1',
+      zoneId: 'zone_aibuilder',
+      senderName: '林致远（我）',
+      senderRole: '主理人',
+      senderAvatarCode: '致远',
+      senderAccent: '#0284c7',
+      senderExpertId: 'human_me',
+      isCurrentUser: true,
+      isPrincipal: true,
+      kind: 'announcement',
+      content:
+        '欢迎从公共社区过来的新朋友！这里是 AIBuilder 创客私域社群：右侧可直接体验共享的 MVP 脚手架 Skills 与 72h 联调沙箱，每周五晚有内部 Demo Day 路演。',
+      timestamp: '昨天 20:00',
+    },
+    {
+      id: 'agm_ab_2',
+      zoneId: 'zone_aibuilder',
+      senderName: '唐星河',
+      senderRole: '核心成员 · AIBuilder',
+      senderAvatarCode: '星河',
+      senderAccent: '#0891b2',
+      senderExpertId: 'human_tang',
+      kind: 'chat',
+      content:
+        'FlowCanvas AI 2.0 刚在公共社区发了推广帖，已经有不少开发者点进来了！群里的核心成员可以直接用我共享的 Pro 测试额度，反馈体验问题随时 @我。',
+      timestamp: '今天 10:25',
+    },
+    {
+      id: 'agm_ab_3',
+      zoneId: 'zone_aibuilder',
+      senderName: '程予安',
+      senderRole: '核心成员 · 创意孵化',
+      senderAvatarCode: '予安',
+      senderAccent: '#4f46e5',
+      senderExpertId: 'human_cheng',
+      kind: 'chat',
+      content:
+        '周六下午的「48h AI 产品原型实战营」还剩 6 个内场名额，已在右侧社群活动中置顶，群友免费报名！',
+      timestamp: '今天 11:05',
+    },
+  ],
+  zone_ai_robotics: [
+    {
+      id: 'agm_rob_1',
+      zoneId: 'zone_ai_robotics',
+      senderName: '顾明远',
+      senderRole: '核心成员 · 硬件架构',
+      senderAvatarCode: '明远',
+      senderAccent: '#7c3aed',
+      senderExpertId: 'human_gu',
+      kind: 'chat',
+      content:
+        '新版 ESP32-S3 语音唤醒固件的功耗数据出来了，待机降了 28%。文档和 BOM 清单已同步到社群共享知识库，核心成员可以直接下载打样。',
+      timestamp: '今天 09:15',
+    },
+    {
+      id: 'agm_rob_2',
+      zoneId: 'zone_ai_robotics',
+      senderName: '季野',
+      senderRole: '核心成员 · 应用与运营',
+      senderAvatarCode: '季野',
+      senderAccent: '#0284c7',
+      senderExpertId: 'human_jiye',
+      kind: 'chat',
+      content:
+        '太稳了！我把「桌面机器人早安播报 Skill」挂到群里的云端 MCP 测试通道了，大家可以直接用终端调测一下语音打断延迟。',
+      timestamp: '今天 10:02',
+    },
+  ],
+  zone_hz_dnx: [
+    {
+      id: 'agm_hz_1',
+      zoneId: 'zone_hz_dnx',
+      senderName: '沈知行',
+      senderRole: '主理人 · OPC 出海',
+      senderAvatarCode: '知行',
+      senderAccent: '#0f766e',
+      senderExpertId: 'human_shen',
+      isPrincipal: true,
+      kind: 'announcement',
+      content:
+        '【DN 杭州社群】PayBridge Kit 开源版刚刚在公共社区发布，群友专享的「欧洲 VAT + Stripe 多币种防拒付指南」已放到共享盘，下周三杭州良渚线下碰头会记得在右侧报名！',
+      timestamp: '今天 09:50',
+    },
+    {
+      id: 'agm_hz_2',
+      zoneId: 'zone_hz_dnx',
+      senderName: '陆离',
+      senderRole: '核心成员 · AIBuilder',
+      senderAvatarCode: '陆离',
+      senderAccent: '#059669',
+      senderExpertId: 'human_luli',
+      kind: 'chat',
+      content:
+        '我带 2 个正在跑出海订阅 SaaS 的实战案例去现场拆解，欢迎带自己的独立站现场做落地页诊断。',
+      timestamp: '今天 10:33',
+    },
+  ],
+  zone_zj_opc: [
+    {
+      id: 'agm_zj_1',
+      zoneId: 'zone_zj_opc',
+      senderName: '何启明',
+      senderRole: '主理人 · 端云硬件',
+      senderAvatarCode: '启明',
+      senderAccent: '#1e40af',
+      senderExpertId: 'human_he',
+      isPrincipal: true,
+      kind: 'chat',
+      content:
+        '张江园区这边有两家三甲合作方提出了离线大模型私有化部署需求，预算和等保清单整理完后我优先在群里发内部项目单，有兴趣联合交付的可以提前私信我。',
+      timestamp: '今天 08:55',
+    },
+  ],
+};
+

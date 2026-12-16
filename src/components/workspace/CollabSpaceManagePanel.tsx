@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import {
   ArrowLeft,
   ArrowRight,
+  Briefcase,
+  CalendarDays,
   Check,
   CheckCircle2,
   Cloud,
@@ -23,9 +25,12 @@ import {
   Power,
   PowerOff,
   RefreshCw,
+  Rocket,
   Server,
   Shield,
   ShieldCheck,
+  SlidersHorizontal,
+  Star,
   Trash2,
   UserCheck,
   UserMinus,
@@ -34,6 +39,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  CommunityEvent,
   CommunityOrgCategory,
   CommunityPost,
   CommunityPostType,
@@ -63,7 +69,8 @@ import {
   CommunityDynamicTicker,
   type CommunityTickerItem,
 } from './CommunityDynamicTicker';
-import { CommunityResourcesEntitlementsTab } from './CommunityResourcesEntitlementsTab';
+import { CommunityEntitlementsTab } from './CommunityEntitlementsTab';
+import { CommunityInfrastructureTab } from './CommunityInfrastructureTab';
 
 const POST_DISTRIBUTION_META: {
   id: CommunityPostType;
@@ -77,7 +84,13 @@ const POST_DISTRIBUTION_META: {
   { id: 'discussion', label: '讨论', barCls: 'bg-slate-400' },
 ];
 
-export type CommunityDetailTab = 'overview' | 'members' | 'resources' | 'services' | 'content';
+export type CommunityDetailTab =
+  | 'overview'
+  | 'members'
+  | 'entitlements'
+  | 'resources'
+  | 'services'
+  | 'content';
 
 const ROLE_LABELS: Record<SpaceMemberRole, { label: string; desc: string; cls: string }> = {
   owner: {
@@ -102,6 +115,8 @@ const POST_TYPE_LABELS: Record<CommunityPostType, { label: string; cls: string }
   project: { label: '项目', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
   event: { label: '活动', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
   agn_recommend: { label: 'Agents', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  product: { label: '产品推广', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  service_promo: { label: 'FDE/服务', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   discussion: { label: '讨论', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
 };
 
@@ -116,6 +131,7 @@ interface CollabSpaceManagePanelProps {
   humanExperts: HumanExpert[];
   communityPosts: CommunityPost[];
   zoneProjects?: ZoneProjectOpportunity[];
+  communityEvents?: CommunityEvent[];
   spaceApplications: SpaceJoinApplication[];
   computeNodes?: ComputeNode[];
   storageVolumes?: StorageVolume[];
@@ -178,6 +194,11 @@ interface CollabSpaceManagePanelProps {
   onToggleSpaceAgentOnline: (zoneId: string, agentId: string) => void;
   onPublishAgentToSpace: (zoneId: string, agentId: string) => void;
   onRemoveAgentFromSpace: (zoneId: string, agentId: string) => void;
+  onToggleSpaceExpertOrderStatus?: (zoneId: string, expertId: string) => void;
+  onCertifyExpertToSpace?: (zoneId: string, expertId: string) => void;
+  onRemoveExpertFromSpaceMarket?: (zoneId: string, expertId: string) => void;
+  onToggleFeatureProject?: (projectId: string) => void;
+  onToggleFeatureEvent?: (eventId: string) => void;
   onTogglePinPost?: (postId: string, principalName?: string) => void;
   onDeletePost?: (postId: string) => void;
   onCreatePost?: (input: {
@@ -201,6 +222,7 @@ export function CollabSpaceManagePanel({
   humanExperts,
   communityPosts,
   zoneProjects = [],
+  communityEvents = [],
   spaceApplications,
   computeNodes = [],
   storageVolumes = [],
@@ -231,6 +253,11 @@ export function CollabSpaceManagePanel({
   onToggleSpaceAgentOnline,
   onPublishAgentToSpace,
   onRemoveAgentFromSpace,
+  onToggleSpaceExpertOrderStatus,
+  onCertifyExpertToSpace,
+  onRemoveExpertFromSpaceMarket,
+  onToggleFeatureProject,
+  onToggleFeatureEvent,
   onTogglePinPost,
   onDeletePost,
   onCreatePost,
@@ -287,8 +314,10 @@ export function CollabSpaceManagePanel({
   const [customMemberTitle, setCustomMemberTitle] = useState('');
   const [customMemberRole, setCustomMemberRole] = useState<SpaceMemberRole>('core');
 
-  // Publish Agent to Community Market state
+  // Service Market management sub-tab & picker states
+  const [serviceSubTab, setServiceSubTab] = useState<'agents' | 'experts' | 'curated'>('agents');
   const [agentToPublishId, setAgentToPublishId] = useState<string>('');
+  const [expertToCertifyId, setExpertToCertifyId] = useState<string>('');
 
   // Content Management Announcement composer state
   const [showAnnouncementForm, setShowAnnouncementForm] = useState(false);
@@ -323,13 +352,24 @@ export function CollabSpaceManagePanel({
   const offlineAgentCount = publishedAgents.length - onlineAgentCount;
   const publishableAgents = allAgents.filter((a) => !a.listedZoneIds.includes(zone.id));
 
+  const suspendedExpertSet = new Set(zone.suspendedExpertIds || []);
+  const listedZoneExperts = humanExperts.filter((h) => h.zoneIds.includes(zone.id));
+  const activeZoneExpertsCount = listedZoneExperts.filter(
+    (h) => !suspendedExpertSet.has(h.id),
+  ).length;
+  const certifiableExperts = humanExperts.filter((h) => !h.zoneIds.includes(zone.id));
+
+  const zoneAllProjects = zoneProjects.filter((p) => p.zoneId === zone.id);
+  const zoneAllEvents = communityEvents.filter((ev) => ev.zoneId === zone.id);
+  const curatedOpportunitiesCount =
+    zoneAllProjects.filter((p) => Boolean(p.featuredInMarket)).length +
+    zoneAllEvents.filter((ev) => Boolean(ev.featuredInMarket)).length;
+
   const zonePosts = communityPosts
     .filter((p) => p.zoneId === zone.id)
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   const pinnedPostsCount = zonePosts.filter((p) => Boolean(p.pinned)).length;
-  const openProjectsCount = zoneProjects.filter(
-    (p) => p.zoneId === zone.id && p.status === 'open',
-  ).length;
+  const openProjectsCount = zoneAllProjects.filter((p) => p.status === 'open').length;
 
   const resourceGrants = zone.resourceGrants || [];
   const enabledResourceGrantsCount = resourceGrants.filter((g) => g.enabled).length;
@@ -370,6 +410,8 @@ export function CollabSpaceManagePanel({
       project: 0,
       event: 0,
       agn_recommend: 0,
+      product: 0,
+      service_promo: 0,
       discussion: 0,
     };
     zonePosts.forEach((p) => {
@@ -575,15 +617,20 @@ export function CollabSpaceManagePanel({
           icon: Users,
         },
         {
+          id: 'entitlements',
+          label: '权益管理',
+          icon: SlidersHorizontal,
+        },
+        {
           id: 'resources',
-          label: '资源与权益',
+          label: '基础设施',
           count: `${enabledResourceGrantsCount}/${resourceGrants.length}`,
           icon: Server,
         },
         {
           id: 'services',
           label: '服务管理',
-          count: `${onlineAgentCount}/${publishedAgents.length}`,
+          count: `${onlineAgentCount + activeZoneExpertsCount}`,
           icon: Cpu,
         },
         {
@@ -597,12 +644,12 @@ export function CollabSpaceManagePanel({
 
     return tabs;
   }, [
+    activeZoneExpertsCount,
     canManage,
     enabledResourceGrantsCount,
     members.length,
     onlineAgentCount,
     pendingZoneApps.length,
-    publishedAgents.length,
     resourceGrants.length,
     zonePosts.length,
   ]);
@@ -672,6 +719,14 @@ export function CollabSpaceManagePanel({
     if (!targetId) return;
     onPublishAgentToSpace(zone.id, targetId);
     setAgentToPublishId('');
+  };
+
+  const handleCertifySelectedExpert = () => {
+    if (!onCertifyExpertToSpace) return;
+    const targetId = expertToCertifyId || certifiableExperts[0]?.id;
+    if (!targetId) return;
+    onCertifyExpertToSpace(zone.id, targetId);
+    setExpertToCertifyId('');
   };
 
   const handlePublishAnnouncement = (e: FormEvent) => {
@@ -1338,13 +1393,13 @@ export function CollabSpaceManagePanel({
               })}
             </div>
             <div className="px-4 py-2 border-t border-slate-200/70 bg-white flex items-center justify-between gap-2 text-[11px] text-slate-500">
-              <span>各层级的算力并发、存储配额与 Skills/MCP 调用上限统一在「资源与权益」配置。</span>
+              <span>各层级的算力并发、存储配额、Skills 调用上限及共享/接单资格统一在「权益管理」配置。</span>
               <button
                 type="button"
-                onClick={() => setActiveTab('resources')}
+                onClick={() => setActiveTab('entitlements')}
                 className="text-blue-700 hover:text-blue-900 font-semibold whitespace-nowrap cursor-pointer shrink-0"
               >
-                配置资源权益 →
+                配置成员权益 →
               </button>
             </div>
           </div>
@@ -1725,150 +1780,494 @@ export function CollabSpaceManagePanel({
         </div>
       )}
 
-      {/* ================= TAB 2: COMMUNITY RESOURCES & 3-TIER ENTITLEMENTS ================= */}
-      {canManage && effectiveTab === 'resources' && onGrantResource && onUpdateResourceGrant && onRevokeResourceGrant && onUpdateTierEntitlement && onApplyEntitlementPreset && (
-        <CommunityResourcesEntitlementsTab
-          zone={zone}
-          members={members}
-          computeNodes={computeNodes}
-          storageVolumes={storageVolumes}
-          marketSkills={marketSkills}
-          purchasedSkillIds={purchasedSkillIds}
-          onGrantResource={onGrantResource}
-          onUpdateResourceGrant={onUpdateResourceGrant}
-          onRevokeResourceGrant={onRevokeResourceGrant}
-          onUpdateTierEntitlement={onUpdateTierEntitlement}
-          onApplyEntitlementPreset={onApplyEntitlementPreset}
-        />
-      )}
+      {/* ================= TAB 2: STANDALONE 3-TIER ENTITLEMENTS ================= */}
+      {canManage &&
+        effectiveTab === 'entitlements' &&
+        onUpdateTierEntitlement &&
+        onApplyEntitlementPreset && (
+          <CommunityEntitlementsTab
+            zone={zone}
+            members={members}
+            onUpdateTierEntitlement={onUpdateTierEntitlement}
+            onApplyEntitlementPreset={onApplyEntitlementPreset}
+          />
+        )}
 
-      {/* ================= TAB 3: COMMUNITY SERVICE MARKET MANAGEMENT (AGENTS) ================= */}
+      {/* ================= TAB 3: STANDALONE COMMUNITY INFRASTRUCTURE ================= */}
+      {canManage &&
+        effectiveTab === 'resources' &&
+        onGrantResource &&
+        onUpdateResourceGrant &&
+        onRevokeResourceGrant && (
+          <CommunityInfrastructureTab
+            zone={zone}
+            computeNodes={computeNodes}
+            storageVolumes={storageVolumes}
+            marketSkills={marketSkills}
+            purchasedSkillIds={purchasedSkillIds}
+            onGrantResource={onGrantResource}
+            onUpdateResourceGrant={onUpdateResourceGrant}
+            onRevokeResourceGrant={onRevokeResourceGrant}
+            onJumpToEntitlements={() => setActiveTab('entitlements')}
+          />
+        )}
+
+      {/* ================= TAB 4: COMMUNITY SERVICE MARKET GOVERNANCE (AGENTS / FDE / CURATED) ================= */}
       {canManage && effectiveTab === 'services' && (
         <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="text-xs text-slate-600 leading-relaxed">
-              <span className="font-semibold text-slate-900">社区服务市场管理：</span>
-              管理上架到「{zone.name}」服务市场的 Agents（组织共享的算力节点、存储与 Skills / MCP 请在「资源与权益」中按三层成员权益统一管控，不对外售卖）。点击「下线停服」可立即暂停在本社区服务市场的曝光与接单。
-            </div>
-
-            {publishableAgents.length > 0 && (
-              <div className="flex items-center gap-2 shrink-0">
-                <select
-                  value={agentToPublishId || publishableAgents[0]?.id || ''}
-                  onChange={(e) => setAgentToPublishId(e.target.value)}
-                  aria-label="选择要上架到本社区服务市场的 Agent"
-                  className="h-8 max-w-[220px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
-                >
-                  {publishableAgents.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.handle} · {a.runtimeAgent} ({a.ownerHumanName || '自建'})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handlePublishSelectedAgent}
-                  className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-                >
-                  <Cloud className="w-3.5 h-3.5" />
-                  <span>上架到本社区</span>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {publishedAgents.length === 0 ? (
-            <div className="py-12 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
-              <p className="text-sm font-medium text-slate-700">
-                当前私有社区服务市场尚未上架任何 Agent
-              </p>
-              <p className="text-xs text-slate-400">
-                请在上方选择 Agent 上架到本社区，或在「Agents」创建自建 Agent 时勾选上架本社区。
-              </p>
-            </div>
-          ) : (
-            <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
-              {publishedAgents.map((agent) => {
-                const isSuspended = suspendedSet.has(agent.id);
+          {/* Sub-Tab Switcher matching Front-End Service Market 1:1 */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="inline-flex items-center gap-1 p-1 bg-slate-200/60 rounded-lg self-start">
+              {(
+                [
+                  {
+                    id: 'agents',
+                    label: 'Agents 服务',
+                    count: `${onlineAgentCount}/${publishedAgents.length}`,
+                    icon: Cpu,
+                  },
+                  {
+                    id: 'experts',
+                    label: 'FDE / AIBuilder 接单',
+                    count: `${activeZoneExpertsCount}/${listedZoneExperts.length}`,
+                    icon: Briefcase,
+                  },
+                  {
+                    id: 'curated',
+                    label: '项目与活动精选',
+                    count: `${curatedOpportunitiesCount}`,
+                    icon: Rocket,
+                  },
+                ] as const
+              ).map((sub) => {
+                const Icon = sub.icon;
+                const active = serviceSubTab === sub.id;
                 return (
-                  <div
-                    key={agent.id}
-                    className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                      isSuspended ? 'bg-slate-50/70' : 'hover:bg-slate-50/50'
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setServiceSubTab(sub.id)}
+                    className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-white text-slate-950 shadow-xs font-semibold'
+                        : 'text-slate-600 hover:text-slate-950'
                     }`}
                   >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <EntityAvatar
-                        kind="agent"
-                        code={agent.avatarCode}
-                        accent={agent.avatarAccent}
-                        size="md"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <AgentIdentityName
-                            name={agent.handle}
-                            runtime={agent.runtimeAgent}
-                            model={agent.defaultModel}
-                            showModel
-                            className="text-xs font-bold text-slate-900"
-                          />
-                          <span
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                              isSuspended
-                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isSuspended ? 'bg-amber-500' : 'bg-emerald-500'
-                              }`}
-                            />
-                            <span>{isSuspended ? '已下线（停服）' : '在线服务中'}</span>
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                          归属：{agent.ownerHumanName || '林致远（我）'} · {agent.title}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onToggleSpaceAgentOnline(zone.id, agent.id)}
-                        className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
-                          isSuspended
-                            ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
-                            : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-50'
-                        }`}
-                      >
-                        {isSuspended ? (
-                          <>
-                            <Power className="w-3 h-3" />
-                            <span>重新上线</span>
-                          </>
-                        ) : (
-                          <>
-                            <PowerOff className="w-3 h-3" />
-                            <span>下线停服</span>
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onRemoveAgentFromSpace(zone.id, agent.id)}
-                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        <span>移出市场</span>
-                      </button>
-                    </div>
-                  </div>
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{sub.label}</span>
+                    <span className="font-mono tabular-nums text-[11px] opacity-70">
+                      {sub.count}
+                    </span>
+                  </button>
                 );
               })}
+            </div>
+
+            <span className="text-[11px] text-slate-400">
+              服务管理与社区左侧「服务市场」一一对应，不包含组织内部基础设施
+            </span>
+          </div>
+
+          {/* Sub-Tab A: Agents Market Governance */}
+          {serviceSubTab === 'agents' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="text-xs text-slate-600 leading-relaxed">
+                  <span className="font-semibold text-slate-900">Agents 服务市场：</span>
+                  管理上架到「{zone.name}」服务市场的专业 Agents。点击「下线停服」可立即暂停在本社区的曝光与租用接单。
+                </div>
+
+                {publishableAgents.length > 0 && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <select
+                      value={agentToPublishId || publishableAgents[0]?.id || ''}
+                      onChange={(e) => setAgentToPublishId(e.target.value)}
+                      aria-label="选择要上架到本社区服务市场的 Agent"
+                      className="h-8 max-w-[220px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
+                    >
+                      {publishableAgents.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.handle} · {a.runtimeAgent} ({a.ownerHumanName || '自建'})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handlePublishSelectedAgent}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                    >
+                      <Cloud className="w-3.5 h-3.5" />
+                      <span>上架到本社区</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {publishedAgents.length === 0 ? (
+                <div className="py-12 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
+                  <p className="text-sm font-medium text-slate-700">
+                    当前社区服务市场尚未上架任何 Agent
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    请在上方选择 Agent 上架到本社区，或在个人空间的「Agents」创建自建 Agent 时勾选上架。
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+                  {publishedAgents.map((agent) => {
+                    const isSuspended = suspendedSet.has(agent.id);
+                    return (
+                      <div
+                        key={agent.id}
+                        className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                          isSuspended ? 'bg-slate-50/70' : 'hover:bg-slate-50/50'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <EntityAvatar
+                            kind="agent"
+                            code={agent.avatarCode}
+                            accent={agent.avatarAccent}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <AgentIdentityName
+                                name={agent.handle}
+                                runtime={agent.runtimeAgent}
+                                model={agent.defaultModel}
+                                showModel
+                                className="text-xs font-bold text-slate-900"
+                              />
+                              <span
+                                className={`text-[11px] font-semibold ${
+                                  isSuspended ? 'text-amber-700' : 'text-emerald-700'
+                                }`}
+                              >
+                                · {isSuspended ? '已下线（停服）' : '在线服务中'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                              归属：{agent.ownerHumanName || '林致远（我）'} · {agent.title}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onToggleSpaceAgentOnline(zone.id, agent.id)}
+                            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
+                              isSuspended
+                                ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                                : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-50'
+                            }`}
+                          >
+                            {isSuspended ? (
+                              <>
+                                <Power className="w-3 h-3" />
+                                <span>重新上线</span>
+                              </>
+                            ) : (
+                              <>
+                                <PowerOff className="w-3 h-3" />
+                                <span>下线停服</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onRemoveAgentFromSpace(zone.id, agent.id)}
+                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>移出市场</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sub-Tab B: FDE / AIBuilder Order-Taking Governance */}
+          {serviceSubTab === 'experts' && (
+            <div className="space-y-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="text-xs text-slate-600 leading-relaxed">
+                  <span className="font-semibold text-slate-900">FDE / AIBuilder 接单认证与挂牌：</span>
+                  管理在「{zone.name}」服务市场对外展示、可承接定制交付与项目外包的 FDE / AIBuilder / OPC 专家；暂停接单不会移出其社区成员身份。
+                </div>
+
+                {onCertifyExpertToSpace && certifiableExperts.length > 0 && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <select
+                      value={expertToCertifyId || certifiableExperts[0]?.id || ''}
+                      onChange={(e) => setExpertToCertifyId(e.target.value)}
+                      aria-label="选择要认证挂牌接单的 FDE/AIBuilder"
+                      className="h-8 max-w-[230px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
+                    >
+                      {certifiableExperts.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.name} · {PRINCIPAL_ROLE_META[h.principalType].shortLabel} ({h.title})
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleCertifySelectedExpert}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>认证挂牌接单</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {listedZoneExperts.length === 0 ? (
+                <div className="py-12 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
+                  <p className="text-sm font-medium text-slate-700">
+                    当前社区服务市场尚未挂牌 FDE / AIBuilder 接单专家
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    可在上方认证社区成员或合作专家挂牌接单，成员将在「服务市场 → FDE/AIBuilder」中直接发起项目对接。
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+                  {listedZoneExperts.map((expert) => {
+                    const isSuspended = suspendedExpertSet.has(expert.id);
+                    const roleMeta = PRINCIPAL_ROLE_META[expert.principalType];
+                    const expertAgentsInZone = publishedAgents.filter(
+                      (a) => a.ownerHumanId === expert.id,
+                    ).length;
+
+                    return (
+                      <div
+                        key={expert.id}
+                        className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                          isSuspended ? 'bg-slate-50/70' : 'hover:bg-slate-50/50'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0 flex-1">
+                          <EntityAvatar
+                            kind="human"
+                            code={expert.avatarInitials}
+                            accent={expert.avatarAccent}
+                            size="md"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold text-slate-900">
+                                {expert.name}
+                              </span>
+                              <span className="text-[11px] font-medium text-slate-500">
+                                {roleMeta.shortLabel} · {DOMAIN_CATEGORY_LABELS[expert.category]}
+                              </span>
+                              <span
+                                className={`text-[11px] font-semibold ${
+                                  isSuspended ? 'text-amber-700' : 'text-emerald-700'
+                                }`}
+                              >
+                                · {isSuspended ? '已暂停接单曝光' : '接单开放中'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                              {expert.outsourcingDomain || expert.title}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                              <span>名下本社区 Agent：{expertAgentsInZone} 个</span>
+                              {expert.outsourcingModes && expert.outsourcingModes.length > 0 && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>合作方式：{expert.outsourcingModes.join(' / ')}</span>
+                                </>
+                              )}
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                交付 {expert.completedProjects} 个项目 · 评分 {expert.reputationScore.toFixed(1)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {onToggleSpaceExpertOrderStatus && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleSpaceExpertOrderStatus(zone.id, expert.id)}
+                              className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                                isSuspended
+                                  ? 'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700'
+                                  : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-50'
+                              }`}
+                            >
+                              {isSuspended ? (
+                                <>
+                                  <Power className="w-3 h-3" />
+                                  <span>恢复接单</span>
+                                </>
+                              ) : (
+                                <>
+                                  <PowerOff className="w-3 h-3" />
+                                  <span>暂停接单</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+
+                          {onRemoveExpertFromSpaceMarket && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveExpertFromSpaceMarket(zone.id, expert.id)}
+                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer whitespace-nowrap"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>取消挂牌</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sub-Tab C: Curated Projects & Events in Service Market */}
+          {serviceSubTab === 'curated' && (
+            <div className="space-y-4">
+              {/* Projects Section */}
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                    <Rocket className="w-3.5 h-3.5 text-slate-500" />
+                    <span>社区项目机会精选（{zoneAllProjects.length}）</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    精选后同步展示在「服务市场 → 项目」供 FDE / AIBuilder 认领
+                  </span>
+                </div>
+                {zoneAllProjects.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    当前社区暂无项目机会。
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {zoneAllProjects.map((proj) => (
+                      <div
+                        key={proj.id}
+                        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-slate-900 truncate">
+                              {proj.title}
+                            </span>
+                            <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                              ${proj.budgetUsd.toLocaleString('en-US')} · {proj.durationDays} 天
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                proj.featuredInMarket ? 'text-blue-700' : 'text-slate-400'
+                              }`}
+                            >
+                              · {proj.featuredInMarket ? '已在服务市场精选' : '仅在社区动态'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                            发布方：{proj.publisher} · 需求角色：{proj.requiredRoles.join(' / ')}
+                          </div>
+                        </div>
+
+                        {onToggleFeatureProject && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleFeatureProject(proj.id)}
+                            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                              proj.featuredInMarket
+                                ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <Star className="w-3 h-3" />
+                            <span>{proj.featuredInMarket ? '移出精选' : '推荐进服务市场'}</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Events Section */}
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                    <CalendarDays className="w-3.5 h-3.5 text-slate-500" />
+                    <span>社区活动精选（{zoneAllEvents.length}）</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    精选后同步展示在「服务市场 → 活动」吸引跨组织报名参与
+                  </span>
+                </div>
+                {zoneAllEvents.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    当前社区暂无活动记录。
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {zoneAllEvents.map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50 transition-colors"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-slate-900 truncate">
+                              {ev.title}
+                            </span>
+                            <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                              {ev.startTimeLabel} · {ev.location}
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                ev.featuredInMarket ? 'text-blue-700' : 'text-slate-400'
+                              }`}
+                            >
+                              · {ev.featuredInMarket ? '已在服务市场精选' : '仅在社区动态'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                            主办：{ev.hostName} · 已报名 {ev.registeredCount}
+                            {ev.capacity ? `/${ev.capacity}` : ''} 人
+                          </div>
+                        </div>
+
+                        {onToggleFeatureEvent && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleFeatureEvent(ev.id)}
+                            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                              ev.featuredInMarket
+                                ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <Star className="w-3 h-3" />
+                            <span>{ev.featuredInMarket ? '移出精选' : '推荐进服务市场'}</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

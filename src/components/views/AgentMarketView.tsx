@@ -117,6 +117,7 @@ interface AgentMarketViewProps {
   onJumpToMountPrivate: () => void;
   onJumpToZoneProjects: (zoneId: string) => void;
   embeddedMode?: boolean;
+  unifiedPublicMode?: boolean;
   controlledEntityTab?: MarketEntityTab;
   onChangeEntityTab?: (tab: MarketEntityTab) => void;
   focusTarget?: { type: 'agent' | 'human'; id: string } | null;
@@ -162,6 +163,7 @@ export function AgentMarketView({
   onJumpToMountPrivate,
   onJumpToZoneProjects,
   embeddedMode = false,
+  unifiedPublicMode = true,
   controlledEntityTab,
   onChangeEntityTab,
   focusTarget,
@@ -277,14 +279,22 @@ export function AgentMarketView({
     return [{ id: 'all', label: '全部底座' }, ...ordered];
   }, [agents]);
 
+  const suspendedExpertSet = useMemo(
+    () => new Set(activeZone.suspendedExpertIds || []),
+    [activeZone.suspendedExpertIds],
+  );
+
   const zoneHumansAll = useMemo(
     () =>
-      humanExperts.filter(
-        (human) =>
-          human.zoneIds.includes(activeZone.id) ||
-          agents.some((a) => a.ownerHumanId === human.id),
-      ),
-    [activeZone.id, agents, humanExperts],
+      unifiedPublicMode
+        ? humanExperts
+        : humanExperts.filter(
+            (human) =>
+              !suspendedExpertSet.has(human.id) &&
+              (human.zoneIds.includes(activeZone.id) ||
+                agents.some((a) => a.ownerHumanId === human.id)),
+          ),
+    [activeZone.id, agents, humanExperts, suspendedExpertSet, unifiedPublicMode],
   );
 
   const zoneHumansAllCount = zoneHumansAll.length;
@@ -342,8 +352,11 @@ export function AgentMarketView({
         return { human, ownedInZone, ownedAllListed };
       })
       .filter(({ human, ownedInZone }) => {
-        const inZone = human.zoneIds.includes(activeZone.id) || ownedInZone.length > 0;
-        if (!inZone) return false;
+        if (!unifiedPublicMode) {
+          if (suspendedExpertSet.has(human.id)) return false;
+          const inZone = human.zoneIds.includes(activeZone.id) || ownedInZone.length > 0;
+          if (!inZone) return false;
+        }
         if (principalTypeFilter !== 'all' && human.principalType !== principalTypeFilter) {
           return false;
         }

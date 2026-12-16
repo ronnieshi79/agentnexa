@@ -24,6 +24,7 @@ import type { CreateWorkCardInput } from '../../hooks/useAgentNexusStore';
 import type {
   ActiveChatChannel,
   AgentNexusAccount,
+  AiGroupMessage,
   AssistantMessage,
   ChatMessage,
   CommunityZone,
@@ -57,6 +58,8 @@ interface SidebarProps {
   activeChatChannel: ActiveChatChannel;
   conversationMode: ConversationInteractionMode;
   zones: CommunityZone[];
+  joinedZoneIds: string[];
+  aiGroupMessages: Record<string, AiGroupMessage[]>;
   workspaces: ProjectWorkspace[];
   agents: ExpertAgent[];
   humanExperts: HumanExpert[];
@@ -78,6 +81,7 @@ interface SidebarProps {
   onCloseMobile: () => void;
   onSelectView: (v: NavViewId) => void;
   onSelectProjectChat: (projectId: string) => void;
+  onSelectAiGroupChat: (zoneId: string) => void;
   onSelectDm: (agentId: string) => void;
   onSelectHumanDm: (expertId: string) => void;
   onSelectAssistant: () => void;
@@ -173,6 +177,14 @@ type UnifiedChatItem =
       timestamp: string;
     }
   | {
+      kind: 'ai_group';
+      key: string;
+      zone: CommunityZone;
+      lastMsg?: AiGroupMessage;
+      timeRank: number;
+      timestamp: string;
+    }
+  | {
       kind: 'human_dm';
       key: string;
       thread: HumanDirectThread;
@@ -194,6 +206,8 @@ export function Sidebar({
   activeChatChannel,
   conversationMode,
   zones,
+  joinedZoneIds,
+  aiGroupMessages,
   workspaces,
   agents,
   humanExperts,
@@ -215,6 +229,7 @@ export function Sidebar({
   onCloseMobile,
   onSelectView,
   onSelectProjectChat,
+  onSelectAiGroupChat,
   onSelectDm,
   onSelectHumanDm,
   onSelectAssistant,
@@ -316,6 +331,28 @@ export function Sidebar({
       });
     });
 
+    // 2.5 Private AI 社群 (joined or managed, excluding unified public community)
+    zones
+      .filter(
+        (z) =>
+          !z.isPlatformDefault &&
+          !z.comingSoon &&
+          (Boolean(z.createdByMe || z.isCurrentUserPrincipal) || joinedZoneIds.includes(z.id)),
+      )
+      .forEach((zone, idx) => {
+        const msgs = aiGroupMessages[zone.id] || [];
+        const lastMsg = msgs[msgs.length - 1];
+        const ts = lastMsg?.timestamp || '';
+        items.push({
+          kind: 'ai_group',
+          key: `ai_group:${zone.id}`,
+          zone,
+          lastMsg,
+          timestamp: ts,
+          timeRank: ts ? parseTimeRank(ts) : Math.max(1, 45 - idx),
+        });
+      });
+
     // 3. Human Expert 1v1 Chats
     humanDmThreads.forEach((thread) => {
       const expert = humanMap.get(thread.expertId);
@@ -351,13 +388,16 @@ export function Sidebar({
     return items.sort((a, b) => b.timeRank - a.timeRank);
   }, [
     agentMap,
+    aiGroupMessages,
     allMessages,
     allTasks,
     humanDmThreads,
     humanMap,
+    joinedZoneIds,
     lastAssistantMsg?.timestamp,
     negotiations,
     workspaces,
+    zones,
   ]);
 
   // Mode 2 (任务模式): Codex / Antigravity filtered & sorted task list
@@ -1446,6 +1486,61 @@ export function Sidebar({
                           {item.lastMsg
                             ? `${displayEntityName(item.lastMsg.senderHandle)}: ${item.lastMsg.content}`
                             : ws.goal}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                );
+              }
+
+              if (item.kind === 'ai_group') {
+                const { zone, lastMsg } = item;
+                const isSelected =
+                  isChatView &&
+                  activeChatChannel.type === 'ai_group' &&
+                  activeChatChannel.zoneId === zone.id;
+                const isManaged = Boolean(zone.createdByMe || zone.isCurrentUserPrincipal);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      onSelectAiGroupChat(zone.id);
+                      onCloseMobile();
+                    }}
+                    className={`w-full text-left p-2.5 rounded-lg transition-colors cursor-pointer ${
+                      isSelected ? 'bg-slate-200/80' : 'hover:bg-slate-200/45'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div
+                        className="mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                        style={{ backgroundColor: zone.accentColor }}
+                        title={`AI 社群 · ${zone.name}`}
+                      >
+                        {zone.shortCode}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {zone.name}
+                          </span>
+                          <span className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
+                            {formatCompactSessionTime(item.timestamp)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[11px]">
+                          <span className="text-slate-600 font-medium truncate">
+                            AI 社群 · {zone.memberCount} 成员
+                          </span>
+                          {isManaged && (
+                            <span className="text-blue-700 font-semibold shrink-0">主理</span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-500 truncate">
+                          {lastMsg
+                            ? `${lastMsg.senderName}: ${lastMsg.content}`
+                            : zone.tagline}
                         </p>
                       </div>
                     </div>

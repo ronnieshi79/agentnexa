@@ -28,10 +28,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { SpaceGroupsPanel } from '../workspace/SpaceGroupsPanel';
 import { SpaceNodesPanel } from '../workspace/SpaceNodesPanel';
-import { SpaceProjectsPanel } from '../workspace/SpaceProjectsPanel';
 import { SpaceSkillsPanel } from '../workspace/SpaceSkillsPanel';
 import { SpaceStoragePanel } from '../workspace/SpaceStoragePanel';
+import type { CommunityDetailTab } from '../workspace/CollabSpaceManagePanel';
 import { optimizeExpertProfile } from '../../services/api';
 import {
   AGENT_RUNTIME_PRESETS,
@@ -63,8 +64,14 @@ import type {
   AgentSliceFirewallPolicy,
   CliAuthMode,
   CliToolType,
+  CommunityEvent,
+  CommunityOrgCategory,
+  CommunityPost,
+  CommunityPostType,
   CommunityResourceAccessLevel,
+  CommunityResourceGrant,
   CommunityResourceKind,
+  CommunityTierEntitlementPolicy,
   CommunityZone,
   ComputeNode,
   ExpertAgent,
@@ -76,16 +83,17 @@ import type {
   NodeLeaseBillingCycle,
   NodeOsType,
   PrincipalRoleType,
-  ProjectLifecycleStatus,
-  ProjectRole,
   ProjectWorkspace,
   SkillKind,
   SkillOrigin,
+  SpaceJoinApplication,
+  SpaceMemberRole,
   StorageBillingMode,
   StorageVolume,
   TeamExpertMembership,
   TeamSectionTab,
   WorkflowTask,
+  ZoneProjectOpportunity,
 } from '../../types/agentnexus';
 
 interface MyTeamViewProps {
@@ -210,12 +218,36 @@ interface MyTeamViewProps {
     bindAgentIds?: string[];
   }) => string;
   onToggleAgentSkillBinding: (agentId: string, skillId: string) => void;
-  onCreateProject: (name: string, goal: string, sourceZoneId?: string) => void;
-  onOpenProjectChat: (projectId: string) => void;
-  onUpdateProjectLifecycle: (workspaceId: string, status: ProjectLifecycleStatus) => void;
-  onUpdateProjectBackupArchive: (workspaceId: string, enabled: boolean, volumeId?: string) => void;
-  onAddAgentToProject: (projectId: string, agentId: string) => void;
-  onRemoveAgentFromProject: (projectId: string, agentId: string) => void;
+  // Private AI 社群 (我管理的 / 我参与的)
+  joinedZoneIds: string[];
+  communityPosts: CommunityPost[];
+  zoneProjects: ZoneProjectOpportunity[];
+  communityEvents: CommunityEvent[];
+  spaceApplications: SpaceJoinApplication[];
+  managedGroupIdSeed?: string | null;
+  onClearManagedGroupIdSeed?: () => void;
+  manageTabSeed?: CommunityDetailTab | null;
+  onClearManageTabSeed?: () => void;
+  onEnterAiGroupChat: (zoneId: string) => void;
+  onCreateCollabZone: (input: {
+    name: string;
+    shortCode: string;
+    visibility: 'public' | 'private';
+    orgCategory?: CommunityOrgCategory;
+    regionCulture: string;
+    tagline: string;
+    focusDomains: string[];
+    accentColor: string;
+    inviteCode?: string;
+  }) => string;
+  onDeleteCollabZone: (zoneId: string) => void;
+  onToggleJoinZone: (zoneId: string) => void;
+  onResolveSpaceApplication: (
+    applicationId: string,
+    decision: 'approved' | 'rejected',
+    assignedRole?: SpaceMemberRole,
+  ) => void;
+  onUpdateZoneInviteCode: (zoneId: string, newCode: string) => void;
   onGrantCommunityResource?: (
     zoneId: string,
     input: {
@@ -225,6 +257,54 @@ interface MyTeamViewProps {
       quotaNote?: string;
     },
   ) => void;
+  onUpdateCommunityResourceGrant: (
+    zoneId: string,
+    grantId: string,
+    patch: Partial<Pick<CommunityResourceGrant, 'accessLevel' | 'quotaNote' | 'enabled'>>,
+  ) => void;
+  onRevokeCommunityResourceGrant: (zoneId: string, grantId: string) => void;
+  onUpdateCommunityTierEntitlement: (
+    zoneId: string,
+    tier: SpaceMemberRole,
+    patch: Partial<Omit<CommunityTierEntitlementPolicy, 'tier'>>,
+  ) => void;
+  onApplyCommunityEntitlementPreset: (
+    zoneId: string,
+    presetCategory: CommunityOrgCategory,
+  ) => void;
+  onInviteSpaceMember: (
+    zoneId: string,
+    input: {
+      humanExpertId?: string;
+      name: string;
+      title: string;
+      role: SpaceMemberRole;
+      avatarInitials?: string;
+      avatarAccent?: string;
+    },
+  ) => void;
+  onUpdateSpaceMemberRole: (zoneId: string, memberId: string, role: SpaceMemberRole) => void;
+  onKickSpaceMember: (zoneId: string, memberId: string) => void;
+  onToggleSpaceAgentOnline: (zoneId: string, agentId: string) => void;
+  onPublishAgentToSpace: (zoneId: string, agentId: string) => void;
+  onRemoveAgentFromSpace: (zoneId: string, agentId: string) => void;
+  onToggleSpaceExpertOrderStatus: (zoneId: string, expertId: string) => void;
+  onCertifyExpertToSpace: (zoneId: string, expertId: string) => void;
+  onRemoveExpertFromSpaceMarket: (zoneId: string, expertId: string) => void;
+  onToggleFeatureProject: (projectId: string) => void;
+  onToggleFeatureEvent: (eventId: string) => void;
+  onTogglePinPost: (postId: string, principalName?: string) => void;
+  onDeleteCommunityPost?: (postId: string) => void;
+  onCreatePost: (input: {
+    zoneId: string;
+    type: Exclude<CommunityPostType, 'project'>;
+    title: string;
+    content: string;
+    tags?: string[];
+    pinned?: boolean;
+    pinnedBy?: string;
+    linkedAgentId?: string;
+  }) => void;
   onJumpToCommunityResources?: (zoneId: string) => void;
 }
 
@@ -306,13 +386,40 @@ export function MyTeamView({
   onAcquireSkill,
   onCreateSpaceSkill,
   onToggleAgentSkillBinding,
-  onCreateProject,
-  onOpenProjectChat,
-  onUpdateProjectLifecycle,
-  onUpdateProjectBackupArchive,
-  onAddAgentToProject,
-  onRemoveAgentFromProject,
+  joinedZoneIds,
+  communityPosts,
+  zoneProjects,
+  communityEvents,
+  spaceApplications,
+  managedGroupIdSeed,
+  onClearManagedGroupIdSeed,
+  manageTabSeed,
+  onClearManageTabSeed,
+  onEnterAiGroupChat,
+  onCreateCollabZone,
+  onDeleteCollabZone,
+  onToggleJoinZone,
+  onResolveSpaceApplication,
+  onUpdateZoneInviteCode,
   onGrantCommunityResource,
+  onUpdateCommunityResourceGrant,
+  onRevokeCommunityResourceGrant,
+  onUpdateCommunityTierEntitlement,
+  onApplyCommunityEntitlementPreset,
+  onInviteSpaceMember,
+  onUpdateSpaceMemberRole,
+  onKickSpaceMember,
+  onToggleSpaceAgentOnline,
+  onPublishAgentToSpace,
+  onRemoveAgentFromSpace,
+  onToggleSpaceExpertOrderStatus,
+  onCertifyExpertToSpace,
+  onRemoveExpertFromSpaceMarket,
+  onToggleFeatureProject,
+  onToggleFeatureEvent,
+  onTogglePinPost,
+  onDeleteCommunityPost,
+  onCreatePost,
   onJumpToCommunityResources,
 }: MyTeamViewProps) {
   const [teamSection, setTeamSection] = useState<TeamSectionTab>('agents');
@@ -321,11 +428,18 @@ export function MyTeamView({
   const [principalTypeFilter, setPrincipalTypeFilter] = useState<'all' | PrincipalRoleType>('all');
   const [statusFilter, setStatusFilter] = useState<AgentWorkStatusFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | AgentCategory>('all');
-  const [projectStatusFilter, setProjectStatusFilter] = useState<'all' | ProjectLifecycleStatus>('all');
-  const [projectRoleFilter, setProjectRoleFilter] = useState<'all' | ProjectRole>('all');
-  const [projectCreateModalOpen, setProjectCreateModalOpen] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+  const myPrivateGroupsCount = useMemo(
+    () =>
+      zones.filter(
+        (z) =>
+          !z.isPlatformDefault &&
+          !z.comingSoon &&
+          (Boolean(z.createdByMe || z.isCurrentUserPrincipal) || joinedZoneIds.includes(z.id)),
+      ).length,
+    [joinedZoneIds, zones],
+  );
   const [skillPickerAgentId, setSkillPickerAgentId] = useState<string | null>(null);
   const [firewallPanelAgentId, setFirewallPanelAgentId] = useState<string | null>(null);
   const actionMenuContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1036,14 +1150,14 @@ export function MyTeamView({
           />
           <RailNavButton
             variant="primary"
-            active={teamSection === 'projects'}
+            active={teamSection === 'groups'}
             onClick={() => {
-              setTeamSection('projects');
+              setTeamSection('groups');
               setOpenActionMenuId(null);
             }}
-            icon={<FolderKanban className="w-3.5 h-3.5" />}
-            label="项目群"
-            count={workspaces.length}
+            icon={<Globe className="w-3.5 h-3.5" />}
+            label="AI 社群"
+            count={myPrivateGroupsCount}
           />
         </div>
 
@@ -1087,6 +1201,7 @@ export function MyTeamView({
 
       {/* RIGHT WORKSPACE COLUMN: Top Search & Secondary Filters Aligned Flush with Roster Below */}
       <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 @container/view">
+        {teamSection !== 'groups' && (
         <ViewToolbar
           left={
             <>
@@ -1127,21 +1242,19 @@ export function MyTeamView({
                 placeholder={
                   teamSection === 'agents'
                     ? '搜索 Agent 名称、底座、已加载 Skill 或所属 FDE/AIBuilder...'
-                    : teamSection === 'projects'
-                      ? '搜索项目群名称、目标、关联社区或参与 Agent...'
-                      : teamSection === 'nodes'
-                        ? '搜索 Win11 / Linux / macOS 节点、CLI 或账号凭证...'
-                        : teamSection === 'nodes_purchase'
-                          ? '搜索云端节点规格、系统或适用场景...'
-                          : teamSection === 'storage'
-                            ? '搜索共享云存储名称、挂载节点或可用区...'
-                            : teamSection === 'storage_purchase'
-                              ? '搜索平台共享云存储套餐、容量或计费方式...'
-                              : teamSection === 'skills'
-                                ? '搜索空间已引入或自建的 Skill / MCP、slug 或适配底座...'
-                                : teamSection === 'skills_purchase'
-                                  ? '搜索平台统一能力库中的 Skill / MCP、底座或计费说明...'
-                                  : '搜索合伙人（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
+                    : teamSection === 'nodes'
+                      ? '搜索 Win11 / Linux / macOS 节点、CLI 或账号凭证...'
+                      : teamSection === 'nodes_purchase'
+                        ? '搜索云端节点规格、系统或适用场景...'
+                        : teamSection === 'storage'
+                          ? '搜索共享云存储名称、挂载节点或可用区...'
+                          : teamSection === 'storage_purchase'
+                            ? '搜索平台共享云存储套餐、容量或计费方式...'
+                            : teamSection === 'skills'
+                              ? '搜索空间已引入或自建的 Skill / MCP、slug 或适配底座...'
+                              : teamSection === 'skills_purchase'
+                                ? '搜索平台统一能力库中的 Skill / MCP、底座或计费说明...'
+                                : '搜索合伙人（同事 / FDE / AIBuilder / OPC）、专业方向或旗下 Agent...'
                 }
                 widthClass="flex-1 min-w-[160px] max-w-[300px]"
               />
@@ -1252,52 +1365,6 @@ export function MyTeamView({
                       ]}
                     />
                   )}
-                </>
-              ) : teamSection === 'projects' ? (
-                <>
-                  <ToolbarDropdown
-                    label="状态"
-                    value={projectStatusFilter}
-                    defaultValue="all"
-                    onChange={setProjectStatusFilter}
-                    options={[
-                      { id: 'all', label: '全部状态', hint: `${workspaces.length}` },
-                      {
-                        id: 'active',
-                        label: '进行中',
-                        hint: `${workspaces.filter((w) => (w.lifecycleStatus || 'active') === 'active').length}`,
-                      },
-                      {
-                        id: 'completed',
-                        label: '已完结',
-                        hint: `${workspaces.filter((w) => w.lifecycleStatus === 'completed').length}`,
-                      },
-                      {
-                        id: 'archived',
-                        label: '已归档',
-                        hint: `${workspaces.filter((w) => w.lifecycleStatus === 'archived').length}`,
-                      },
-                    ]}
-                  />
-                  <ToolbarDropdown
-                    label="角色"
-                    value={projectRoleFilter}
-                    defaultValue="all"
-                    onChange={setProjectRoleFilter}
-                    options={[
-                      { id: 'all', label: '全部角色' },
-                      {
-                        id: 'leading',
-                        label: '我主导',
-                        hint: `${workspaces.filter((w) => w.role === 'leading').length}`,
-                      },
-                      {
-                        id: 'participating',
-                        label: '我参与',
-                        hint: `${workspaces.filter((w) => w.role === 'participating').length}`,
-                      },
-                    ]}
-                  />
                 </>
               ) : (
                 <>
@@ -1467,15 +1534,6 @@ export function MyTeamView({
                 <Plus className="w-3.5 h-3.5" />
                 <span>自建 Skill / MCP</span>
               </button>
-            ) : teamSection === 'projects' ? (
-              <button
-                type="button"
-                onClick={() => setProjectCreateModalOpen(true)}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>新建项目群</span>
-              </button>
             ) : (
               <>
                 <span className="hidden @[860px]:inline-flex items-center gap-2 text-xs text-slate-500 font-mono tabular-nums mr-1">
@@ -1504,6 +1562,7 @@ export function MyTeamView({
             )
           }
         />
+        )}
 
         {/* Scrollable Roster Canvas */}
         <div className="flex-1 min-h-0 overflow-y-auto clean-scroll pr-0.5 py-4">
@@ -1520,10 +1579,10 @@ export function MyTeamView({
                     icon: Users,
                   },
                   {
-                    id: 'projects' as const,
-                    label: '项目群',
-                    count: `${workspaces.length}`,
-                    icon: FolderKanban,
+                    id: 'groups' as const,
+                    label: 'AI 社群',
+                    count: `${myPrivateGroupsCount}`,
+                    icon: Globe,
                   },
                   {
                     id: 'nodes' as const,
@@ -1576,32 +1635,49 @@ export function MyTeamView({
               </div>
             </div>
 
-            {teamSection === 'projects' ? (
-              <SpaceProjectsPanel
-                workspaces={workspaces}
-                tasks={tasks}
-                allAgents={allAgents}
-                privateAgents={privateAgents}
-                agentLeases={agentLeases}
-                humanExperts={humanExperts}
-                teamExperts={teamExperts}
-                storageVolumes={storageVolumes}
+            {teamSection === 'groups' ? (
+              <SpaceGroupsPanel
                 zones={zones}
-                searchKeyword={searchKeyword}
-                statusFilter={projectStatusFilter}
-                roleFilter={projectRoleFilter}
-                createModalOpen={projectCreateModalOpen}
-                onChangeCreateModalOpen={setProjectCreateModalOpen}
-                onCreateProject={onCreateProject}
-                onOpenProjectChat={onOpenProjectChat}
-                onUpdateProjectLifecycle={onUpdateProjectLifecycle}
-                onUpdateProjectBackupArchive={onUpdateProjectBackupArchive}
-                onAddAgentToProject={onAddAgentToProject}
-                onRemoveAgentFromProject={onRemoveAgentFromProject}
-                onAssignExpertToWorkspace={onAssignExpertToWorkspace}
-                onRemoveExpertFromWorkspace={onRemoveExpertFromWorkspace}
-                onOpenHumanDm={onOpenHumanDm}
-                onJumpToAgents={() => setTeamSection('agents')}
+                joinedZoneIds={joinedZoneIds}
+                allAgents={allAgents}
+                humanExperts={humanExperts}
+                communityPosts={communityPosts}
+                zoneProjects={zoneProjects}
+                communityEvents={communityEvents}
+                spaceApplications={spaceApplications}
+                computeNodes={computeNodes}
+                storageVolumes={storageVolumes}
+                marketSkills={marketSkills}
+                purchasedSkillIds={purchasedSkillIds}
+                managedGroupIdSeed={managedGroupIdSeed}
+                onClearManagedGroupIdSeed={onClearManagedGroupIdSeed}
+                manageTabSeed={manageTabSeed}
+                onClearManageTabSeed={onClearManageTabSeed}
+                onEnterAiGroupChat={onEnterAiGroupChat}
+                onCreateCollabZone={onCreateCollabZone}
+                onDeleteCollabZone={onDeleteCollabZone}
+                onToggleJoinZone={onToggleJoinZone}
+                onResolveSpaceApplication={onResolveSpaceApplication}
+                onUpdateZoneInviteCode={onUpdateZoneInviteCode}
+                onGrantCommunityResource={onGrantCommunityResource || (() => {})}
+                onUpdateCommunityResourceGrant={onUpdateCommunityResourceGrant}
+                onRevokeCommunityResourceGrant={onRevokeCommunityResourceGrant}
+                onUpdateCommunityTierEntitlement={onUpdateCommunityTierEntitlement}
+                onApplyCommunityEntitlementPreset={onApplyCommunityEntitlementPreset}
+                onInviteSpaceMember={onInviteSpaceMember}
+                onUpdateSpaceMemberRole={onUpdateSpaceMemberRole}
+                onKickSpaceMember={onKickSpaceMember}
+                onToggleSpaceAgentOnline={onToggleSpaceAgentOnline}
+                onPublishAgentToSpace={onPublishAgentToSpace}
+                onRemoveAgentFromSpace={onRemoveAgentFromSpace}
+                onToggleSpaceExpertOrderStatus={onToggleSpaceExpertOrderStatus}
+                onCertifyExpertToSpace={onCertifyExpertToSpace}
+                onRemoveExpertFromSpaceMarket={onRemoveExpertFromSpaceMarket}
+                onToggleFeatureProject={onToggleFeatureProject}
+                onToggleFeatureEvent={onToggleFeatureEvent}
+                onTogglePinPost={onTogglePinPost}
+                onDeleteCommunityPost={onDeleteCommunityPost}
+                onCreatePost={onCreatePost}
               />
             ) : teamSection === 'nodes' || teamSection === 'nodes_purchase' ? (
               <SpaceNodesPanel
