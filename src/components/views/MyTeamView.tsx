@@ -305,6 +305,7 @@ interface MyTeamViewProps {
     pinnedBy?: string;
     linkedAgentId?: string;
   }) => void;
+  onSendGroupAnnouncement?: (zoneId: string, content: string) => void;
   onJumpToCommunityResources?: (zoneId: string) => void;
 }
 
@@ -420,6 +421,7 @@ export function MyTeamView({
   onTogglePinPost,
   onDeleteCommunityPost,
   onCreatePost,
+  onSendGroupAnnouncement,
   onJumpToCommunityResources,
 }: MyTeamViewProps) {
   const [teamSection, setTeamSection] = useState<TeamSectionTab>('agents');
@@ -1678,6 +1680,7 @@ export function MyTeamView({
                 onTogglePinPost={onTogglePinPost}
                 onDeleteCommunityPost={onDeleteCommunityPost}
                 onCreatePost={onCreatePost}
+                onSendGroupAnnouncement={onSendGroupAnnouncement}
               />
             ) : teamSection === 'nodes' || teamSection === 'nodes_purchase' ? (
               <SpaceNodesPanel

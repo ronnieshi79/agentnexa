@@ -778,9 +778,10 @@ export interface AiGroupMessage {
   isPrincipal?: boolean;
   content: string;
   timestamp: string;
-  kind?: 'chat' | 'announcement' | 'event_card' | 'project_card' | 'infra_share';
+  kind?: 'chat' | 'announcement' | 'event_card' | 'project_card' | 'agent_card' | 'infra_share';
   linkedEventId?: string;
   linkedProjectId?: string;
+  linkedAgentId?: string;
   promotedToPublic?: boolean;
 }
 

@@ -41,7 +41,7 @@ const TIER_META: Record<
   },
   member: {
     label: '普通成员',
-    subtitle: '交流消费层 · 社区互动与限额开放能力',
+    subtitle: '交流消费层 · 社群互动与限额开放能力',
     accentTextCls: 'text-slate-600',
   },
 };
@@ -94,7 +94,7 @@ export function CommunityEntitlementsTab({
             <span>三层成员权益规则</span>
           </div>
           <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-            按「主理层 / 核心成员 / 普通成员」统一设定社区基础设施使用额度、资产共享贡献权，以及在服务市场上架 Agent 与 FDE/AIBuilder 接项目的资格。
+            按「主理层 / 核心成员 / 普通成员」统一设定社群基础设施使用额度、资产共享贡献权，以及在社群内挂载 Agent 与 FDE/AIBuilder 承接内部项目的资格。
           </p>
         </div>
 
@@ -252,14 +252,14 @@ export function CommunityEntitlementsTab({
         </div>
       </div>
 
-      {/* Section 2: Open Collaboration & Service Market Qualification Rights */}
+      {/* Section 2: Open Collaboration & Group Service Qualification Rights */}
       <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-900">
-            二、基础设施共享权与服务市场接单资格
+            二、基础设施共享权与社群协作服务资格
           </span>
           <span className="text-[11px] text-slate-400">
-            控制哪些成员可向社区贡献基础设施，以及谁可在服务市场上架 Agent 或以 FDE/AIBuilder 身份承接项目
+            控制哪些成员可向社群贡献基础设施，以及谁可在社群内挂载 Agent 或以 FDE/AIBuilder 身份承接协作项目
           </span>
         </div>
 
@@ -268,8 +268,8 @@ export function CommunityEntitlementsTab({
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-medium text-slate-500">
                 <th className="py-2.5 px-4">成员层级</th>
-                <th className="py-2.5 px-3">贡献空间基础设施进社区</th>
-                <th className="py-2.5 px-3">服务市场上架 Agent</th>
+                <th className="py-2.5 px-3">贡献空间基础设施进社群</th>
+                <th className="py-2.5 px-3">社群内挂载 Agent</th>
                 <th className="py-2.5 px-3">FDE / AIBuilder 挂牌接项目</th>
               </tr>
             </thead>
@@ -362,7 +362,7 @@ export function CommunityEntitlementsTab({
         <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-500 flex items-start gap-2 leading-relaxed">
           <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
           <span>
-            资产权属保护：核心成员将个人空间节点、存储或 Skills 共享接入本社区后，仍永久保留其资产的随时撤回权与停用权；社区对外服务市场仅暴露认证通过的 Agents、FDE/AIBuilder 与精选项目，绝不对外暴露社区内部基础设施。
+            资产权属保护：核心成员将个人空间节点、存储或 Skills 共享接入本社群后，仍永久保留其资产的随时撤回权与停用权；共享基础设施仅限本社群内部按权限使用，不会向公共社区或外部暴露。
           </span>
         </div>
       </div>

@@ -314,6 +314,7 @@ export default function App() {
               onSendAiGroupMessage={store.sendAiGroupMessage}
               onPublishAiGroupEvent={store.publishAiGroupEvent}
               onPublishAiGroupProject={store.publishAiGroupProject}
+              onPublishAiGroupAgent={store.publishAiGroupAgent}
               onToggleRegisterEvent={store.toggleRegisterCommunityEvent}
               onClaimZoneProject={store.claimZoneProject}
               onOpenHumanDm={store.openHumanDm}
@@ -423,6 +424,9 @@ export default function App() {
               onTogglePinPost={store.togglePinPost}
               onDeleteCommunityPost={store.deleteCommunityPost}
               onCreatePost={store.createCommunityPost}
+              onSendGroupAnnouncement={(zoneId, content) =>
+                store.sendAiGroupMessage(zoneId, content, { kind: 'announcement' })
+              }
               onJumpToCommunityResources={(zoneId) =>
                 store.openCommunityManage(zoneId, 'resources')
               }

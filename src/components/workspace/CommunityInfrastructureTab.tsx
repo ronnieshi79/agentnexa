@@ -155,7 +155,7 @@ export function CommunityInfrastructureTab({
         id: s.id,
         title: s.name,
         subtitle: `${s.kind.toUpperCase()} · ${s.compatibleRuntimes.join(' / ')}`,
-        defaultNote: '社区成员按日调用上限共享使用',
+        defaultNote: '社群成员按日调用上限共享使用',
       }));
   }, [computeNodes, grantKind, grantedKeySet, ownedSpaceSkills, storageVolumes]);
 
@@ -200,7 +200,7 @@ export function CommunityInfrastructureTab({
       return {
         title: `节点 ${grant.resourceId}`,
         kindLabel: '算力节点',
-        spec: '社区共享算力节点',
+        spec: '社群共享算力节点',
         statusText: '已接入',
         statusHealthy: true,
         icon: Server,
@@ -221,7 +221,7 @@ export function CommunityInfrastructureTab({
       return {
         title: `存储卷 ${grant.resourceId}`,
         kindLabel: '共享存储',
-        spec: '社区共享存储卷',
+        spec: '社群共享存储卷',
         statusText: '已挂载',
         statusHealthy: true,
         icon: Database,
@@ -241,7 +241,7 @@ export function CommunityInfrastructureTab({
     return {
       title: `能力包 ${grant.resourceId}`,
       kindLabel: 'Skills / MCP',
-      spec: '社区共享能力包',
+      spec: '社群共享能力包',
       statusText: '已接入',
       statusHealthy: true,
       icon: Blocks,
@@ -254,14 +254,14 @@ export function CommunityInfrastructureTab({
       <div className="bg-white rounded-xl border border-slate-200/90 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-slate-900">社区共享基础设施池</span>
+            <span className="text-xs font-bold text-slate-900">社群共享基础设施池</span>
             <span className="text-[11px] font-mono tabular-nums text-slate-500">
               · 共 {kindCounts.total} 项（启用中 {kindCounts.enabled} · 节点 {kindCounts.node} · 存储{' '}
               {kindCounts.volume} · Skills/MCP {kindCounts.skill}）
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-            独立配置本社区接入的算力节点、共享存储与 Skills/MCP。每项资产单独设定准入层级与配额说明；所有已加入成员可在左侧「基础设施」按自身权限查看与使用。
+            独立配置本社群接入的算力节点、共享存储与 Skills/MCP。每项资产单独设定准入层级与配额说明；所有已加入成员可在社群对话右侧「共享设施」按自身权限查看与使用。
           </p>
         </div>
 
@@ -318,7 +318,7 @@ export function CommunityInfrastructureTab({
 
         <span className="text-[11px] text-slate-400 inline-flex items-center gap-1">
           <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />
-          <span>基础设施仅限本社区内部按权使用，不在对外服务市场售卖</span>
+          <span>基础设施仅限本社群内部按权使用，不会向公共社区暴露或售卖</span>
         </span>
       </div>
 
@@ -326,8 +326,8 @@ export function CommunityInfrastructureTab({
       {displayedGrants.length === 0 ? (
         <EmptyStateCard
           icon={<Server className="w-5 h-5" />}
-          title="当前分类下暂无社区基础设施"
-          description="可从个人空间的「基础设施」授权节点、共享存储或 Skills/MCP 接入本社区，也可在「权益管理」开放核心成员共同贡献。"
+          title="当前分类下暂无社群基础设施"
+          description="可从个人空间的「基础设施」授权节点、共享存储或 Skills/MCP 接入本社群，也可在「权益管理」开放核心成员共同贡献。"
           action={
             <button
               type="button"
@@ -476,7 +476,7 @@ export function CommunityInfrastructureTab({
                   <button
                     type="button"
                     onClick={() => onRevokeResourceGrant(zone.id, grant.id)}
-                    title="从社区收回此资产授权（不影响个人空间原资产）"
+                    title="从社群收回此资产授权（不影响个人空间原资产）"
                     className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-400 hover:text-red-600 hover:bg-red-50 whitespace-nowrap cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -511,7 +511,7 @@ export function CommunityInfrastructureTab({
               onClick={handleConfirmGrant}
               className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer"
             >
-              确认接入社区
+              确认接入社群
             </button>
           </div>
         }
@@ -546,7 +546,7 @@ export function CommunityInfrastructureTab({
 
           {availableCandidates.length === 0 ? (
             <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg">
-              该分类下的个人空间资产已全部接入本社区，或空间暂未配置对应资产。
+              该分类下的个人空间资产已全部接入本社群，或空间暂未配置对应资产。
             </div>
           ) : (
             <div className="space-y-3">
@@ -602,7 +602,7 @@ export function CommunityInfrastructureTab({
                   type="text"
                   value={grantQuotaNote}
                   onChange={(e) => setGrantQuotaNote(e.target.value)}
-                  placeholder="例如：核心成员限 2 路并发，优先保障社区共创项目"
+                  placeholder="例如：核心成员限 2 路并发，优先保障社群共创项目"
                   className="mt-1 w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
                 />
               </label>

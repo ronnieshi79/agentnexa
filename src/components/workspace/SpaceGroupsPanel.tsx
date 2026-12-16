@@ -132,6 +132,7 @@ interface SpaceGroupsPanelProps {
     pinnedBy?: string;
     linkedAgentId?: string;
   }) => void;
+  onSendGroupAnnouncement?: (zoneId: string, content: string) => void;
 }
 
 const ACCENT_PRESETS = ['#1e40af', '#4f46e5', '#0f766e', '#7c3aed', '#0284c7', '#be123c'];
@@ -178,6 +179,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
   onTogglePinPost,
   onDeleteCommunityPost,
   onCreatePost,
+  onSendGroupAnnouncement,
 }) => {
   const [roleFilter, setRoleFilter] = useState<'all' | 'managed' | 'joined'>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -281,7 +283,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
     }
   };
 
-  // Inline 6-tab management console for a managed AI 社群
+  // Inline 5-tab management console for a managed AI 社群
   if (managingZone && (managingZone.createdByMe || managingZone.isCurrentUserPrincipal)) {
     const pendingCount = spaceApplications.filter(
       (a) => a.zoneId === managingZone.id && a.status === 'pending',
@@ -389,6 +391,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
           onTogglePinPost={onTogglePinPost}
           onDeletePost={onDeleteCommunityPost}
           onCreatePost={onCreatePost}
+          onSendGroupAnnouncement={onSendGroupAnnouncement}
         />
       </div>
     );

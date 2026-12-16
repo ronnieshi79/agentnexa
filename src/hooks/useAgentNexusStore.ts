@@ -404,7 +404,7 @@ export function useAgentNexusStore() {
     null,
   );
   const [communityManageTabSeed, setCommunityManageTabSeed] = useState<
-    'overview' | 'members' | 'entitlements' | 'resources' | 'services' | 'content' | null
+    'overview' | 'members' | 'entitlements' | 'resources' | 'services' | null
   >(null);
 
   const [dmBusyAgentId, setDmBusyAgentId] = useState<string | null>(null);
@@ -658,7 +658,7 @@ export function useAgentNexusStore() {
   const openCommunityManage = useCallback(
     (
       zoneId?: string,
-      initialTab?: 'overview' | 'members' | 'entitlements' | 'resources' | 'services' | 'content',
+      initialTab?: 'overview' | 'members' | 'entitlements' | 'resources' | 'services',
     ) => {
       if (zoneId) {
         setActiveZoneId(zoneId);
@@ -1991,6 +1991,7 @@ export function useAgentNexusStore() {
         kind?: AiGroupMessage['kind'];
         linkedEventId?: string;
         linkedProjectId?: string;
+        linkedAgentId?: string;
         promotedToPublic?: boolean;
       },
     ) => {
@@ -2002,7 +2003,7 @@ export function useAgentNexusStore() {
         id: `agm_${Date.now().toString().slice(-6)}`,
         zoneId,
         senderName: account ? account.name : '林致远（我）',
-        senderRole: isPrincipal ? '主理人' : '社群成员',
+        senderRole: isPrincipal ? '社群主理' : '社群成员',
         senderAvatarCode: account ? account.avatarInitials : '致远',
         senderAccent: '#0284c7',
         senderExpertId: 'human_me',
@@ -2013,6 +2014,7 @@ export function useAgentNexusStore() {
         timestamp: `今天 ${nowTimeStr()}`,
         linkedEventId: options?.linkedEventId,
         linkedProjectId: options?.linkedProjectId,
+        linkedAgentId: options?.linkedAgentId,
         promotedToPublic: options?.promotedToPublic,
       };
       setAiGroupMessages((prev) => ({
@@ -2188,6 +2190,37 @@ export function useAgentNexusStore() {
       return newOppId;
     },
     [account, sendAiGroupMessage],
+  );
+
+  const publishAiGroupAgent = useCallback(
+    (zoneId: string, agentId: string, note: string, promoteToPublic: boolean) => {
+      const targetAgent = agents.find((a) => a.id === agentId);
+      if (!targetAgent) return '';
+      publishAgentToSpace(zoneId, agentId);
+      const cleanNote =
+        note.trim() || `${targetAgent.title}，已挂载至本社群，成员可直接发起协作或拉入项目群。`;
+      if (promoteToPublic) {
+        createCommunityPost({
+          zoneId,
+          type: 'agn_recommend',
+          title: `【Agents】${targetAgent.handle} · ${targetAgent.title}`,
+          content: cleanNote,
+          tags: ['Agents', targetAgent.runtimeAgent],
+          linkedAgentId: targetAgent.id,
+        });
+      }
+      sendAiGroupMessage(
+        zoneId,
+        `向社群挂载并分享了专业 Agent「${targetAgent.handle}」：${cleanNote}${promoteToPublic ? '（已同步推广至公共社区）' : '（社群成员可直接协作调用）'}`,
+        {
+          kind: 'agent_card',
+          linkedAgentId: targetAgent.id,
+          promotedToPublic: promoteToPublic,
+        },
+      );
+      return targetAgent.id;
+    },
+    [agents, createCommunityPost, publishAgentToSpace, sendAiGroupMessage],
   );
 
   const toggleRegisterCommunityEvent = useCallback((eventId: string, note?: string) => {
@@ -6926,6 +6959,7 @@ export function useAgentNexusStore() {
     sendAiGroupMessage,
     publishAiGroupEvent,
     publishAiGroupProject,
+    publishAiGroupAgent,
     managedSpaceGroupIdSeed,
     clearManagedSpaceGroupIdSeed: () => setManagedSpaceGroupIdSeed(null),
     openZoneProjectsCount,

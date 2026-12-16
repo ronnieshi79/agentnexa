@@ -191,6 +191,12 @@ interface UnifiedChatViewProps {
     },
     promoteToPublic: boolean,
   ) => string;
+  onPublishAiGroupAgent: (
+    zoneId: string,
+    agentId: string,
+    note: string,
+    promoteToPublic: boolean,
+  ) => string;
   onToggleRegisterEvent: (eventId: string, note?: string) => void;
   onClaimZoneProject: (oppId: string) => string;
   onOpenHumanDm: (expertId: string) => void;
@@ -286,6 +292,7 @@ export function UnifiedChatView({
   onSendAiGroupMessage,
   onPublishAiGroupEvent,
   onPublishAiGroupProject,
+  onPublishAiGroupAgent,
   onToggleRegisterEvent,
   onClaimZoneProject,
   onOpenHumanDm,
@@ -420,6 +427,8 @@ export function UnifiedChatView({
               messages={aiGroupMessages[activeGroupZone.id] || []}
               events={communityEvents}
               projects={zoneProjects}
+              allAgents={agents}
+              privateAgents={privateAgents}
               humanExperts={humanExperts}
               computeNodes={computeNodes}
               storageVolumes={storageVolumes}
@@ -427,9 +436,11 @@ export function UnifiedChatView({
               onSendMessage={onSendAiGroupMessage}
               onPublishEvent={onPublishAiGroupEvent}
               onPublishProject={onPublishAiGroupProject}
+              onPublishAgent={onPublishAiGroupAgent}
               onToggleRegisterEvent={onToggleRegisterEvent}
               onClaimProject={onClaimZoneProject}
               onSelectProjectChat={onSelectProjectChat}
+              onStartNegotiation={onStartNegotiation}
               onOpenHumanDm={onOpenHumanDm}
               onOpenManageGroup={onOpenManageGroup}
             />

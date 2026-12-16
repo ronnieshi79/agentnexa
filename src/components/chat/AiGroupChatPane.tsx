@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   ArrowUpRight,
+  Bot,
   Briefcase,
   Calendar,
   Check,
@@ -25,6 +26,7 @@ import type {
   CommunityResourceAccessLevel,
   CommunityZone,
   ComputeNode,
+  ExpertAgent,
   HumanExpert,
   MarketSkill,
   PublishCommunityEventInput,
@@ -43,6 +45,8 @@ interface AiGroupChatPaneProps {
   messages: AiGroupMessage[];
   events: CommunityEvent[];
   projects: ZoneProjectOpportunity[];
+  allAgents: ExpertAgent[];
+  privateAgents: ExpertAgent[];
   humanExperts: HumanExpert[];
   computeNodes: ComputeNode[];
   storageVolumes: StorageVolume[];
@@ -68,14 +72,21 @@ interface AiGroupChatPaneProps {
     },
     promoteToPublic: boolean,
   ) => string;
+  onPublishAgent: (
+    zoneId: string,
+    agentId: string,
+    note: string,
+    promoteToPublic: boolean,
+  ) => string;
   onToggleRegisterEvent: (eventId: string, note?: string) => void;
   onClaimProject: (oppId: string) => string;
   onSelectProjectChat: (projectId: string) => void;
+  onStartNegotiation: (agentId: string) => void;
   onOpenHumanDm: (expertId: string) => void;
   onOpenManageGroup?: (zoneId: string) => void;
 }
 
-type RightDrawerTab = 'activity' | 'infra' | 'members';
+type RightDrawerTab = 'activity' | 'agents' | 'infra' | 'members';
 
 const ROLE_LABELS: Record<SpaceMemberRole, string> = {
   owner: '主理层',
@@ -100,6 +111,8 @@ export function AiGroupChatPane({
   messages,
   events,
   projects,
+  allAgents,
+  privateAgents,
   humanExperts,
   computeNodes,
   storageVolumes,
@@ -107,9 +120,11 @@ export function AiGroupChatPane({
   onSendMessage,
   onPublishEvent,
   onPublishProject,
+  onPublishAgent,
   onToggleRegisterEvent,
   onClaimProject,
   onSelectProjectChat,
+  onStartNegotiation,
   onOpenHumanDm,
   onOpenManageGroup,
 }: AiGroupChatPaneProps) {
@@ -140,6 +155,12 @@ export function AiGroupChatPane({
   const [projSummary, setProjSummary] = useState('');
   const [projPromotePublic, setProjPromotePublic] = useState(false);
 
+  // Share Agent Modal
+  const [agentModalOpen, setAgentModalOpen] = useState(false);
+  const [selectedAgentId, setSelectedAgentId] = useState('');
+  const [agentNote, setAgentNote] = useState('');
+  const [agentPromotePublic, setAgentPromotePublic] = useState(false);
+
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const isPrincipal = Boolean(zone.createdByMe || zone.isCurrentUserPrincipal);
 
@@ -155,8 +176,27 @@ export function AiGroupChatPane({
     () => projects.filter((p) => p.zoneId === zone.id),
     [projects, zone.id],
   );
+  const zoneAgents = useMemo(
+    () => allAgents.filter((a) => a.listedZoneIds.includes(zone.id)),
+    [allAgents, zone.id],
+  );
+  const zoneExperts = useMemo(() => {
+    const suspendedSet = new Set(zone.suspendedExpertIds || []);
+    return humanExperts.filter(
+      (h) => h.zoneIds.includes(zone.id) && !suspendedSet.has(h.id) && !h.isCurrentUser,
+    );
+  }, [humanExperts, zone.id, zone.suspendedExpertIds]);
+  const shareableAgents = useMemo(() => {
+    const map = new Map<string, ExpertAgent>();
+    privateAgents.forEach((a) => map.set(a.id, a));
+    allAgents.forEach((a) => {
+      if (!map.has(a.id)) map.set(a.id, a);
+    });
+    return Array.from(map.values());
+  }, [allAgents, privateAgents]);
   const eventMap = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const agentMap = useMemo(() => new Map(allAgents.map((a) => [a.id, a])), [allAgents]);
 
   const pinnedAnnouncement = useMemo(() => {
     const announcements = messages.filter((m) => m.kind === 'announcement');
@@ -282,6 +322,22 @@ export function AiGroupChatPane({
     setProjectModalOpen(false);
   };
 
+  const openShareAgentModal = () => {
+    setSelectedAgentId(shareableAgents[0]?.id || '');
+    setAgentNote('');
+    setAgentPromotePublic(false);
+    setAgentModalOpen(true);
+  };
+
+  const handleSubmitAgent = (e: FormEvent) => {
+    e.preventDefault();
+    const targetId = selectedAgentId || shareableAgents[0]?.id;
+    if (!targetId) return;
+    onPublishAgent(zone.id, targetId, agentNote.trim(), agentPromotePublic);
+    setAgentNote('');
+    setAgentModalOpen(false);
+  };
+
   return (
     <div className="h-full w-full flex overflow-hidden bg-slate-50/40">
       {/* Main Conversation Column */}
@@ -383,6 +439,7 @@ export function AiGroupChatPane({
               const linkedProject = msg.linkedProjectId
                 ? projectMap.get(msg.linkedProjectId)
                 : undefined;
+              const linkedAgent = msg.linkedAgentId ? agentMap.get(msg.linkedAgentId) : undefined;
               const canDmSender =
                 Boolean(msg.senderExpertId) &&
                 msg.senderExpertId !== 'human_me' &&
@@ -543,6 +600,49 @@ export function AiGroupChatPane({
                         </div>
                       </div>
                     )}
+                    {/* Embedded Agent Card */}
+                    {linkedAgent && (
+                      <div className="mt-2 w-full max-w-md rounded-xl border border-slate-200 bg-white p-3.5 text-left">
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                              className="w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                              style={{ backgroundColor: linkedAgent.avatarAccent }}
+                            >
+                              {linkedAgent.avatarCode}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-semibold text-indigo-700 flex items-center gap-1">
+                                <Bot className="w-3.5 h-3.5" />
+                                <span>社群挂载 Agent · {linkedAgent.runtimeAgent}</span>
+                              </div>
+                              <div className="text-xs font-bold text-slate-950 truncate mt-0.5">
+                                {linkedAgent.handle} · {linkedAgent.name}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="font-mono tabular-nums text-xs font-bold text-slate-900 shrink-0">
+                            {formatUsd(linkedAgent.projectPriceUsd)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-1.5 line-clamp-2">
+                          {linkedAgent.title} · {linkedAgent.skills.slice(0, 3).join(' / ')}
+                        </p>
+                        <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                          <span className="truncate font-mono">
+                            {linkedAgent.defaultModel} · {linkedAgent.isOnlineForOrders ? '在线可调用' : '暂离'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onStartNegotiation(linkedAgent.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white shrink-0 cursor-pointer"
+                          >
+                            <span>咨询 / 协作</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -554,22 +654,30 @@ export function AiGroupChatPane({
         {/* Bottom Composer */}
         <div className="shrink-0 border-t border-slate-200/80 bg-white px-5 py-3 space-y-2.5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setEventModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
-              >
-                <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                <span>发布社群活动</span>
-              </button>
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => setProjectModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
               >
                 <Briefcase className="w-3.5 h-3.5 text-slate-600" />
-                <span>发布内部项目</span>
+                <span>发布项目</span>
+              </button>
+              <button
+                type="button"
+                onClick={openShareAgentModal}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+              >
+                <Bot className="w-3.5 h-3.5 text-indigo-600" />
+                <span>分享 Agent</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEventModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+              >
+                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                <span>发起活动</span>
               </button>
             </div>
 
@@ -615,11 +723,12 @@ export function AiGroupChatPane({
       {/* Toggleable Right Context Drawer */}
       {drawerOpen && (
         <aside className="hidden xl:flex w-80 shrink-0 border-l border-slate-200/80 bg-white flex-col h-full overflow-hidden">
-          <div className="shrink-0 px-4 pt-3 border-b border-slate-200/80 flex items-center gap-4">
+          <div className="shrink-0 px-3 pt-3 border-b border-slate-200/80 flex items-center gap-3 overflow-x-auto clean-scroll">
             {(
               [
-                { id: 'activity', label: '活动与项目' },
-                { id: 'infra', label: `共享设施 ${sharedInfra.length}` },
+                { id: 'activity', label: '项目活动' },
+                { id: 'agents', label: `Agents ${zoneAgents.length}` },
+                { id: 'infra', label: `设施 ${sharedInfra.length}` },
                 { id: 'members', label: `成员 ${sortedMembers.length || zone.memberCount}` },
               ] as { id: RightDrawerTab; label: string }[]
             ).map((t) => (
@@ -627,7 +736,7 @@ export function AiGroupChatPane({
                 key={t.id}
                 type="button"
                 onClick={() => setDrawerTab(t.id)}
-                className={`pb-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`pb-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   drawerTab === t.id
                     ? 'border-slate-900 text-slate-950'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -747,6 +856,117 @@ export function AiGroupChatPane({
                               </button>
                             )}
                           </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </>
+            )}
+
+            {drawerTab === 'agents' && (
+              <>
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold text-slate-900">社群挂载 Agents</h3>
+                    <button
+                      type="button"
+                      onClick={openShareAgentModal}
+                      className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                    >
+                      + 分享
+                    </button>
+                  </div>
+                  {zoneAgents.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-400 text-center">
+                      暂未挂载社群 Agent，点击上方「+ 分享」引入可用 Agent
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {zoneAgents.map((agent) => (
+                        <div
+                          key={agent.id}
+                          className="rounded-lg border border-slate-200/80 p-3 space-y-1.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-6 h-6 rounded-md inline-flex items-center justify-center text-[10px] font-bold text-white shrink-0"
+                                style={{ backgroundColor: agent.avatarAccent }}
+                              >
+                                {agent.avatarCode}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-slate-900 truncate">
+                                  {agent.handle}
+                                </div>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {agent.runtimeAgent} · {agent.defaultModel}
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[10.5px] font-medium shrink-0 ${
+                                agent.isOnlineForOrders ? 'text-emerald-700' : 'text-slate-400'
+                              }`}
+                            >
+                              {agent.isOnlineForOrders ? '在线' : '暂离'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-600 line-clamp-1">
+                            {agent.title}
+                          </div>
+                          <div className="pt-1 flex items-center justify-between">
+                            <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                              {formatUsd(agent.projectPriceUsd)}/项
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onStartNegotiation(agent.id)}
+                              className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                            >
+                              咨询合作 →
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold text-slate-900">接单 FDE / AIBuilder</h3>
+                    <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                      {zoneExperts.length} 位
+                    </span>
+                  </div>
+                  {zoneExperts.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-400 text-center">
+                      暂无挂牌接单成员
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {zoneExperts.map((exp) => (
+                        <div
+                          key={exp.id}
+                          className="rounded-lg border border-slate-200/80 p-2.5 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 truncate">
+                              {exp.name}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {exp.title}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onOpenHumanDm(exp.id)}
+                            className="text-[11px] font-semibold text-blue-700 hover:underline shrink-0 cursor-pointer"
+                          >
+                            1v1 私聊
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -1136,6 +1356,74 @@ export function AiGroupChatPane({
               value={projSummary}
               onChange={(e) => setProjSummary(e.target.value)}
               placeholder="说明目标交付物、技术栈或复用社群共享算力要求..."
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:bg-white focus:outline-none"
+            />
+          </div>
+        </div>
+      </ModalShell>
+
+      {/* Modal: Share Agent to AI Group */}
+      <ModalShell
+        open={agentModalOpen}
+        onClose={() => setAgentModalOpen(false)}
+        icon={<Bot className="w-4 h-4 text-indigo-600" />}
+        title={`在「${zone.name}」分享社群 Agent`}
+        subtitle="将你的自建或推荐 Agent 挂载到本社群对话流，成员可直接发起咨询或接入项目协作"
+        maxWidthClass="max-w-md"
+        onSubmit={handleSubmitAgent}
+        footer={
+          <>
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={agentPromotePublic}
+                onChange={(e) => setAgentPromotePublic(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+              />
+              <span>同步推广至公共社区</span>
+            </label>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAgentModalOpen(false)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={shareableAgents.length === 0}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer"
+              >
+                分享到社群
+              </button>
+            </div>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700">选择要分享的 Agent *</label>
+            <select
+              value={selectedAgentId}
+              onChange={(e) => setSelectedAgentId(e.target.value)}
+              className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+            >
+              {shareableAgents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.handle} · {agent.name}（{agent.runtimeAgent}）
+                  {agent.ownership === 'private' ? ' [自建]' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700">推荐说明 / 适用场景（可选）</label>
+            <textarea
+              rows={3}
+              value={agentNote}
+              onChange={(e) => setAgentNote(e.target.value)}
+              placeholder="例如：已完成社群沙箱压测，适合自动处理 PR Review 与接口契约验收，社群成员优先排期..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:bg-white focus:outline-none"
             />
           </div>
