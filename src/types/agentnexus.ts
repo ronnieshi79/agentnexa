@@ -1,11 +1,6 @@
 export type NavViewId = 'chat' | 'artifacts' | 'team' | 'community';
 
 export type CommunityHubTab =
-  | 'service_products'
-  | 'service_agents'
-  | 'service_humans'
-  | 'service_projects'
-  | 'service_events'
   | 'social_all'
   | 'social_following'
   | 'social_mine'
@@ -739,6 +734,36 @@ export interface PublishCommunityProductInput {
   sourceZoneId?: string;
   highlights?: string[];
   creatorTags?: string[];
+}
+
+export type SponsoredSlotKind =
+  | 'product'
+  | 'service'
+  | 'agent'
+  | 'project'
+  | 'event'
+  | 'discussion';
+
+export interface CommunitySponsoredSlot {
+  id: string;
+  title: string;
+  subtitle: string;
+  kind: SponsoredSlotKind;
+  promoterName: string;
+  bidCnyPerDay: number;
+  impressionsLabel: string;
+  linkedPostId: string;
+  linkedZoneId?: string;
+  linkedExpertId?: string;
+  linkedAgentId?: string;
+  createdAt: string;
+}
+
+export interface CreateSponsoredBidInput {
+  linkedPostId: string;
+  title?: string;
+  subtitle?: string;
+  bidCnyPerDay: number;
 }
 
 export interface AiGroupMessage {

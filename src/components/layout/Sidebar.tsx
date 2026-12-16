@@ -576,7 +576,7 @@ export function Sidebar({
       id: 'community',
       label: '社区',
       icon: Compass,
-      tooltip: '社区 · FDE / AIBuilder / OPC 协作与服务市场',
+      tooltip: '公共社区 · 产品、服务、Agents、项目与开放动态',
     },
   ];
 

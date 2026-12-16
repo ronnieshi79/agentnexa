@@ -71,7 +71,7 @@ export default function App() {
     if (store.activeView === 'community') {
       return [
         {
-          label: 'AgentNexus 公共社区',
+          label: 'OPC · FDE · AIBuilder 等 AI 原住民交流合作社区',
           onClick:
             store.activeCommunityTab !== 'social_all'
               ? () => store.setActiveCommunityTab('social_all')
@@ -433,7 +433,6 @@ export default function App() {
             <CommunityHubView
               activeTab={store.activeCommunityTab}
               onChangeTab={store.setActiveCommunityTab}
-              zones={store.joinedZones}
               allZones={store.zones}
               activeZone={store.activeZone}
               joinedZoneIds={store.joinedZoneIds}
@@ -441,36 +440,21 @@ export default function App() {
               onApplyToJoinZone={store.applyToJoinZone}
               onEnterAiGroupChat={store.openAiGroupChat}
               onOpenHumanDm={store.openHumanDm}
-              workspace={store.activeWorkspace}
-              workspaces={store.workspaces}
               allAgents={store.agents}
-              marketplaceAgents={store.marketplaceAgents}
               privateAgents={store.privateAgents}
               humanExperts={store.humanExperts}
-              agentLeases={store.agentLeases}
-              teamExperts={store.teamExperts}
-              hiredIds={store.hiredIds}
-              dmHistories={store.dmHistories}
-              dmBusyAgentId={store.dmBusyAgentId}
-              dmError={store.dmError}
-              categorySeed={store.marketCategorySeed}
               zoneProjects={store.zoneProjects}
               communityEvents={store.communityEvents}
               communityPosts={store.communityPosts}
               communityProducts={store.communityProducts}
+              sponsoredSlots={store.sponsoredSlots}
+              onCreateSponsoredBid={store.createSponsoredBid}
+              topicSeed={store.communityTopicSeed}
+              onClearTopicSeed={store.clearCommunityTopicSeed}
               followedEntityKeys={store.followedEntityKeys}
               zoneSeed={store.discoverZoneSeed}
               onSelectZone={store.setActiveZoneId}
-              onClearDmError={store.clearDmError}
-              onSendDm={store.sendDirectMessage}
               onStartNegotiation={(agentId) => store.startOrOpenNegotiation(agentId, true)}
-              onLeaseAgent={store.leaseAgent}
-              onInviteTeamExpert={store.inviteTeamExpert}
-              onSavePrivateAgent={store.savePrivateAgent}
-              onClearCategorySeed={store.clearMarketCategorySeed}
-              onHire={store.hireAgent}
-              onRelease={store.releaseAgent}
-              onJumpToMountPrivate={store.jumpToMountPrivateAgent}
               onClearZoneSeed={store.clearDiscoverZoneSeed}
               onToggleJoinZone={store.toggleJoinZone}
               onToggleFollowEntity={store.toggleFollowEntity}

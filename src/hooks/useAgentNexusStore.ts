@@ -20,6 +20,7 @@ import {
   INITIAL_PROJECT_PIPELINES,
   INITIAL_SETTLEMENTS,
   INITIAL_SPACE_APPLICATIONS,
+  INITIAL_SPONSORED_SLOTS,
   INITIAL_STORAGE_VOLUMES,
   INITIAL_TASKS,
   INITIAL_TASK_SESSIONS,
@@ -87,10 +88,12 @@ import type {
   CommunityResourceAccessLevel,
   CommunityResourceGrant,
   CommunityResourceKind,
+  CommunitySponsoredSlot,
   CommunityTierEntitlementPolicy,
   CommunityZone,
   ComputeNode,
   ConversationInteractionMode,
+  CreateSponsoredBidInput,
   DirectMessage,
   ExpertAgent,
   ExpertRelationType,
@@ -119,6 +122,7 @@ import type {
   SpaceJoinApplication,
   SpaceMember,
   SpaceMemberRole,
+  SponsoredSlotKind,
   StorageBillingMode,
   StorageVolume,
   TaskSessionMessage,
@@ -293,6 +297,11 @@ export function useAgentNexusStore() {
   const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>(INITIAL_COMMUNITY_POSTS);
   const [communityProducts, setCommunityProducts] = useState<CommunityProduct[]>(
     INITIAL_COMMUNITY_PRODUCTS,
+  );
+  const [sponsoredSlots, setSponsoredSlots] =
+    useState<CommunitySponsoredSlot[]>(INITIAL_SPONSORED_SLOTS);
+  const [communityTopicSeed, setCommunityTopicSeed] = useState<'all' | CommunityPostType | null>(
+    null,
   );
   const [aiGroupMessages, setAiGroupMessages] = useState<Record<string, AiGroupMessage[]>>(
     INITIAL_AI_GROUP_MESSAGES,
@@ -626,9 +635,10 @@ export function useAgentNexusStore() {
   }, []);
 
   const openCommunityService = useCallback(
-    (zoneId?: string, subTab: CommunityHubTab = 'service_agents') => {
+    (zoneId?: string, topic: 'all' | CommunityPostType = 'product') => {
       if (zoneId) setActiveZoneId(zoneId);
-      setActiveCommunityTab(subTab);
+      setActiveCommunityTab('social_all');
+      setCommunityTopicSeed(topic);
       setCommunityOverlayMode(null);
       setActiveView('community');
     },
@@ -672,10 +682,70 @@ export function useAgentNexusStore() {
 
   const openMarketForZone = useCallback((zoneId: string) => {
     setActiveZoneId(zoneId);
-    setActiveCommunityTab('service_agents');
+    setActiveCommunityTab('social_all');
+    setCommunityTopicSeed('agn_recommend');
     setCommunityOverlayMode(null);
     setActiveView('community');
   }, []);
+
+  const createSponsoredBid = useCallback(
+    (input: CreateSponsoredBidInput) => {
+      const targetPost = communityPosts.find((p) => p.id === input.linkedPostId);
+      if (!targetPost) return '';
+      const bid = Math.max(99, Math.round(input.bidCnyPerDay || 299));
+      const kindMap: Record<CommunityPostType, SponsoredSlotKind> = {
+        product: 'product',
+        service_promo: 'service',
+        agn_recommend: 'agent',
+        project: 'project',
+        event: 'event',
+        discussion: 'discussion',
+        announcement: 'discussion',
+      };
+      const cleanTitle = input.title?.trim() || targetPost.title;
+      const cleanSubtitle =
+        input.subtitle?.trim() || targetPost.content.slice(0, 44);
+      const promoterName = (
+        targetPost.authorEntityType === 'agent'
+          ? targetPost.authorOwnerName || targetPost.authorName
+          : targetPost.authorName
+      )
+        .replace(/（我）$/, '')
+        .trim();
+      const id = `bid_${Date.now().toString().slice(-6)}`;
+      const nextSlot: CommunitySponsoredSlot = {
+        id,
+        title: cleanTitle,
+        subtitle: cleanSubtitle,
+        kind: kindMap[targetPost.type] || 'discussion',
+        promoterName,
+        bidCnyPerDay: bid,
+        impressionsLabel: '刚上线 · 实时竞价中',
+        linkedPostId: targetPost.id,
+        linkedZoneId: targetPost.zoneId,
+        linkedAgentId: targetPost.linkedAgentId,
+        linkedExpertId: targetPost.linkedExpertId,
+        createdAt: '刚刚',
+      };
+      setSponsoredSlots((prev) => {
+        const filtered = prev.filter((s) => s.linkedPostId !== targetPost.id);
+        return [nextSlot, ...filtered].sort((a, b) => b.bidCnyPerDay - a.bidCnyPerDay);
+      });
+      setAuditLogs((prev) => [
+        {
+          id: `aud_bid_${Date.now()}`,
+          category: 'general',
+          title: `已提交内容竞价投流：${cleanTitle.slice(0, 22)}`,
+          detail: `日出价 ¥${bid}/天 · 已按出价更新左侧竞价榜排名`,
+          severity: 'success',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+      return id;
+    },
+    [communityPosts],
+  );
 
   const createProjectArtifact = useCallback(
     (input: CreateArtifactInput) => {
@@ -4749,7 +4819,8 @@ export function useAgentNexusStore() {
 
   const jumpToMarketWithCategory = useCallback((category: 'all' | AgentCategory) => {
     setMarketCategorySeed(category);
-    setActiveCommunityTab('service_agents');
+    setActiveCommunityTab('social_all');
+    setCommunityTopicSeed('agn_recommend');
     setActiveView('community');
   }, []);
 
@@ -6844,6 +6915,10 @@ export function useAgentNexusStore() {
     zoneProjects,
     communityPosts,
     communityProducts,
+    sponsoredSlots,
+    createSponsoredBid,
+    communityTopicSeed,
+    clearCommunityTopicSeed: () => setCommunityTopicSeed(null),
     aiGroupMessages,
     publishCommunityProduct,
     toggleUpvoteProduct,

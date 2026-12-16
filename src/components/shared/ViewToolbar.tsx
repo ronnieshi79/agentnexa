@@ -58,16 +58,18 @@ export function WorkspacePrimaryRail({
   children,
   footer,
   showBackdrop = true,
+  widthClass = 'w-[184px]',
 }: {
   ariaLabel: string;
   children: ReactNode;
   footer?: ReactNode;
   showBackdrop?: boolean;
+  widthClass?: string;
 }) {
   return (
     <aside
       aria-label={ariaLabel}
-      className="hidden @[760px]/shell:flex flex-col w-[184px] shrink-0 bg-transparent overflow-y-auto clean-scroll pt-4 pb-6"
+      className={`hidden @[760px]/shell:flex flex-col ${widthClass} shrink-0 bg-transparent overflow-y-auto clean-scroll pt-4 pb-6`}
     >
       <div className="space-y-3">{children}</div>
       {showBackdrop && <RailBrandBackdrop />}

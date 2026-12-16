@@ -196,10 +196,10 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
           <div>
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-900">
-                TA 主理 / 关联的私域 AI 社群
+                TA 运营的私域 AI 社群
               </span>
               <span className="text-[11px] text-slate-400">
-                公域交流引流 · 私域共享基建与深度合作
+                公域发现交流 · 私域共享基建与深度合作
               </span>
             </div>
 

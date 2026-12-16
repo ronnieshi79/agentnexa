@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  ArrowUpRight,
   Bookmark,
   Briefcase,
   CalendarDays,
@@ -19,10 +18,7 @@ import {
   Reply,
   Rocket,
   Send,
-  ShieldCheck,
   Sparkles,
-  Store,
-  Trophy,
   UserCheck,
   UserPlus,
   Users,
@@ -122,15 +118,14 @@ interface CommunityDiscoverViewProps {
   onToggleFeatureProject?: (projectId: string) => void;
   onToggleFeatureEvent?: (eventId: string) => void;
   onStartNegotiation: (agentId: string) => void;
-  onJumpToZoneMarket: (zoneId: string) => void;
-  onJumpToMarketProducts?: () => void;
-  onJumpToMarketProjects?: () => void;
-  onJumpToMarketEvents?: () => void;
   onJumpToKanban: (projectId?: string) => void;
   onOpenHumanDm?: (expertId: string) => void;
   communityProducts?: CommunityProduct[];
   onPublishProduct?: (input: PublishCommunityProductInput) => string;
   onToggleUpvoteProduct?: (productId: string) => void;
+  topicSeed?: 'all' | CommunityPostType | null;
+  onClearTopicSeed?: () => void;
+  focusPostSignal?: { postId: string; seq: number } | null;
   onInspectCreatorGroup?: (target: CreatorPreviewTarget) => void;
   unifiedPublicMode?: boolean;
   embeddedMode?: boolean;
@@ -185,8 +180,6 @@ const POST_TYPE_META: Record<
     icon: Megaphone,
   },
 };
-
-const CREATOR_TAG_FILTERS = ['全部', 'AIBuilder', 'FDE 专家', 'OPC 主理人', 'AI 媒体', '社群主理人'];
 
 const SERVICE_MODE_LABELS: Record<ServiceMode, string> = {
   'pure-agent': '纯 Agent 租用',
@@ -246,14 +239,14 @@ export function CommunityDiscoverView({
   onToggleFeatureProject,
   onToggleFeatureEvent,
   onStartNegotiation,
-  onJumpToMarketProducts,
-  onJumpToMarketProjects,
-  onJumpToMarketEvents,
   onJumpToKanban,
   onOpenHumanDm,
   communityProducts = [],
   onPublishProduct,
   onToggleUpvoteProduct,
+  topicSeed,
+  onClearTopicSeed,
+  focusPostSignal,
   onInspectCreatorGroup,
   unifiedPublicMode = true,
   embeddedMode = false,
@@ -269,11 +262,9 @@ export function CommunityDiscoverView({
     onChangeFeedScope?.(next);
   };
   const [topicFilter, setTopicFilter] = useState<'all' | CommunityPostType>('all');
-  const [creatorTagFilter, setCreatorTagFilter] = useState<string>('全部');
   const [favoritesSubFilter, setFavoritesSubFilter] = useState<'all' | 'bookmarks' | 'likes'>('all');
   const [commentsSubFilter, setCommentsSubFilter] = useState<MyCommentsFilter>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
-  const [rankingTab, setRankingTab] = useState<'posts' | 'users'>('posts');
   const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
   const [replyTargets, setReplyTargets] = useState<
     Record<string, { commentId: string; authorName: string } | null>
@@ -370,6 +361,13 @@ export function CommunityDiscoverView({
       onClearZoneSeed();
     }
   }, [onClearZoneSeed, onSelectZone, zoneSeed, zones]);
+
+  useEffect(() => {
+    if (topicSeed) {
+      setTopicFilter(topicSeed);
+      onClearTopicSeed?.();
+    }
+  }, [onClearTopicSeed, topicSeed]);
 
   const activeCommunity = activeZone;
 
@@ -513,13 +511,6 @@ export function CommunityDiscoverView({
     const q = searchKeyword.trim().toLowerCase();
     const filtered = scopeBasePosts.filter((p) => {
       if (topicFilter !== 'all' && p.type !== topicFilter) return false;
-      if (creatorTagFilter !== '全部') {
-        const postTags = [...(p.creatorTags || []), p.authorRole || '', ...p.tags];
-        const matched = postTags.some((t) =>
-          t.toLowerCase().includes(creatorTagFilter.replace(' 专家', '').replace(' 主理人', '').toLowerCase()),
-        );
-        if (!matched) return false;
-      }
       if (!q) return true;
       const haystack = [
         p.title,
@@ -534,8 +525,15 @@ export function CommunityDiscoverView({
         .toLowerCase();
       return haystack.includes(q);
     });
+    if (unifiedPublicMode) {
+      // Public community is purely algorithm-driven by engagement heat (no manual pinning)
+      return [...filtered].sort(
+        (a, b) =>
+          b.likes * 2 + b.comments.length * 5 - (a.likes * 2 + a.comments.length * 5),
+      );
+    }
     return [...filtered].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-  }, [creatorTagFilter, scopeBasePosts, searchKeyword, topicFilter]);
+  }, [scopeBasePosts, searchKeyword, topicFilter, unifiedPublicMode]);
 
   const communityOpenProjects = useMemo(
     () =>
@@ -553,34 +551,6 @@ export function CommunityDiscoverView({
       )
       .slice(0, 6);
   }, [zonePosts]);
-
-  const zoneMarketServiceCount = useMemo(() => {
-    if (unifiedPublicMode) {
-      return (
-        communityProducts.length +
-        allAgents.filter((a) => a.isListedInMarket).length +
-        humanExperts.length
-      );
-    }
-    const agentCnt = allAgents.filter(
-      (a) => a.isListedInMarket && a.listedZoneIds.includes(activeCommunity.id),
-    ).length;
-    const projCnt = zoneProjects.filter(
-      (p) => p.zoneId === activeCommunity.id && Boolean(p.featuredInMarket),
-    ).length;
-    const eventCnt = communityEvents.filter(
-      (ev) => ev.zoneId === activeCommunity.id && Boolean(ev.featuredInMarket),
-    ).length;
-    return agentCnt + projCnt + eventCnt;
-  }, [
-    activeCommunity.id,
-    allAgents,
-    communityEvents,
-    communityProducts.length,
-    humanExperts.length,
-    unifiedPublicMode,
-    zoneProjects,
-  ]);
 
   const activeUserRankings = useMemo(() => {
     type RankedUser = {
@@ -659,7 +629,8 @@ export function CommunityDiscoverView({
         entry.postsCount += 1;
         entry.likesReceived += p.likes;
         entry.interactionsCount += p.comments.length;
-        entry.activityScore += 32 + p.likes * 2 + p.comments.length * 4 + (p.pinned ? 15 : 0);
+        entry.activityScore +=
+          32 + p.likes * 2 + p.comments.length * 4 + (!unifiedPublicMode && p.pinned ? 15 : 0);
       } else if (p.authorOwnerName) {
         // Credit principal/owner modestly for maintaining active AGN contribution
         const entry = ensureEntry(
@@ -766,7 +737,7 @@ export function CommunityDiscoverView({
         title: postTitle.trim() || postBody.trim().slice(0, 32),
         content: postBody.trim() || postTitle.trim(),
         tags: ['FDE/AIBuilder 服务', '项目承接'],
-        creatorTags: ['AIBuilder', '社群主理人'],
+        creatorTags: ['AIBuilder', 'FDE 专家'],
         linkedExpertId: 'human_me',
       });
     } else if (composerMode === 'project') {
@@ -865,17 +836,23 @@ export function CommunityDiscoverView({
     }, 2400);
   };
 
+  useEffect(() => {
+    if (focusPostSignal?.postId) {
+      handleFocusPost(focusPostSignal.postId, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusPostSignal?.seq]);
+
   const socialChannels: {
     id: SocialFeedScope;
     label: string;
     icon: typeof Flame;
-    count: number;
   }[] = [
-    { id: 'all', label: '全部动态', icon: Flame, count: zonePosts.length },
-    { id: 'following', label: '我的关注', icon: UserCheck, count: followingCountInScope },
-    { id: 'mine', label: '我的发布', icon: FileText, count: myPublishedCount },
-    { id: 'favorites', label: '收藏点赞', icon: Bookmark, count: favoritesPostsCount },
-    { id: 'comments', label: '我的评论', icon: MessageSquare, count: myCommentInteractions.length },
+    { id: 'all', label: '全部动态', icon: Flame },
+    { id: 'following', label: '我的关注', icon: UserCheck },
+    { id: 'mine', label: '我的发布', icon: FileText },
+    { id: 'favorites', label: '收藏点赞', icon: Bookmark },
+    { id: 'comments', label: '我的评论', icon: MessageSquare },
   ];
 
   const showInlineComposer =
@@ -902,7 +879,6 @@ export function CommunityDiscoverView({
                   variant="primary"
                   disabled={!hasAccess}
                   label={item.label}
-                  count={item.count}
                   icon={
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
@@ -942,16 +918,13 @@ export function CommunityDiscoverView({
                   >
                     <Icon className="w-3.5 h-3.5" />
                     <span>{item.label}</span>
-                    <span className="text-[10px] font-mono tabular-nums opacity-75">
-                      {item.count}
-                    </span>
                   </button>
                 );
               })}
             </div>
           )}
 
-          {/* CENTER FEED + RIGHT COMMUNITY OVERVIEW/RANKING RAIL (Flush Top-Aligned) */}
+          {/* CENTER FEED + RIGHT PURE ORGANIC RAIL (Flush Top-Aligned) */}
           <div className="flex flex-col @[740px]:flex-row gap-4 @[880px]:gap-5 items-start">
             {/* MAIN COMMUNITY FEED STREAM */}
             <div className="flex-1 min-w-0 w-full space-y-3.5">
@@ -1023,28 +996,6 @@ export function CommunityDiscoverView({
                         feedScope === 'comments' ? '搜索评论或原帖...' : '搜索动态、产品、创作者...'
                       }
                     />
-                    {unifiedPublicMode && feedScope !== 'comments' && (
-                      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-100 bg-slate-50/40 px-5 py-2 text-[11px]">
-                        <span className="shrink-0 text-slate-400">创作者身份：</span>
-                        {CREATOR_TAG_FILTERS.map((tag) => {
-                          const active = creatorTagFilter === tag;
-                          return (
-                            <button
-                              key={tag}
-                              type="button"
-                              onClick={() => setCreatorTagFilter(tag)}
-                              className={`shrink-0 rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                                active
-                                  ? 'bg-slate-900 text-white'
-                                  : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-900'
-                              }`}
-                            >
-                              {tag}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
                   </>
                 )}
 
@@ -1203,7 +1154,7 @@ export function CommunityDiscoverView({
                             className={`px-5 py-5 space-y-3 transition-colors ${
                               isHighlighted
                                 ? 'bg-blue-50/40'
-                                : post.pinned
+                                : !unifiedPublicMode && post.pinned
                                   ? 'bg-slate-50/45'
                                   : 'bg-white'
                             }`}
@@ -1273,7 +1224,7 @@ export function CommunityDiscoverView({
                                         </span>
                                       </div>
                                       <div className="text-xs text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 font-normal">
-                                        {post.pinned && (
+                                        {!unifiedPublicMode && post.pinned && (
                                           <>
                                             <span
                                               title={
@@ -1441,16 +1392,6 @@ export function CommunityDiscoverView({
                                   </div>
 
                                   <div className="flex items-center gap-2 shrink-0">
-                                    {linkedProj.featuredInMarket && onJumpToMarketProjects && (
-                                      <button
-                                        type="button"
-                                        onClick={onJumpToMarketProjects}
-                                        className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-semibold text-indigo-700 cursor-pointer whitespace-nowrap"
-                                      >
-                                        <span>市场详情</span>
-                                        <ArrowUpRight className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
                                     {(linkedProj.direction === 'published_by_me' ||
                                       linkedProj.status === 'claimed') && (
                                       <button
@@ -1567,14 +1508,22 @@ export function CommunityDiscoverView({
                                       </span>
                                     </button>
                                   )}
-                                  {onJumpToMarketProducts && (
+                                  {onInspectCreatorGroup && (linkedProduct.sourceZoneId || linkedProduct.creatorExpertId) && (
                                     <button
                                       type="button"
-                                      onClick={onJumpToMarketProducts}
+                                      onClick={() =>
+                                        onInspectCreatorGroup({
+                                          creatorName: linkedProduct.creatorName,
+                                          creatorHandle: linkedProduct.creatorHandle,
+                                          creatorTags: linkedProduct.creatorTags,
+                                          expertId: linkedProduct.creatorExpertId,
+                                          zoneId: linkedProduct.sourceZoneId,
+                                        })
+                                      }
                                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
                                     >
-                                      <span>产品详情</span>
-                                      <ArrowUpRight className="w-3.5 h-3.5" />
+                                      <Users className="w-3.5 h-3.5" />
+                                      <span>私域社群</span>
                                     </button>
                                   )}
                                 </div>
@@ -1639,7 +1588,6 @@ export function CommunityDiscoverView({
                                 onToggleRegisterEvent={(eventId) =>
                                   onToggleRegisterEvent?.(eventId)
                                 }
-                                onJumpToMarketEvents={onJumpToMarketEvents}
                               />
                             )}
 
@@ -1828,227 +1776,37 @@ export function CommunityDiscoverView({
               </div>
             </div>
 
-            {/* COLUMN 3 (RIGHT): Unified Public AI Community Overview & Creator Private AI 社群 Funnel */}
-            <aside className="w-full @[740px]:w-[256px] @[880px]:w-[276px] shrink-0 space-y-3.5 @[740px]:sticky @[740px]:top-4">
-              <section className="rounded-xl bg-white border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] p-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className="w-8 h-8 rounded-lg text-xs font-semibold text-white inline-flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: unifiedPublicMode ? '#0f172a' : activeCommunity.accentColor }}
-                    >
-                      {unifiedPublicMode ? 'AI' : activeCommunity.shortCode}
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="text-[14px] font-semibold text-slate-950 truncate">
-                        {unifiedPublicMode ? 'AgentNexus 公共社区' : activeCommunity.name}
-                      </h2>
-                      <div className="text-xs text-slate-400 flex items-center gap-1.5">
-                        <span>{unifiedPublicMode ? '开放公域广场' : activeCommunity.typeLabel}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums inline-flex items-center gap-1">
-                          <Users className="w-3 h-3" />
-                          {unifiedPublicMode ? '3,860+' : activeCommunity.memberCount}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {unifiedPublicMode
-                    ? '开放的 AI 原生公域广场：自由发布产品推广、Agents、FDE/AIBuilder 服务与项目招募；点击创作者可直达其私域 AI 社群深度协作。'
-                    : activeCommunity.tagline}
-                </p>
-
-                <div className="grid grid-cols-3 divide-x divide-slate-100 pt-3 border-t border-slate-100 text-center">
-                  <div className="px-1">
-                    <div className="text-[14px] font-semibold font-mono tabular-nums text-slate-900">
-                      {zonePosts.length}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">动态</div>
-                  </div>
-                  <div className="px-1">
-                    <div className="text-[14px] font-semibold font-mono tabular-nums text-slate-900">
-                      {communityProducts.length}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">产品</div>
-                  </div>
-                  <div className="px-1">
-                    <div className="text-[14px] font-semibold font-mono tabular-nums text-slate-900">
-                      {zoneMarketServiceCount}
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">服务</div>
-                  </div>
-                </div>
-
-                {unifiedPublicMode && onInspectCreatorGroup && privateZones.length > 0 && (
-                  <div className="pt-3 border-t border-slate-100 space-y-2">
-                    <div className="text-[11px] font-semibold text-slate-500">
-                      主理人私域 AI 社群推荐
-                    </div>
-                    <div className="space-y-1.5">
-                      {privateZones.slice(0, 4).map((pz) => (
-                        <button
-                          key={pz.id}
-                          type="button"
-                          onClick={() =>
-                            onInspectCreatorGroup({
-                              creatorName: pz.principalName,
-                              zoneId: pz.id,
-                            })
-                          }
-                          className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="w-6 h-6 rounded-md text-[10px] font-bold text-white inline-flex items-center justify-center shrink-0"
-                              style={{ backgroundColor: pz.accentColor }}
-                            >
-                              {pz.shortCode}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-xs font-medium text-slate-800 truncate">
-                                {pz.name}
-                              </div>
-                              <div className="text-[10.5px] text-slate-400 truncate">
-                                主理：{pz.principalName} · {pz.memberCount}人
-                              </div>
-                            </div>
-                          </div>
-                          <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              {/* Invariant Activity Leaderboard: Trending Posts & Active Members */}
-              <section className="rounded-xl bg-white border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[13px] font-semibold text-slate-900 flex items-center gap-1.5">
-                    <Trophy className="w-3.5 h-3.5 text-slate-400" />
-                    <span>活跃排行</span>
+            {/* COLUMN 3 (RIGHT): Borderless Pure Organic Discovery (Hot Posts + Active Users, unified with left rail) */}
+            <aside className="w-full @[740px]:w-[252px] @[880px]:w-[268px] shrink-0 space-y-5 @[740px]:sticky @[740px]:top-4 pt-1">
+              {/* Organic Hot Posts Ranking (Borderless) */}
+              <section className="space-y-2">
+                <div className="px-2 flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-700 tracking-wide">
+                    <Flame className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>热门动态</span>
                   </h3>
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/90 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setRankingTab('posts')}
-                      className={`px-2 py-0.5 rounded-md font-medium cursor-pointer transition-colors ${
-                        rankingTab === 'posts'
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      热帖
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRankingTab('users')}
-                      className={`px-2 py-0.5 rounded-md font-medium cursor-pointer transition-colors ${
-                        rankingTab === 'users'
-                          ? 'bg-white text-slate-900 shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      成员
-                    </button>
-                  </div>
+                  <span className="text-[11px] text-slate-400">按赞评热度</span>
                 </div>
 
-                {rankingTab === 'users' ? (
-                  activeUserRankings.length === 0 ? (
-                    <p className="text-xs text-slate-400">暂无活跃记录。</p>
-                  ) : (
-                    <div className="space-y-3">
-                      {activeUserRankings.map((member, index) => {
-                        const rank = index + 1;
-                        const isFollowed = followedSet.has(member.key);
-                        const rankCls =
-                          rank === 1
-                            ? 'text-amber-600 font-semibold'
-                            : rank <= 3
-                              ? 'text-slate-700 font-semibold'
-                              : 'text-slate-400 font-normal';
-                        return (
-                          <div
-                            key={member.key}
-                            className="flex items-center justify-between gap-2 text-xs"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={`w-4 text-center text-xs font-mono tabular-nums shrink-0 ${rankCls}`}
-                              >
-                                {rank}
-                              </span>
-                              <EntityAvatar
-                                kind="human"
-                                code={member.avatarCode}
-                                accent={member.avatarAccent}
-                                size="sm"
-                              />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1 min-w-0">
-                                  <span className="font-medium text-slate-900 truncate text-[13px]">
-                                    {member.name}
-                                  </span>
-                                  {member.isPrincipal && (
-                                    <span className="text-slate-400 text-[10px] shrink-0">
-                                      · 主理
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-[11px] text-slate-400 truncate font-mono tabular-nums">
-                                  {member.postsCount > 0 ? `${member.postsCount} 帖` : member.role}
-                                  {' · '}
-                                  热度 {member.activityScore}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="shrink-0">
-                              {member.isSelf ? (
-                                <span className="text-[11px] text-slate-400">本人</span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => onToggleFollowEntity(member.key)}
-                                  title={isFollowed ? '已关注（点击取消）' : `关注 ${member.name}`}
-                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors whitespace-nowrap ${
-                                    isFollowed
-                                      ? 'bg-slate-100 text-slate-500 hover:bg-slate-200/70'
-                                      : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                                  }`}
-                                >
-                                  <span>{isFollowed ? '已关注' : '+ 关注'}</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )
-                ) : trendingPostsRanking.length === 0 ? (
-                  <p className="text-xs text-slate-400">暂无热门动态。</p>
+                {trendingPostsRanking.length === 0 ? (
+                  <p className="px-2 text-xs text-slate-400">暂无热门动态。</p>
                 ) : (
-                  <div className="space-y-3">
-                    {trendingPostsRanking.map((p, index) => {
+                  <div className="space-y-0.5">
+                    {trendingPostsRanking.map((post, index) => {
                       const rank = index + 1;
+                      const heatScore = post.likes * 2 + post.comments.length * 5;
                       const rankCls =
                         rank === 1
-                          ? 'text-amber-600 font-semibold'
+                          ? 'text-amber-600 font-bold'
                           : rank <= 3
-                            ? 'text-slate-700 font-semibold'
+                            ? 'text-slate-800 font-semibold'
                             : 'text-slate-400 font-normal';
-                      const typeInfo = POST_TYPE_META[p.type] || POST_TYPE_META.discussion;
                       return (
                         <button
-                          key={p.id}
+                          key={post.id}
                           type="button"
-                          onClick={() => handleFocusPost(p.id, false)}
-                          className="w-full text-left flex items-start gap-2 text-xs group cursor-pointer"
+                          onClick={() => handleFocusPost(post.id, false)}
+                          className="w-full text-left flex items-start gap-2 px-2 py-1.5 rounded-lg hover:bg-white/75 group cursor-pointer transition-colors"
                         >
                           <span
                             className={`w-4 mt-0.5 text-center text-xs font-mono tabular-nums shrink-0 ${rankCls}`}
@@ -2056,18 +1814,107 @@ export function CommunityDiscoverView({
                             {rank}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="text-[13px] font-medium text-slate-800 group-hover:text-blue-600 leading-snug line-clamp-2 transition-colors">
-                              {p.title}
+                            <div className="text-[12.5px] font-medium text-slate-800 group-hover:text-blue-600 leading-snug line-clamp-2 transition-colors">
+                              {post.title}
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
-                              <span className="font-sans">{typeInfo.label}</span>
-                              <span>·</span>
-                              <span>{p.likes} 赞</span>
-                              <span>·</span>
-                              <span>{p.comments.length} 评</span>
+                              <span className="font-sans">
+                                {POST_TYPE_META[post.type]?.label || '动态'}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>热度 {heatScore}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{post.comments.length} 评</span>
                             </div>
                           </div>
                         </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Active Users Directory (Borderless, unified with Hot Posts & Left Rail) */}
+              <section className="pt-4 border-t border-slate-200/75 space-y-2.5">
+                <div className="px-2 flex items-center justify-between gap-2">
+                  <h3 className="text-[12px] font-semibold text-slate-700 tracking-wide">活跃用户</h3>
+                  <span className="text-[11px] text-slate-400">点击查看私域社群</span>
+                </div>
+
+                {activeUserRankings.length === 0 ? (
+                  <p className="px-2 text-xs text-slate-400">暂无活跃记录。</p>
+                ) : (
+                  <div className="space-y-1">
+                    {activeUserRankings.slice(0, 5).map((member, index) => {
+                      const rank = index + 1;
+                      const isFollowed = followedSet.has(member.key);
+                      const matchedExpert = humanExperts.find(
+                        (h) => h.name.replace(/（.*?）/g, '').trim() === member.name,
+                      );
+                      const rankCls =
+                        rank === 1
+                          ? 'text-amber-600 font-semibold'
+                          : rank <= 3
+                            ? 'text-slate-700 font-semibold'
+                            : 'text-slate-400 font-normal';
+                      return (
+                        <div
+                          key={member.key}
+                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-white/75 text-xs transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-4 text-center text-xs font-mono tabular-nums shrink-0 ${rankCls}`}
+                            >
+                              {rank}
+                            </span>
+                            <EntityAvatar
+                              kind="human"
+                              code={member.avatarCode}
+                              accent={member.avatarAccent}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onInspectCreatorGroup?.({
+                                    creatorName: member.name,
+                                    creatorRole: member.role,
+                                    expertId: matchedExpert?.id,
+                                  })
+                                }
+                                className="font-medium text-slate-900 hover:text-blue-700 hover:underline truncate text-[12.5px] block text-left cursor-pointer max-w-full"
+                              >
+                                {member.name}
+                              </button>
+                              <div className="text-[11px] text-slate-400 truncate font-mono tabular-nums">
+                                {member.postsCount > 0 ? `${member.postsCount} 帖` : member.role}
+                                {' · '}
+                                热度 {member.activityScore}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="shrink-0">
+                            {member.isSelf ? (
+                              <span className="text-[11px] text-slate-400">本人</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onToggleFollowEntity(member.key)}
+                                title={isFollowed ? '已关注（点击取消）' : `关注 ${member.name}`}
+                                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors whitespace-nowrap ${
+                                  isFollowed
+                                    ? 'bg-slate-200/70 text-slate-500 hover:bg-slate-200'
+                                    : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                }`}
+                              >
+                                <span>{isFollowed ? '已关注' : '+ 关注'}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       );
                     })}
                   </div>
@@ -2223,15 +2070,15 @@ export function CommunityDiscoverView({
           <>
             <span className="text-[11px] text-slate-500">
               {composerMode === 'product'
-                ? '发布后同步上架「服务市场 → 产品推广」并在动态流曝光'
+                ? '发布后将在公共社区「产品」分类与信息流曝光，可同时参与左侧竞价榜投流'
                 : composerMode === 'service_promo'
-                  ? '发布后附带你的 FDE/AIBuilder 服务名片与私域 AI 社群引流入口'
+                  ? '发布后将在「FDE/服务」分类曝光，附带私域 AI 社群引流入口'
                   : composerMode === 'project'
-                    ? '发布后进入公共社区动态流与「服务市场 → 项目招募」'
+                    ? '发布后将在「项目」分类曝光，支持成员咨询并建立项目看板'
                     : composerMode === 'event'
-                      ? '发布后开放成员报名并同步至「服务市场 → 活动」'
+                      ? '发布后将在「活动」分类曝光并开放成员在线报名'
                       : composerMode === 'agn_recommend' && selectedPublishAgentId
-                        ? '发布后关联 Agent 将同步上架至「服务市场 → Agents」'
+                        ? '发布后将在「Agents」分类曝光，支持社区成员直接咨询合作'
                         : '发布后支持公共社区成员赞同、收藏与评论互动'}
             </span>
             <div className="flex items-center gap-2 shrink-0">

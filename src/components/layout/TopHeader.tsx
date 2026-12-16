@@ -159,7 +159,11 @@ export function TopHeader({
 }: TopHeaderProps) {
   return (
     <header
-      className={`h-12 shrink-0 bg-white border-b border-slate-200/80 ${WORKSPACE_GUTTER_CLASS} flex sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center justify-between gap-3 relative z-30`}
+      className={`h-12 shrink-0 bg-white border-b border-slate-200/80 ${WORKSPACE_GUTTER_CLASS} ${
+        centerContent
+          ? 'flex sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
+          : 'flex'
+      } items-center justify-between gap-3 relative z-30`}
     >
       {/* Left Zone: Mobile Toggle + Sidebar Expand + Unified 1st-Level Navigation */}
       <div className="flex items-center gap-2.5 min-w-0">
