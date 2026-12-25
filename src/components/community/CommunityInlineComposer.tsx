@@ -46,7 +46,7 @@ function deriveQuickTitle(rawTitle: string, rawContent: string): string {
     .split(/\n+/)
     .map((line) => line.replace(/#([^#\s]{1,20})#/g, '$1').trim())
     .find(Boolean);
-  if (!firstLine) return '社区动态分享';
+  if (!firstLine) return '广场动态分享';
   return firstLine.length > 34 ? `${firstLine.slice(0, 34)}…` : firstLine;
 }
 

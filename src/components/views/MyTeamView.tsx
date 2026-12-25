@@ -1158,7 +1158,7 @@ export function MyTeamView({
               setOpenActionMenuId(null);
             }}
             icon={<Globe className="w-3.5 h-3.5" />}
-            label="AI 社群"
+            label="AI 社区"
             count={myPrivateGroupsCount}
           />
         </div>
@@ -1582,7 +1582,7 @@ export function MyTeamView({
                   },
                   {
                     id: 'groups' as const,
-                    label: 'AI 社群',
+                    label: 'AI 社区',
                     count: `${myPrivateGroupsCount}`,
                     icon: Globe,
                   },

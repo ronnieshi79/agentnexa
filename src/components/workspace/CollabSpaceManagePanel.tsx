@@ -79,17 +79,17 @@ export type CommunityDetailTab =
 const ROLE_LABELS: Record<SpaceMemberRole, { label: string; desc: string; cls: string }> = {
   owner: {
     label: '主理层',
-    desc: '社群治理、成员分级与资源权益配置',
+    desc: '社区治理、成员分级与资源权益配置',
     cls: 'text-blue-700 bg-blue-50 border-blue-200',
   },
   core: {
     label: '核心成员',
-    desc: '按配额使用社群节点/存储/Skills 与协同交付',
+    desc: '按配额使用社区节点/存储/Skills 与协同交付',
     cls: 'text-indigo-700 bg-indigo-50 border-indigo-200',
   },
   member: {
     label: '普通成员',
-    desc: '群聊协作、项目参与与限额开放能力体验',
+    desc: '社区群协作、项目参与与限额开放能力体验',
     cls: 'text-slate-600 bg-slate-100 border-slate-200',
   },
 };
@@ -301,7 +301,7 @@ export function CollabSpaceManagePanel({
       id: `mem_owner_${zone.id}`,
       humanExpertId: 'human_me',
       name: zone.principalName,
-      title: '社群主理人',
+      title: '社区主理人',
       role: 'owner' as SpaceMemberRole,
       avatarInitials: zone.shortCode,
       avatarAccent: zone.accentColor,
@@ -424,11 +424,11 @@ export function CollabSpaceManagePanel({
       items.push({
         id: `tick_apps_${zone.id}`,
         dimension: 'todo',
-        label: '入群申请',
-        title: `有 ${pendingZoneApps.length} 条社群加入申请待审批`,
+        label: '入社申请',
+        title: `有 ${pendingZoneApps.length} 条社区加入申请待审批`,
         meta: applicantPreview ? `申请人：${applicantPreview}${pendingZoneApps.length > 2 ? ' 等' : ''}` : undefined,
         urgent: true,
-        actionLabel: '去审批入群',
+        actionLabel: '去审批入社',
         actionTone: 'amber',
         onAction: () => setActiveTab('members'),
       });
@@ -439,7 +439,7 @@ export function CollabSpaceManagePanel({
         id: `tick_agent_offline_${zone.id}`,
         dimension: 'todo',
         label: 'Agent 运维',
-        title: `${offlineAgentCount} 个社群 Agent 当前处于停用状态`,
+        title: `${offlineAgentCount} 个社区 Agent 当前处于停用状态`,
         meta: `在线 ${onlineAgentCount} / 共 ${publishedAgents.length}`,
         actionLabel: '管理服务',
         actionTone: 'slate',
@@ -469,7 +469,7 @@ export function CollabSpaceManagePanel({
       items.push({
         id: `tick_ev_${ev.id}`,
         dimension: 'share',
-        label: '社群活动',
+        label: '社区活动',
         title: ev.title,
         meta: `${ev.startTimeLabel} · ${ev.location}`,
         metric: `${ev.registeredCount}/${ev.capacity} 人`,
@@ -495,7 +495,7 @@ export function CollabSpaceManagePanel({
         id: `tick_mem_${recentMember.id}`,
         dimension: 'member',
         label: '新成员',
-        title: `${recentMember.name} 加入社群`,
+        title: `${recentMember.name} 加入社区`,
         meta: recentMember.title,
         metric: recentMember.joinedAt,
         actionLabel: canManage ? '查看成员' : communityActionLabel,
@@ -549,7 +549,7 @@ export function CollabSpaceManagePanel({
     }[] = [
       {
         id: 'overview',
-        label: '社群概要',
+        label: '社区概要',
         icon: LayoutGrid,
       },
     ];
@@ -576,7 +576,7 @@ export function CollabSpaceManagePanel({
         },
         {
           id: 'services',
-          label: '社群服务与机会',
+          label: '社区服务与机会',
           count: `${onlineAgentCount + activeZoneExpertsCount + zoneAllProjects.length}`,
           icon: Cpu,
         },
@@ -648,7 +648,7 @@ export function CollabSpaceManagePanel({
     if (!customMemberName.trim()) return;
     onInviteMember(zone.id, {
       name: customMemberName.trim(),
-      title: customMemberTitle.trim() || '私有社群成员',
+      title: customMemberTitle.trim() || '私有社区成员',
       role: customMemberRole,
     });
     setCustomMemberName('');
@@ -751,7 +751,7 @@ export function CollabSpaceManagePanel({
                 className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-950 hover:bg-slate-200/60 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Compass className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span>更多社群</span>
+                <span>更多社区</span>
                 {typeof moreZonesCount === 'number' && moreZonesCount > 0 && (
                   <span className="font-mono tabular-nums text-[11px] text-slate-400">
                     +{moreZonesCount}
@@ -770,12 +770,12 @@ export function CollabSpaceManagePanel({
                 onClick={() => onEnterCommunity(zone.id)}
                 className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-colors"
               >
-                <span>进入社群群聊</span>
+                <span>进入社区群</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : hasPendingApplication ? (
               <span className="h-8 px-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-700 inline-flex items-center whitespace-nowrap">
-                入群申请待审批
+                入社申请待审批
               </span>
             ) : (
               <button
@@ -802,7 +802,7 @@ export function CollabSpaceManagePanel({
                   }}
                   aria-haspopup="menu"
                   aria-expanded={moreMenuOpen}
-                  aria-label="更多社群操作"
+                  aria-label="更多社区操作"
                   className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
                 >
                   <MoreHorizontal className="w-4 h-4" />
@@ -844,7 +844,7 @@ export function CollabSpaceManagePanel({
                         className="w-full px-3 py-2 text-left flex items-center gap-2 text-slate-700 hover:bg-slate-50 hover:text-slate-950 font-medium cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        <span>创建 AI 社群</span>
+                        <span>创建 AI 社区</span>
                       </button>
                     )}
 
@@ -864,14 +864,14 @@ export function CollabSpaceManagePanel({
                         className="w-full px-3 py-2 text-left flex items-center gap-2 text-red-600 hover:bg-red-50 font-medium cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>删除此 AI 社群</span>
+                        <span>删除此 AI 社区</span>
                       </button>
                     )}
 
                     {!canManage && isJoined && zone.kind === 'private' && onLeaveZone && (
                       confirmLeave ? (
                         <div className="px-3 py-2 space-y-1.5">
-                          <div className="text-[11px] text-slate-500">确认退出该 AI 社群？</div>
+                          <div className="text-[11px] text-slate-500">确认退出该 AI 社区？</div>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
@@ -901,7 +901,7 @@ export function CollabSpaceManagePanel({
                           className="w-full px-3 py-2 text-left flex items-center gap-2 text-red-600 hover:bg-red-50 font-medium cursor-pointer"
                         >
                           <LogOut className="w-3.5 h-3.5 shrink-0" />
-                          <span>退出该 AI 社群</span>
+                          <span>退出该 AI 社区</span>
                         </button>
                       )
                     )}
@@ -963,7 +963,7 @@ export function CollabSpaceManagePanel({
                       setJoinInviteDraft(e.target.value);
                       setJoinInviteError(null);
                     }}
-                    placeholder="输入 AI 社群邀请码..."
+                    placeholder="输入 AI 社区邀请码..."
                     className="h-8 w-52 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400"
                   />
                   <button
@@ -993,13 +993,13 @@ export function CollabSpaceManagePanel({
                   type="text"
                   value={joinApplyNote}
                   onChange={(e) => setJoinApplyNote(e.target.value)}
-                  placeholder="简要说明个人方向或希望参与的社群协作..."
+                  placeholder="简要说明个人方向或希望参与的社区协作..."
                   className="h-8 flex-1 min-w-[220px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:border-slate-400"
                 />
                 <button
                   type="button"
                   onClick={() => {
-                    onApplyToJoinZone?.(zone.id, joinApplyNote.trim() || '申请加入社群协同共创');
+                    onApplyToJoinZone?.(zone.id, joinApplyNote.trim() || '申请加入社区协同共创');
                     setJoinApplyNote('');
                     setShowJoinBox(false);
                   }}
@@ -1061,7 +1061,7 @@ export function CollabSpaceManagePanel({
             <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
               <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70">
                 <div className="px-5 py-4">
-                  <div className="text-[11px] font-medium text-slate-500">社群成员</div>
+                  <div className="text-[11px] font-medium text-slate-500">社区成员</div>
                   <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-slate-950">
                     {Math.max(zone.memberCount, members.length).toLocaleString('en-US')}
                   </div>
@@ -1084,7 +1084,7 @@ export function CollabSpaceManagePanel({
                   </div>
                 </div>
                 <div className="px-5 py-4">
-                  <div className="text-[11px] font-medium text-slate-500">社群 Agents</div>
+                  <div className="text-[11px] font-medium text-slate-500">社区 Agents</div>
                   <div className="mt-1.5 text-xl font-bold font-mono tabular-nums text-slate-950">
                     {onlineAgentCount}
                   </div>
@@ -1141,14 +1141,14 @@ export function CollabSpaceManagePanel({
                         </span>
                         <span className="text-[11px] text-slate-400 shrink-0">
                           {principalExpert
-                            ? `社群主理 · ${PRINCIPAL_ROLE_META[principalExpert.principalType].shortLabel}`
-                            : '社群主理'}
+                            ? `社区主理 · ${PRINCIPAL_ROLE_META[principalExpert.principalType].shortLabel}`
+                            : '社区主理'}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 truncate mt-0.5">
                         {principalExpert
                           ? `${DOMAIN_CATEGORY_LABELS[principalExpert.category]} · ${principalExpert.outsourcingDomain || principalExpert.title}`
-                          : `${zone.typeLabel} · 私域社群运营与准入治理`}
+                          : `${zone.typeLabel} · 私域社区运营与准入治理`}
                       </div>
                     </div>
                   </div>
@@ -1225,7 +1225,7 @@ export function CollabSpaceManagePanel({
               <div className="lg:col-span-7 rounded-xl border border-slate-200/80 bg-white divide-y divide-slate-100 flex flex-col">
                 <div className="p-5 space-y-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-800">社群协作供给</span>
+                    <span className="text-xs font-semibold text-slate-800">社区协作供给</span>
                     <div className="flex items-center gap-3">
                       {canManage && onSendGroupAnnouncement && (
                         <button
@@ -1237,7 +1237,7 @@ export function CollabSpaceManagePanel({
                           <span>发置顶群公告</span>
                         </button>
                       )}
-                      <span className="text-[11px] text-slate-400">日常交流归群聊，供给直达协作</span>
+                      <span className="text-[11px] text-slate-400">日常交流归社区群，供给直达协作</span>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1245,7 +1245,7 @@ export function CollabSpaceManagePanel({
                       {
                         label: '挂载 Agents',
                         value: onlineAgentCount,
-                        hint: '群内可直接协作',
+                        hint: '社区群可直接协作',
                         tab: 'services' as CommunityDetailTab,
                       },
                       {
@@ -1255,7 +1255,7 @@ export function CollabSpaceManagePanel({
                         tab: 'services' as CommunityDetailTab,
                       },
                       {
-                        label: '社群活动',
+                        label: '社区活动',
                         value: zoneAllEvents.length,
                         hint: '群内卡片报名',
                         tab: 'services' as CommunityDetailTab,
@@ -1364,7 +1364,7 @@ export function CollabSpaceManagePanel({
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-950">
                   <UserCheck className="w-4 h-4 text-amber-700" />
-                  <span>待审批的社群加入申请（{pendingZoneApps.length}）</span>
+                  <span>待审批的社区加入申请（{pendingZoneApps.length}）</span>
                 </div>
                 <span className="text-[11px] text-amber-800/80">
                   审批时可直接授予「核心成员」或「普通成员」身份并自动生效对应资源权益
@@ -1434,10 +1434,10 @@ export function CollabSpaceManagePanel({
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
                   <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>社群准入邀请码</span>
+                  <span>社区准入邀请码</span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  成员输入邀请码可直接加入本私有社群（默认普通成员，可随时升级为核心成员）；未持有邀请码的外部用户可提交申请由主理层审批。
+                  成员输入邀请码可直接加入本私有社区（默认普通成员，可随时升级为核心成员）；未持有邀请码的外部用户可提交申请由主理层审批。
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -1551,7 +1551,7 @@ export function CollabSpaceManagePanel({
                   </div>
                 </div>
                 {invitableExperts.length === 0 ? (
-                  <div className="text-xs text-slate-400">全部已知专家均已加入该社群。</div>
+                  <div className="text-xs text-slate-400">全部已知专家均已加入该社区。</div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {invitableExperts.slice(0, 6).map((exp) => (
@@ -1717,7 +1717,7 @@ export function CollabSpaceManagePanel({
                           className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-red-200/80 bg-white hover:bg-red-50 text-[11px] font-semibold text-red-600 cursor-pointer"
                         >
                           <UserMinus className="w-3 h-3" />
-                          <span>移出社群</span>
+                          <span>移出社区</span>
                         </button>
                       </>
                     ) : (
@@ -1776,7 +1776,7 @@ export function CollabSpaceManagePanel({
                 [
                   {
                     id: 'agents',
-                    label: '社群 Agents',
+                    label: '社区 Agents',
                     count: `${onlineAgentCount}/${publishedAgents.length}`,
                     icon: Cpu,
                   },
@@ -1818,7 +1818,7 @@ export function CollabSpaceManagePanel({
             </div>
 
             <span className="text-[11px] text-slate-400">
-              管理本社群可调用的专业 Agents、接单专家及内部项目活动（与群聊右侧面板实时同步）
+              管理本社区可调用的专业 Agents、接单专家及内部项目活动（与社区群右侧面板实时同步）
             </span>
           </div>
 
@@ -1827,8 +1827,8 @@ export function CollabSpaceManagePanel({
             <div className="space-y-4">
               <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="text-xs text-slate-600 leading-relaxed">
-                  <span className="font-semibold text-slate-900">社群专属 Agents：</span>
-                  管理挂载至「{zone.name}」的专业 Agents，社群成员可在群聊中直接咨询或拉入项目群协同。
+                  <span className="font-semibold text-slate-900">社区专属 Agents：</span>
+                  管理挂载至「{zone.name}」的专业 Agents，社区成员可在社区群中直接咨询或拉入项目群协同。
                 </div>
 
                 {publishableAgents.length > 0 && (
@@ -1836,7 +1836,7 @@ export function CollabSpaceManagePanel({
                     <select
                       value={agentToPublishId || publishableAgents[0]?.id || ''}
                       onChange={(e) => setAgentToPublishId(e.target.value)}
-                      aria-label="选择要挂载到本社群的 Agent"
+                      aria-label="选择要挂载到本社区的 Agent"
                       className="h-8 max-w-[220px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:bg-white focus:outline-none"
                     >
                       {publishableAgents.map((a) => (
@@ -1851,7 +1851,7 @@ export function CollabSpaceManagePanel({
                       className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
                     >
                       <Cloud className="w-3.5 h-3.5" />
-                      <span>挂载到本社群</span>
+                      <span>挂载到本社区</span>
                     </button>
                   </div>
                 )}
@@ -1860,10 +1860,10 @@ export function CollabSpaceManagePanel({
               {publishedAgents.length === 0 ? (
                 <div className="py-12 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
                   <p className="text-sm font-medium text-slate-700">
-                    当前社群尚未挂载任何专业 Agent
+                    当前社区尚未挂载任何专业 Agent
                   </p>
                   <p className="text-xs text-slate-400">
-                    可在上方选择 Agent 挂载到本社群，或在社群群聊中点击「分享 Agent」快速发布。
+                    可在上方选择 Agent 挂载到本社区，或在社区群中点击「分享 Agent」快速发布。
                   </p>
                 </div>
               ) : (
@@ -1936,7 +1936,7 @@ export function CollabSpaceManagePanel({
                             className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
-                            <span>移出社群</span>
+                            <span>移出社区</span>
                           </button>
                         </div>
                       </div>
@@ -1953,7 +1953,7 @@ export function CollabSpaceManagePanel({
               <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div className="text-xs text-slate-600 leading-relaxed">
                   <span className="font-semibold text-slate-900">FDE / AIBuilder 内部接单名录：</span>
-                  管理在「{zone.name}」内开放承接定制交付与项目拼单的 FDE / AIBuilder / OPC 成员；暂停接单不会移出其社群成员身份。
+                  管理在「{zone.name}」内开放承接定制交付与项目拼单的 FDE / AIBuilder / OPC 成员；暂停接单不会移出其社区成员身份。
                 </div>
 
                 {onCertifyExpertToSpace && certifiableExperts.length > 0 && (
@@ -1985,10 +1985,10 @@ export function CollabSpaceManagePanel({
               {listedZoneExperts.length === 0 ? (
                 <div className="py-12 text-center rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
                   <p className="text-sm font-medium text-slate-700">
-                    当前社群尚未配置 FDE / AIBuilder 接单名录
+                    当前社区尚未配置 FDE / AIBuilder 接单名录
                   </p>
                   <p className="text-xs text-slate-400">
-                    可在上方将社群成员或合作专家加入接单名录，成员在群聊右侧面板即可直接 1v1 发起项目对接。
+                    可在上方将社区成员或合作专家加入接单名录，成员在社区群右侧面板即可直接 1v1 发起项目对接。
                   </p>
                 </div>
               ) : (
@@ -2034,7 +2034,7 @@ export function CollabSpaceManagePanel({
                               {expert.outsourcingDomain || expert.title}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                              <span>名下本社群 Agent：{expertAgentsInZone} 个</span>
+                              <span>名下本社区 Agent：{expertAgentsInZone} 个</span>
                               {expert.outsourcingModes && expert.outsourcingModes.length > 0 && (
                                 <>
                                   <span aria-hidden="true">·</span>
@@ -2101,15 +2101,15 @@ export function CollabSpaceManagePanel({
                 <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
                     <Rocket className="w-3.5 h-3.5 text-slate-500" />
-                    <span>社群内部项目（{zoneAllProjects.length}）</span>
+                    <span>社区内部项目（{zoneAllProjects.length}）</span>
                   </span>
                   <span className="text-[11px] text-slate-400">
-                    可在社群群聊内快速发布与认领，亦可一键同步至公共社区扩大招募
+                    可在社区群内快速发布与认领，亦可一键同步至广场扩大招募
                   </span>
                 </div>
                 {zoneAllProjects.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-400">
-                    当前社群暂无内部项目，可前往社群群聊点击「发布项目」。
+                    当前社区暂无内部项目，可前往社区群点击「发布项目」。
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
@@ -2131,7 +2131,7 @@ export function CollabSpaceManagePanel({
                                 proj.featuredInMarket ? 'text-blue-700' : 'text-slate-400'
                               }`}
                             >
-                              · {proj.featuredInMarket ? '已同步公共社区' : '仅社群内部可见'}
+                              · {proj.featuredInMarket ? '已同步广场' : '仅社区内部可见'}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5 truncate">
@@ -2150,7 +2150,7 @@ export function CollabSpaceManagePanel({
                             }`}
                           >
                             <Star className="w-3 h-3" />
-                            <span>{proj.featuredInMarket ? '取消公域同步' : '同步公共社区'}</span>
+                            <span>{proj.featuredInMarket ? '取消广场同步' : '同步到广场'}</span>
                           </button>
                         )}
                       </div>
@@ -2164,15 +2164,15 @@ export function CollabSpaceManagePanel({
                 <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
                     <CalendarDays className="w-3.5 h-3.5 text-slate-500" />
-                    <span>社群活动（{zoneAllEvents.length}）</span>
+                    <span>社区活动（{zoneAllEvents.length}）</span>
                   </span>
                   <span className="text-[11px] text-slate-400">
-                    可在社群群聊内发起与报名，或同步至公共社区引流
+                    可在社区群内发起与报名，或同步至广场引流
                   </span>
                 </div>
                 {zoneAllEvents.length === 0 ? (
                   <div className="p-6 text-center text-xs text-slate-400">
-                    当前社群暂无活动记录，可前往社群群聊点击「发起活动」。
+                    当前社区暂无活动记录，可前往社区群点击「发起活动」。
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
@@ -2194,7 +2194,7 @@ export function CollabSpaceManagePanel({
                                 ev.featuredInMarket ? 'text-blue-700' : 'text-slate-400'
                               }`}
                             >
-                              · {ev.featuredInMarket ? '已同步公共社区' : '仅社群内部可见'}
+                              · {ev.featuredInMarket ? '已同步广场' : '仅社区内部可见'}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5 truncate">
@@ -2214,7 +2214,7 @@ export function CollabSpaceManagePanel({
                             }`}
                           >
                             <Star className="w-3 h-3" />
-                            <span>{ev.featuredInMarket ? '取消公域同步' : '同步公共社区'}</span>
+                            <span>{ev.featuredInMarket ? '取消广场同步' : '同步到广场'}</span>
                           </button>
                         )}
                       </div>
@@ -2230,13 +2230,13 @@ export function CollabSpaceManagePanel({
         )}
       </section>
 
-      {/* Pinned Group Announcement Modal (Posts Directly to AI 社群 Chat) */}
+      {/* Pinned Group Announcement Modal (Posts Directly to Community Group Chat) */}
       {canManage && onSendGroupAnnouncement && (
         <ModalShell
           open={showAnnouncementForm}
           onClose={() => setShowAnnouncementForm(false)}
-          title="发布社群置顶公告"
-          subtitle={`公告将直接置顶展示在「${zone.name}」社群聊天顶部`}
+          title="发布社区群置顶公告"
+          subtitle={`公告将直接置顶展示在「${zone.name}」社区群聊天顶部`}
           icon={<Megaphone className="w-4 h-4 text-slate-700" />}
           maxWidthClass="max-w-lg"
           onSubmit={handlePublishAnnouncement}
@@ -2267,7 +2267,7 @@ export function CollabSpaceManagePanel({
               autoFocus
               value={annContent}
               onChange={(e) => setAnnContent(e.target.value)}
-              placeholder="输入社群规则更新、共享资源开放或本周协作安排..."
+              placeholder="输入社区规则更新、共享资源开放或本周协作安排..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900 leading-relaxed focus:bg-white focus:outline-none"
             />
           </div>

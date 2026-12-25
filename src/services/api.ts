@@ -66,6 +66,95 @@ export function fetchMarketMatches(payload: {
   return postJson<MarketMatchResult>('/api/market/match', payload);
 }
 
+export type PlazaMatchItemType = 'product' | 'agent' | 'expert' | 'project' | 'event';
+
+export interface PlazaMarketMatchItem {
+  itemType: PlazaMatchItemType;
+  itemId: string;
+  reason: string;
+  nextAction: string;
+}
+
+export interface PlazaMarketMatchResult {
+  summary: string;
+  matches: PlazaMarketMatchItem[];
+}
+
+export function fetchPlazaMarketMatches(payload: {
+  query: string;
+  scope: 'all' | PlazaMatchItemType;
+  products: {
+    id: string;
+    name: string;
+    tagline: string;
+    category: string;
+    pricingLabel: string;
+    makerName: string;
+  }[];
+  agents: {
+    id: string;
+    handle: string;
+    name: string;
+    title: string;
+    skills: string[];
+    projectPriceUsd: number;
+    runtimeAgent: string;
+  }[];
+  experts: {
+    id: string;
+    name: string;
+    title: string;
+    principalType: string;
+    outsourcingDomain?: string;
+    specialties?: string[];
+  }[];
+  projects: {
+    id: string;
+    title: string;
+    summary: string;
+    budgetUsd: number;
+    durationDays: number;
+    requiredRoles?: string[];
+  }[];
+  events?: {
+    id: string;
+    title: string;
+    summary: string;
+    format: string;
+    startTimeLabel: string;
+    location: string;
+    isFree: boolean;
+    priceCny: number;
+  }[];
+}): Promise<PlazaMarketMatchResult> {
+  return postJson<PlazaMarketMatchResult>('/api/plaza/match', payload);
+}
+
+export type MarketListingReviewType = 'project' | 'agent' | 'product' | 'event';
+
+export interface MarketListingRubricCheck {
+  criterion: string;
+  passed: boolean;
+  score: number;
+  note: string;
+}
+
+export interface MarketListingReviewResult {
+  approved: boolean;
+  score: number;
+  agentName: string;
+  verdict: string;
+  checks: MarketListingRubricCheck[];
+  suggestions: string[];
+}
+
+export function reviewMarketListing(payload: {
+  listingType: MarketListingReviewType;
+  payload: Record<string, unknown>;
+}): Promise<MarketListingReviewResult> {
+  return postJson<MarketListingReviewResult>('/api/market/review-listing', payload);
+}
+
 export interface ExpertDmResult {
   reply: string;
   quotedPriceUsd: number;

@@ -97,7 +97,7 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
   if (!target) return null;
 
   const displayName = resolvedExpert?.name || target.creatorName;
-  const displayRole = resolvedExpert?.title || target.creatorRole || 'AI 公共社区创作者';
+  const displayRole = resolvedExpert?.title || target.creatorRole || '广场创作者';
   const displayTags =
     resolvedExpert?.creatorTags && resolvedExpert.creatorTags.length > 0
       ? resolvedExpert.creatorTags
@@ -126,10 +126,10 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
   const handleSubmitApplication = (zone: CommunityZone) => {
     onApplyToJoinZone(
       zone.id,
-      applyNote.trim() || `在公共社区看到 ${displayName} 的分享，申请加入「${zone.name}」交流协作。`,
+      applyNote.trim() || `在广场看到 ${displayName} 的分享，申请加入「${zone.name}」私域社区交流协作。`,
     );
     setApplyNote('');
-    setSubmittedNotice(`入群申请已发送给主理人 ${zone.principalName}`);
+    setSubmittedNotice(`加入申请已发送给主理人 ${zone.principalName}`);
   };
 
   return (
@@ -196,16 +196,16 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
           <div>
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-900">
-                TA 运营的私域 AI 社群
+                TA 运营的私域 AI 社区
               </span>
               <span className="text-[11px] text-slate-400">
-                公域发现交流 · 私域共享基建与深度合作
+                广场曝光交流 · 私域共享基建与深度合作
               </span>
             </div>
 
             {privateGroups.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-6 text-center text-xs text-slate-500">
-                该创作者暂未公开绑定私域 AI 社群，可直接发起 1v1 私信沟通合作。
+                该创作者暂未公开绑定私域 AI 社区，可直接发起 1v1 私信沟通合作。
               </div>
             ) : (
               <div className="space-y-3">
@@ -237,7 +237,7 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
                             <div className="flex flex-wrap items-center gap-2">
                               <h4 className="text-sm font-semibold text-slate-900">{zone.name}</h4>
                               <span className="text-[11px] text-slate-500">
-                                {zone.typeLabel} · {zone.regionCulture || '私域 AI 社群'}
+                                {zone.typeLabel} · {zone.regionCulture || '私域 AI 社区'}
                               </span>
                             </div>
                             <p className="mt-1 text-xs leading-relaxed text-slate-600">
@@ -262,7 +262,7 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                              你已加入该私域 AI 社群
+                              你已加入该私域 AI 社区
                             </span>
                             <button
                               type="button"
@@ -270,9 +270,9 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
                                 onEnterAiGroupChat(zone.id);
                                 onClose();
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
                             >
-                              进入社群对话
+                              进入社区群
                               <ArrowRight className="h-3.5 w-3.5" />
                             </button>
                           </div>
@@ -346,7 +346,7 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
         <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
             <Sparkles className="h-3.5 w-3.5 text-slate-400" />
-            <span>加入私域社群后，将自动出现在你的「聊天对话」与「空间 → AI 社群」中</span>
+            <span>加入私域社区后，将自动出现在你的「聊天对话（社区群）」与「空间 → AI 社区」中</span>
           </div>
           {resolvedExpert && !resolvedExpert.isCurrentUser && (
             <button

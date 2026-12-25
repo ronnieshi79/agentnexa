@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import {
   Bookmark,
+  Bot,
+  Briefcase,
+  CalendarDays,
   FileText,
   Flame,
   MessageSquare,
+  Package,
+  Rocket,
   UserCheck,
 } from 'lucide-react';
 import type {
@@ -12,13 +17,12 @@ import type {
   CommunityPost,
   CommunityPostType,
   CommunityProduct,
-  CommunitySponsoredSlot,
   CommunityZone,
-  CreateSponsoredBidInput,
   ExpertAgent,
   HumanExpert,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
+  ServiceMarketSection,
   SpaceJoinApplication,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
@@ -29,12 +33,10 @@ import {
   WorkspacePrimaryRail,
 } from '../shared/ViewToolbar';
 import {
-  CommunityBiddingRail,
-} from '../community/CommunityBiddingRail';
-import {
   CreatorGroupPreviewModal,
   type CreatorPreviewTarget,
 } from '../community/CreatorGroupPreviewModal';
+import { PlazaMarketView } from '../community/PlazaMarketView';
 import { CommunityDiscoverView, type SocialFeedScope } from './CommunityDiscoverView';
 
 interface CommunityHubViewProps {
@@ -54,8 +56,6 @@ interface CommunityHubViewProps {
   communityEvents: CommunityEvent[];
   communityPosts: CommunityPost[];
   communityProducts: CommunityProduct[];
-  sponsoredSlots: CommunitySponsoredSlot[];
-  onCreateSponsoredBid: (input: CreateSponsoredBidInput) => string;
   topicSeed: 'all' | CommunityPostType | null;
   onClearTopicSeed: () => void;
   followedEntityKeys: string[];
@@ -104,6 +104,22 @@ interface CommunityHubViewProps {
   onJumpToKanban: (projectId?: string) => void;
 }
 
+const MARKET_TAB_TO_SECTION: Partial<Record<CommunityHubTab, ServiceMarketSection>> = {
+  market_projects: 'project',
+  market_agents: 'agent',
+  market_products: 'product',
+  market_fde: 'expert',
+  market_events: 'event',
+};
+
+const SECTION_TO_MARKET_TAB: Record<ServiceMarketSection, CommunityHubTab> = {
+  project: 'market_projects',
+  agent: 'market_agents',
+  product: 'market_products',
+  expert: 'market_fde',
+  event: 'market_events',
+};
+
 export function CommunityHubView({
   activeTab,
   onChangeTab,
@@ -121,8 +137,6 @@ export function CommunityHubView({
   communityEvents,
   communityPosts,
   communityProducts,
-  sponsoredSlots,
-  onCreateSponsoredBid,
   topicSeed,
   onClearTopicSeed,
   followedEntityKeys,
@@ -148,9 +162,6 @@ export function CommunityHubView({
   onJumpToKanban,
 }: CommunityHubViewProps) {
   const [previewTarget, setPreviewTarget] = useState<CreatorPreviewTarget | null>(null);
-  const [focusPostSignal, setFocusPostSignal] = useState<{ postId: string; seq: number } | null>(
-    null,
-  );
 
   const socialFeedScope: SocialFeedScope =
     activeTab === 'social_following'
@@ -175,23 +186,51 @@ export function CommunityHubView({
     { id: 'social_comments', label: '我的评论', icon: MessageSquare },
   ];
 
-  const handleFocusPostFromRail = (postId: string) => {
-    if (activeTab !== 'social_all') {
-      onChangeTab('social_all');
-    }
-    setFocusPostSignal((prev) => ({ postId, seq: (prev?.seq || 0) + 1 }));
+  const listedAgentsCount = allAgents.filter((a) => a.isListedInMarket).length;
+  const fdeExpertsCount = humanExperts.filter((h) => !h.isCurrentUser).length;
+
+  const marketItems: {
+    id: CommunityHubTab;
+    label: string;
+    count: number;
+    icon: typeof Rocket;
+  }[] = [
+    { id: 'market_projects', label: '项目', count: zoneProjects.length, icon: Rocket },
+    { id: 'market_agents', label: 'Agents', count: listedAgentsCount, icon: Bot },
+    { id: 'market_products', label: '产品', count: communityProducts.length, icon: Package },
+    { id: 'market_fde', label: 'FDE / 服务', count: fdeExpertsCount, icon: Briefcase },
+    { id: 'market_events', label: '活动', count: communityEvents.length, icon: CalendarDays },
+  ];
+
+  const activeMarketSection = MARKET_TAB_TO_SECTION[activeTab];
+  const isMarketActive = Boolean(activeMarketSection);
+
+  const handleListAgentInMarket = (agentId: string, note: string) => {
+    const target =
+      privateAgents.find((a) => a.id === agentId) || allAgents.find((a) => a.id === agentId);
+    if (!target) return;
+    onCreatePost({
+      zoneId: activeZone.id,
+      type: 'agn_recommend',
+      title: `【服务市场上架】${target.handle} · ${target.title}`,
+      content:
+        note.trim() ||
+        `${target.title}，已通过 @市场准入评审官 AI 自动审核并上架服务市场，支持按项目签约协同。`,
+      tags: ['Agents', target.runtimeAgent, 'AI准入已通过'],
+      linkedAgentId: target.id,
+    });
   };
 
   return (
     <CenteredWorkspaceShell>
-      {/* LEFT DIRECTORY: Feed Perspectives + Dedicated Bidding Board (Separated from Organic Right Rail) */}
+      {/* LEFT DIRECTORY: Plaza Feed + Service Market (Zero Human Ops, AI Gatekeeper) */}
       <WorkspacePrimaryRail
-        ariaLabel="公共社区导航与竞价榜"
+        ariaLabel="广场导航与服务市场"
         widthClass="w-[216px]"
         showBackdrop={false}
       >
         <div className="space-y-0.5">
-          <RailSectionLabel>社区交流</RailSectionLabel>
+          <RailSectionLabel>广场动态</RailSectionLabel>
           {socialItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -214,22 +253,41 @@ export function CommunityHubView({
           })}
         </div>
 
-        <div className="pt-1">
-          <CommunityBiddingRail
-            allPosts={communityPosts}
-            sponsoredSlots={sponsoredSlots}
-            onFocusPost={handleFocusPostFromRail}
-            onCreateSponsoredBid={onCreateSponsoredBid}
-          />
+        <div className="pt-3 border-t border-slate-200/75 space-y-0.5">
+          <RailSectionLabel>服务市场</RailSectionLabel>
+          {marketItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <RailNavButton
+                key={item.id}
+                active={active}
+                variant="primary"
+                label={item.label}
+                count={item.count}
+                icon={
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-blue-600' : 'text-slate-400'
+                    }`}
+                  />
+                }
+                onClick={() => onChangeTab(item.id)}
+              />
+            );
+          })}
+          <p className="px-2.5 pt-1.5 text-[11px] leading-relaxed text-slate-400">
+            零人工运营 · 由 AI 评审官自动判断是否达到上架标准。
+          </p>
         </div>
       </WorkspacePrimaryRail>
 
-      {/* RIGHT MAIN CONTENT: Minimal Slogan + Category-Filtered Timeline + Pure Organic Right Rail */}
+      {/* RIGHT MAIN CONTENT: Plaza Feed OR Service Market Secondary Section */}
       <div className="flex-1 min-w-0 flex flex-col h-full min-h-0">
         {/* Compact Narrow-Screen Bar (< 760px) */}
         <div className="@[760px]/shell:hidden shrink-0 border-b border-slate-200/75 bg-transparent py-2">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {socialItems.map((item) => {
+            {[...socialItems, ...marketItems].map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
@@ -252,58 +310,83 @@ export function CommunityHubView({
         </div>
 
         <div className="flex-1 min-h-0 flex">
-          <CommunityDiscoverView
-            embeddedMode
-            unifiedPublicMode
-            controlledFeedScope={socialFeedScope}
-            onChangeFeedScope={(next) => {
-              if (next === 'following') onChangeTab('social_following');
-              else if (next === 'mine') onChangeTab('social_mine');
-              else if (next === 'favorites') onChangeTab('social_favorites');
-              else if (next === 'comments') onChangeTab('social_comments');
-              else onChangeTab('social_all');
-            }}
-            zones={allZones}
-            activeZone={activeZone}
-            joinedZoneIds={joinedZoneIds}
-            zoneProjects={zoneProjects}
-            communityEvents={communityEvents}
-            communityPosts={communityPosts}
-            communityProducts={communityProducts}
-            topicSeed={topicSeed}
-            onClearTopicSeed={onClearTopicSeed}
-            focusPostSignal={focusPostSignal}
-            followedEntityKeys={followedEntityKeys}
-            allAgents={allAgents}
-            privateAgents={privateAgents}
-            humanExperts={humanExperts}
-            zoneSeed={zoneSeed}
-            onClearZoneSeed={onClearZoneSeed}
-            onSelectZone={onSelectZone}
-            onToggleJoinZone={onToggleJoinZone}
-            onToggleFollowEntity={onToggleFollowEntity}
-            onCreatePost={onCreatePost}
-            onPublishProduct={onPublishProduct}
-            onToggleUpvoteProduct={onToggleUpvoteProduct}
-            onInspectCreatorGroup={setPreviewTarget}
-            onOpenHumanDm={onOpenHumanDm}
-            onTogglePinPost={onTogglePinPost}
-            onToggleLikePost={onToggleLikePost}
-            onToggleBookmarkPost={onToggleBookmarkPost}
-            onAddPostComment={onAddPostComment}
-            onPublishZoneProject={onPublishZoneProject}
-            onClaimZoneProject={onClaimZoneProject}
-            onPublishEvent={onPublishEvent}
-            onToggleRegisterEvent={onToggleRegisterEvent}
-            onToggleFeatureProject={onToggleFeatureProject}
-            onToggleFeatureEvent={onToggleFeatureEvent}
-            onStartNegotiation={onStartNegotiation}
-            onJumpToKanban={onJumpToKanban}
-          />
+          {isMarketActive && activeMarketSection ? (
+            <PlazaMarketView
+              activeSection={activeMarketSection}
+              onChangeSection={(sec) => onChangeTab(SECTION_TO_MARKET_TAB[sec])}
+              zones={allZones}
+              activeZone={activeZone}
+              products={communityProducts}
+              agents={allAgents}
+              privateAgents={privateAgents}
+              humanExperts={humanExperts}
+              projects={zoneProjects}
+              events={communityEvents}
+              onToggleUpvoteProduct={onToggleUpvoteProduct}
+              onPublishProduct={onPublishProduct}
+              onPublishZoneProject={onPublishZoneProject}
+              onClaimZoneProject={onClaimZoneProject}
+              onPublishEvent={onPublishEvent}
+              onToggleRegisterEvent={onToggleRegisterEvent}
+              onListAgentInMarket={handleListAgentInMarket}
+              onStartNegotiation={onStartNegotiation}
+              onOpenHumanDm={onOpenHumanDm}
+              onInspectCreatorGroup={setPreviewTarget}
+              onJumpToKanban={onJumpToKanban}
+            />
+          ) : (
+            <CommunityDiscoverView
+              embeddedMode
+              unifiedPublicMode
+              controlledFeedScope={socialFeedScope}
+              onChangeFeedScope={(next) => {
+                if (next === 'following') onChangeTab('social_following');
+                else if (next === 'mine') onChangeTab('social_mine');
+                else if (next === 'favorites') onChangeTab('social_favorites');
+                else if (next === 'comments') onChangeTab('social_comments');
+                else onChangeTab('social_all');
+              }}
+              zones={allZones}
+              activeZone={activeZone}
+              joinedZoneIds={joinedZoneIds}
+              zoneProjects={zoneProjects}
+              communityEvents={communityEvents}
+              communityPosts={communityPosts}
+              communityProducts={communityProducts}
+              topicSeed={topicSeed}
+              onClearTopicSeed={onClearTopicSeed}
+              followedEntityKeys={followedEntityKeys}
+              allAgents={allAgents}
+              privateAgents={privateAgents}
+              humanExperts={humanExperts}
+              zoneSeed={zoneSeed}
+              onClearZoneSeed={onClearZoneSeed}
+              onSelectZone={onSelectZone}
+              onToggleJoinZone={onToggleJoinZone}
+              onToggleFollowEntity={onToggleFollowEntity}
+              onCreatePost={onCreatePost}
+              onPublishProduct={onPublishProduct}
+              onToggleUpvoteProduct={onToggleUpvoteProduct}
+              onInspectCreatorGroup={setPreviewTarget}
+              onOpenHumanDm={onOpenHumanDm}
+              onTogglePinPost={onTogglePinPost}
+              onToggleLikePost={onToggleLikePost}
+              onToggleBookmarkPost={onToggleBookmarkPost}
+              onAddPostComment={onAddPostComment}
+              onPublishZoneProject={onPublishZoneProject}
+              onClaimZoneProject={onClaimZoneProject}
+              onPublishEvent={onPublishEvent}
+              onToggleRegisterEvent={onToggleRegisterEvent}
+              onToggleFeatureProject={onToggleFeatureProject}
+              onToggleFeatureEvent={onToggleFeatureEvent}
+              onStartNegotiation={onStartNegotiation}
+              onJumpToKanban={onJumpToKanban}
+            />
+          )}
         </div>
       </div>
 
-      {/* Public -> Private Creator AI 社群 Preview & Join Funnel Modal */}
+      {/* Public Plaza -> Private Creator AI 社区 Preview & Join Funnel Modal */}
       <CreatorGroupPreviewModal
         target={previewTarget}
         zones={allZones}

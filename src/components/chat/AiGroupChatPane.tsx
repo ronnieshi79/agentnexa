@@ -285,7 +285,7 @@ export function AiGroupChatPane({
         summary: evSummary.trim(),
         format: evFormat,
         startTimeLabel: evTime.trim() || '本周六 20:00',
-        location: evLocation.trim() || (evFormat === 'online_live' ? '社群直播间' : '杭州 · 线下场地'),
+        location: evLocation.trim() || (evFormat === 'online_live' ? '社区直播间' : '杭州 · 线下场地'),
         isFree: evIsFree,
         priceCny: evIsFree ? 0 : Number(evPriceCny) || 99,
         capacity: Number(evCapacity) || 60,
@@ -355,7 +355,7 @@ export function AiGroupChatPane({
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-sm font-bold text-slate-950 truncate">{zone.name}</h2>
                 <span className="text-[11px] font-medium text-slate-400 shrink-0">
-                  AI 社群 · 私域
+                  社区群 · 私域
                 </span>
               </div>
               <div className="text-[11px] text-slate-500 truncate mt-0.5">
@@ -372,7 +372,7 @@ export function AiGroupChatPane({
                 type="button"
                 onClick={() => handleCopy(zone.inviteCode!, 'invite')}
                 className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs text-slate-700 cursor-pointer"
-                title="复制私域社群邀请码"
+                title="复制私域社区邀请码"
               >
                 {copiedText === 'invite' ? (
                   <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -390,14 +390,14 @@ export function AiGroupChatPane({
                 className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
               >
                 <Settings2 className="w-3.5 h-3.5 text-slate-500" />
-                <span className="hidden sm:inline">社群管理</span>
+                <span className="hidden sm:inline">社区管理</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={() => setDrawerOpen((v) => !v)}
-              aria-label={drawerOpen ? '收起社群信息面板' : '展开社群信息面板'}
+              aria-label={drawerOpen ? '收起社区信息面板' : '展开社区信息面板'}
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
             >
               {drawerOpen ? (
@@ -405,7 +405,7 @@ export function AiGroupChatPane({
               ) : (
                 <PanelRightOpen className="w-3.5 h-3.5 text-slate-500" />
               )}
-              <span className="hidden md:inline">社群信息</span>
+              <span className="hidden md:inline">社区信息</span>
             </button>
           </div>
         </header>
@@ -415,7 +415,7 @@ export function AiGroupChatPane({
           <div className="shrink-0 px-5 py-2.5 bg-amber-50/60 border-b border-amber-200/70 flex items-start gap-2.5">
             <Megaphone className="w-3.5 h-3.5 text-amber-700 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1 text-xs text-amber-950 leading-relaxed">
-              <span className="font-semibold mr-1.5">社群公告</span>
+              <span className="font-semibold mr-1.5">社区群公告</span>
               <span className="text-amber-900/90">{pinnedAnnouncement.content}</span>
             </div>
             <span className="text-[11px] font-mono tabular-nums text-amber-700/80 shrink-0">
@@ -428,9 +428,9 @@ export function AiGroupChatPane({
         <div className="flex-1 min-h-0 overflow-y-auto clean-scroll px-5 py-5 space-y-5 bg-slate-50/35">
           {messages.length === 0 ? (
             <div className="py-16 text-center space-y-2">
-              <div className="text-sm font-semibold text-slate-700">欢迎来到「{zone.name}」</div>
+              <div className="text-sm font-semibold text-slate-700">欢迎来到「{zone.name}」社区群</div>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                {zone.tagline}。在这里可以日常交流、发布社群活动与内部合作项目，并直接使用社群共享基础设施。
+                {zone.tagline}。在这里可以日常交流、发布社区活动与内部合作项目，并直接使用社区共享基础设施。
               </p>
             </div>
           ) : (
@@ -485,7 +485,7 @@ export function AiGroupChatPane({
                       {msg.promotedToPublic && (
                         <span className="inline-flex items-center gap-1 text-[10.5px] text-blue-700 font-medium">
                           <Globe className="w-3 h-3" />
-                          已同步公共社区
+                          已同步广场
                         </span>
                       )}
                     </div>
@@ -517,7 +517,7 @@ export function AiGroupChatPane({
                             <div className="text-[11px] font-semibold text-blue-700 flex items-center gap-1">
                               <Calendar className="w-3.5 h-3.5" />
                               <span>
-                                社群活动 · {EVENT_FORMAT_LABELS[linkedEvent.format]} ·{' '}
+                                社区活动 · {EVENT_FORMAT_LABELS[linkedEvent.format]} ·{' '}
                                 {linkedEvent.isFree ? '免费' : `¥${linkedEvent.priceCny}/人`}
                               </span>
                             </div>
@@ -614,7 +614,7 @@ export function AiGroupChatPane({
                             <div className="min-w-0">
                               <div className="text-[11px] font-semibold text-indigo-700 flex items-center gap-1">
                                 <Bot className="w-3.5 h-3.5" />
-                                <span>社群挂载 Agent · {linkedAgent.runtimeAgent}</span>
+                                <span>社区挂载 Agent · {linkedAgent.runtimeAgent}</span>
                               </div>
                               <div className="text-xs font-bold text-slate-950 truncate mt-0.5">
                                 {linkedAgent.handle} · {linkedAgent.name}
@@ -702,8 +702,8 @@ export function AiGroupChatPane({
               onKeyDown={handleKeyDown}
               placeholder={
                 sendAsAnnouncement
-                  ? `向「${zone.name}」发布置顶群公告...`
-                  : `在「${zone.name}」社群内交流，Enter 发送，Shift+Enter 换行...`
+                  ? `向「${zone.name}」社区群发布置顶公告...`
+                  : `在「${zone.name}」社区群内交流，Enter 发送，Shift+Enter 换行...`
               }
               className="flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 leading-relaxed"
             />
@@ -752,7 +752,7 @@ export function AiGroupChatPane({
               <>
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-900">社群活动</h3>
+                    <h3 className="text-xs font-bold text-slate-900">社区活动</h3>
                     <button
                       type="button"
                       onClick={() => setEventModalOpen(true)}
@@ -763,7 +763,7 @@ export function AiGroupChatPane({
                   </div>
                   {zoneEvents.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-400 text-center">
-                      暂无进行中的社群活动
+                      暂无进行中的社区活动
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -868,7 +868,7 @@ export function AiGroupChatPane({
               <>
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-900">社群挂载 Agents</h3>
+                    <h3 className="text-xs font-bold text-slate-900">社区挂载 Agents</h3>
                     <button
                       type="button"
                       onClick={openShareAgentModal}
@@ -879,7 +879,7 @@ export function AiGroupChatPane({
                   </div>
                   {zoneAgents.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-400 text-center">
-                      暂未挂载社群 Agent，点击上方「+ 分享」引入可用 Agent
+                      暂未挂载社区 Agent，点击上方「+ 分享」引入可用 Agent
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -979,7 +979,7 @@ export function AiGroupChatPane({
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <p className="text-[11px] text-slate-500">
-                    本私域社群开放共享的算力、存储与 Skills/MCP 设施
+                    本私域社区开放共享的算力、存储与 Skills/MCP 设施
                   </p>
                   {isPrincipal && onOpenManageGroup && (
                     <button
@@ -996,7 +996,7 @@ export function AiGroupChatPane({
                   <div className="rounded-lg border border-dashed border-slate-200 p-4 text-center space-y-1.5">
                     <div className="text-xs font-medium text-slate-600">暂未开放共享基础设施</div>
                     <p className="text-[11px] text-slate-400">
-                      主理人可在「空间 → AI 社群」中授权共享节点或存储卷。
+                      主理人可在「空间 → AI 社区」中授权共享节点或存储卷。
                     </p>
                   </div>
                 ) : (
@@ -1081,7 +1081,7 @@ export function AiGroupChatPane({
                   {sortedMembers.length === 0 ? (
                     <div className="text-xs text-slate-400 py-6 text-center flex flex-col items-center gap-1.5">
                       <Users className="w-4 h-4 text-slate-300" />
-                      <span>共 {zone.memberCount} 位社群成员</span>
+                      <span>共 {zone.memberCount} 位社区成员</span>
                     </div>
                   ) : (
                     sortedMembers.map((mem) => {
@@ -1136,8 +1136,8 @@ export function AiGroupChatPane({
         open={eventModalOpen}
         onClose={() => setEventModalOpen(false)}
         icon={<Calendar className="w-4 h-4 text-blue-600" />}
-        title={`在「${zone.name}」发布社群活动`}
-        subtitle="活动卡片将直接推送到社群对话流，可选同步至公共社区引流"
+        title={`在「${zone.name}」发布社区活动`}
+        subtitle="活动卡片将直接推送到社区群对话流，可选同步至广场引流"
         maxWidthClass="max-w-md"
         onSubmit={handleSubmitEvent}
         footer={
@@ -1149,7 +1149,7 @@ export function AiGroupChatPane({
                 onChange={(e) => setEvPromotePublic(e.target.checked)}
                 className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
               />
-              <span>同步推广至公共社区</span>
+              <span>同步推广至广场</span>
             </label>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -1213,7 +1213,7 @@ export function AiGroupChatPane({
                 type="text"
                 value={evLocation}
                 onChange={(e) => setEvLocation(e.target.value)}
-                placeholder="社群直播间 / 线下地址"
+                placeholder="社区直播间 / 线下地址"
                 className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs focus:bg-white"
               />
             </div>
@@ -1271,7 +1271,7 @@ export function AiGroupChatPane({
         onClose={() => setProjectModalOpen(false)}
         icon={<Briefcase className="w-4 h-4 text-slate-700" />}
         title={`在「${zone.name}」发布内部协作项目`}
-        subtitle="社群成员认领后会自动创建独立的动态项目群用于任务交付"
+        subtitle="社区成员认领后会自动创建独立的动态项目群用于任务交付"
         maxWidthClass="max-w-md"
         onSubmit={handleSubmitProject}
         footer={
@@ -1283,7 +1283,7 @@ export function AiGroupChatPane({
                 onChange={(e) => setProjPromotePublic(e.target.checked)}
                 className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
               />
-              <span>同步推广至公共社区</span>
+              <span>同步推广至广场</span>
             </label>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -1355,7 +1355,7 @@ export function AiGroupChatPane({
               rows={2}
               value={projSummary}
               onChange={(e) => setProjSummary(e.target.value)}
-              placeholder="说明目标交付物、技术栈或复用社群共享算力要求..."
+              placeholder="说明目标交付物、技术栈或复用社区共享算力要求..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:bg-white focus:outline-none"
             />
           </div>
@@ -1367,8 +1367,8 @@ export function AiGroupChatPane({
         open={agentModalOpen}
         onClose={() => setAgentModalOpen(false)}
         icon={<Bot className="w-4 h-4 text-indigo-600" />}
-        title={`在「${zone.name}」分享社群 Agent`}
-        subtitle="将你的自建或推荐 Agent 挂载到本社群对话流，成员可直接发起咨询或接入项目协作"
+        title={`在「${zone.name}」分享社区 Agent`}
+        subtitle="将你的自建或推荐 Agent 挂载到本社区群对话流，成员可直接发起咨询或接入项目协作"
         maxWidthClass="max-w-md"
         onSubmit={handleSubmitAgent}
         footer={
@@ -1380,7 +1380,7 @@ export function AiGroupChatPane({
                 onChange={(e) => setAgentPromotePublic(e.target.checked)}
                 className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
               />
-              <span>同步推广至公共社区</span>
+              <span>同步推广至广场</span>
             </label>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -1395,7 +1395,7 @@ export function AiGroupChatPane({
                 disabled={shareableAgents.length === 0}
                 className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer"
               >
-                分享到社群
+                分享到社区群
               </button>
             </div>
           </>
@@ -1423,7 +1423,7 @@ export function AiGroupChatPane({
               rows={3}
               value={agentNote}
               onChange={(e) => setAgentNote(e.target.value)}
-              placeholder="例如：已完成社群沙箱压测，适合自动处理 PR Review 与接口契约验收，社群成员优先排期..."
+              placeholder="例如：已完成社区沙箱压测，适合自动处理 PR Review 与接口契约验收，社区成员优先排期..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:bg-white focus:outline-none"
             />
           </div>

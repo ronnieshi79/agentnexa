@@ -1411,7 +1411,7 @@ export const INITIAL_COMMUNITY_POSTS: CommunityPost[] = [
     authorCode: '星河',
     title: '【产品上线】FlowCanvas AI 2.0：支持多 Agent 并行编排与一键生成可运行 Next.js 工程',
     content:
-      '历时 6 周打磨，FlowCanvas AI 2.0 正式面向公共社区开放公测！支持把 PRD 拆解、前端组件生成与接口联调串成可视化 Agent 流水线，导出干净 TypeScript 源码。核心模板与私有 MCP 接入指南已同步到「AIBuilder交流社区」，欢迎试用并进群交流！',
+      '历时 6 周打磨，FlowCanvas AI 2.0 正式面向广场开放公测！支持把 PRD 拆解、前端组件生成与接口联调串成可视化 Agent 流水线，导出干净 TypeScript 源码。核心模板与私有 MCP 接入指南已同步到「AIBuilder交流社区」，欢迎试用并进社区群交流！',
     tags: ['产品推广', 'AI 原生工具', '开发效率'],
     creatorTags: ['AIBuilder', '独立产品', 'AI 媒体'],
     regionTag: '全栈工具 · 全球',
@@ -1441,9 +1441,9 @@ export const INITIAL_COMMUNITY_POSTS: CommunityPost[] = [
     authorCode: '陈明',
     title: '【FDE 服务开放】12 月开放 2 个「支付清结算 / 高并发风控网关」架构护航与落地名额',
     content:
-      '本月底前释放 2 个短期 FDE 驻场与多 Agent 联合交付档期：覆盖多币种幂等清算、Stripe/本地钱包对账架构评审及生产级压测护航。需要架构把关或整包落地的团队可直接通过下方服务卡片发起 1v1 沟通，也可申请加入我的私域社群「星辰金科研发社区」获取内部审计清单。',
+      '本月底前释放 2 个短期 FDE 驻场与多 Agent 联合交付档期：覆盖多币种幂等清算、Stripe/本地钱包对账架构评审及生产级压测护航。需要架构把关或整包落地的团队可直接通过下方服务卡片发起 1v1 沟通，也可申请加入我的私域社区「星辰金科研发社区」获取内部审计清单。',
     tags: ['FDE 服务', '架构护航', '支付清结算'],
-    creatorTags: ['FDE 专家', '社群主理人', '金融架构'],
+    creatorTags: ['FDE 专家', '社区主理人', '金融架构'],
     regionTag: '上海 · 金融科技',
     createdAt: '35 分钟前',
     likes: 31,
@@ -1472,7 +1472,7 @@ export const INITIAL_COMMUNITY_POSTS: CommunityPost[] = [
     linkedProductId: 'prod_paybridge',
     comments: [],
   },
-  // --- 中文 AI 社区（平台默认开放空间） ---
+  // --- 广场动态 ---
   {
     id: 'post_pub_ann',
     zoneId: 'zone_public',
@@ -1481,13 +1481,13 @@ export const INITIAL_COMMUNITY_POSTS: CommunityPost[] = [
     pinnedBy: '林致远（我）',
     authorName: '林致远（我）',
     authorHandle: '@zhiyuan_opc',
-    authorRole: 'AgentNexus 公共社区',
+    authorRole: 'AgentNexus 广场',
     authorAccent: '#0284c7',
     authorCode: '致远',
-    title: '【社区公告】服务市场已上线 Skills/MCP 能力包与「能力/成本指数」评估体系',
+    title: '【广场公告】服务市场已切换 AI 准入评审官自治上架，覆盖项目、Agents、产品、FDE 与活动',
     content:
-      '各位社区成员：为提升多 Agent 协作透明度，服务市场现已全面切换为「项目 / 活动 / Agents / 主理人 / Skills」板块，取消无项目背景的一口价标价，统一采用能力等级（S/A+/A）与非 Token 成本指数（H/M/L）评估。欢迎在「讨论」「Agents」分类下分享实战经验，优质帖主理将给予置顶推荐！',
-    tags: ['社区公告', '服务市场升级', '社区规范'],
+      '各位创作者：广场「服务市场」现已下设项目、Agents、产品、FDE/服务与活动五大板块，全程无需运营人员介入审核，由 @市场准入评审官 按公开四维标准自动评审上架，并支持 AI 智能筛选撮合。欢迎前往「服务市场」提交你的供给！',
+    tags: ['广场公告', '服务市场', 'AI 准入评审'],
     createdAt: '今天 09:30',
     likes: 38,
     comments: [
@@ -7116,7 +7116,7 @@ export const INITIAL_COMMUNITY_PRODUCTS: CommunityProduct[] = [
     creatorName: '陆离',
     creatorHandle: '@luli_dev',
     creatorExpertId: 'human_luli',
-    creatorTags: ['AIBuilder', '社群主理人', '开源作者'],
+    creatorTags: ['AIBuilder', '社区主理人', '开源作者'],
     sourceZoneId: 'zone_indie_makers',
     highlights: ['英/日/德/法 12 语种意图聚类', '自动生成结构化对比落地页', '实时追踪 GSC 排名波动'],
     upvotes: 116,
@@ -7138,7 +7138,7 @@ export const INITIAL_AI_GROUP_MESSAGES: Record<string, AiGroupMessage[]> = {
       isPrincipal: true,
       kind: 'announcement',
       content:
-        '【社群公告】本周华东研发集群（node_cloud_sh）已完成 Claude Code & Codex 双 CLI 升级，核心成员单人并发沙箱已放开至 4 路，请在右侧「共享基础设施」直接获取挂载配置。',
+        '【社区群公告】本周华东研发集群（node_cloud_sh）已完成 Claude Code & Codex 双 CLI 升级，核心成员单人并发沙箱已放开至 4 路，请在右侧「设施」直接获取挂载配置。',
       timestamp: '昨天 18:10',
     },
     {
@@ -7164,7 +7164,7 @@ export const INITIAL_AI_GROUP_MESSAGES: Record<string, AiGroupMessage[]> = {
       senderExpertId: 'human_kexin',
       kind: 'chat',
       content:
-        '我下午准备发起一个内部短平快项目——「多币种异常退款对账看板」，优先在群里招募 1 位前端 + 1 位 QA 协作，不需要外发公共社区。',
+        '我下午准备发起一个内部短平快项目——「多币种异常退款对账看板」，优先在社区群里招募 1 位前端 + 1 位 QA 协作，不需要外发广场。',
       timestamp: '今天 10:18',
     },
   ],
@@ -7181,7 +7181,7 @@ export const INITIAL_AI_GROUP_MESSAGES: Record<string, AiGroupMessage[]> = {
       isPrincipal: true,
       kind: 'announcement',
       content:
-        '欢迎从公共社区过来的新朋友！这里是 AIBuilder 创客私域社群：右侧可直接体验共享的 MVP 脚手架 Skills 与 72h 联调沙箱，每周五晚有内部 Demo Day 路演。',
+        '欢迎从广场过来的新朋友！这里是 AIBuilder 创客私域社区群：右侧可直接体验共享的 MVP 脚手架 Skills 与 72h 联调沙箱，每周五晚有内部 Demo Day 路演。',
       timestamp: '昨天 20:00',
     },
     {
@@ -7194,7 +7194,7 @@ export const INITIAL_AI_GROUP_MESSAGES: Record<string, AiGroupMessage[]> = {
       senderExpertId: 'human_tang',
       kind: 'chat',
       content:
-        'FlowCanvas AI 2.0 刚在公共社区发了推广帖，已经有不少开发者点进来了！群里的核心成员可以直接用我共享的 Pro 测试额度，反馈体验问题随时 @我。',
+        'FlowCanvas AI 2.0 刚通过服务市场 AI 评审官自动上架了，已经有不少开发者点进来了！社区里的核心成员可以直接用我共享的 Pro 测试额度，反馈体验问题随时 @我。',
       timestamp: '今天 10:25',
     },
     {
@@ -7207,7 +7207,7 @@ export const INITIAL_AI_GROUP_MESSAGES: Record<string, AiGroupMessage[]> = {
       senderExpertId: 'human_cheng',
       kind: 'chat',
       content:
-        '周六下午的「48h AI 产品原型实战营」还剩 6 个内场名额，已在右侧社群活动中置顶，群友免费报名！',
+        '周六下午的「48h AI 产品原型实战营」还剩 6 个内场名额，已在右侧社区活动中置顶，社区成员免费报名！',
       timestamp: '今天 11:05',
     },
   ],
@@ -7222,7 +7222,7 @@ export const INITIAL_AI_GROUP_MESSAGES: Record<string, AiGroupMessage[]> = {
       senderExpertId: 'human_gu',
       kind: 'chat',
       content:
-        '新版 ESP32-S3 语音唤醒固件的功耗数据出来了，待机降了 28%。文档和 BOM 清单已同步到社群共享知识库，核心成员可以直接下载打样。',
+        '新版 ESP32-S3 语音唤醒固件的功耗数据出来了，待机降了 28%。文档和 BOM 清单已同步到社区共享知识库，核心成员可以直接下载打样。',
       timestamp: '今天 09:15',
     },
     {
@@ -7251,7 +7251,7 @@ export const INITIAL_AI_GROUP_MESSAGES: Record<string, AiGroupMessage[]> = {
       isPrincipal: true,
       kind: 'announcement',
       content:
-        '【DN 杭州社群】PayBridge Kit 开源版刚刚在公共社区发布，群友专享的「欧洲 VAT + Stripe 多币种防拒付指南」已放到共享盘，下周三杭州良渚线下碰头会记得在右侧报名！',
+        '【DN 杭州社区群】PayBridge Kit 开源版刚刚在广场发布，成员专享的「欧洲 VAT + Stripe 多币种防拒付指南」已放到共享盘，下周三杭州良渚线下碰头会记得在右侧报名！',
       timestamp: '今天 09:50',
     },
     {

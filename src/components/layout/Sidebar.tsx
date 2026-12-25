@@ -574,9 +574,9 @@ export function Sidebar({
     },
     {
       id: 'community',
-      label: '社区',
+      label: '广场',
       icon: Compass,
-      tooltip: '公共社区 · 产品、服务、Agents、项目与开放动态',
+      tooltip: '广场 · 动态交流与 AI 自治评审服务市场',
     },
   ];
 
@@ -1516,7 +1516,7 @@ export function Sidebar({
                       <div
                         className="mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
                         style={{ backgroundColor: zone.accentColor }}
-                        title={`AI 社群 · ${zone.name}`}
+                        title={`社区群 · ${zone.name}`}
                       >
                         {zone.shortCode}
                       </div>
@@ -1531,7 +1531,7 @@ export function Sidebar({
                         </div>
                         <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[11px]">
                           <span className="text-slate-600 font-medium truncate">
-                            AI 社群 · {zone.memberCount} 成员
+                            社区群 · {zone.memberCount} 成员
                           </span>
                           {isManaged && (
                             <span className="text-blue-700 font-semibold shrink-0">主理</span>

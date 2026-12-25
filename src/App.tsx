@@ -56,7 +56,7 @@ export default function App() {
       ];
       if (teamBreadcrumbCtx.section === 'groups' && teamBreadcrumbCtx.managedZoneName) {
         items.push({
-          label: 'AI 社群',
+          label: 'AI 社区',
           onClick: () => store.openTeamTab('groups'),
         });
         items.push({ label: teamBreadcrumbCtx.managedZoneName });
@@ -69,9 +69,30 @@ export default function App() {
     }
 
     if (store.activeView === 'community') {
+      const marketTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
+        market_projects: '项目',
+        market_agents: 'Agents',
+        market_products: '产品',
+        market_fde: 'FDE / 服务',
+        market_events: '活动',
+      };
+      const marketLabel = marketTabLabels[store.activeCommunityTab];
+      if (marketLabel) {
+        return [
+          {
+            label: '广场',
+            onClick: () => store.setActiveCommunityTab('social_all'),
+          },
+          {
+            label: '服务市场',
+            onClick: () => store.setActiveCommunityTab('market_projects'),
+          },
+          { label: marketLabel },
+        ];
+      }
       return [
         {
-          label: 'OPC · FDE · AIBuilder 等 AI 原住民交流合作社区',
+          label: 'OPC · FDE · AIBuilder 等 AI 原住民交流合作广场',
           onClick:
             store.activeCommunityTab !== 'social_all'
               ? () => store.setActiveCommunityTab('social_all')
@@ -91,7 +112,7 @@ export default function App() {
     if (ch.type === 'ai_group') {
       const groupZone = store.zones.find((z) => z.id === ch.zoneId);
       return groupZone
-        ? [{ label: '聊天对话' }, { label: `AI 社群 · ${groupZone.name}` }]
+        ? [{ label: '聊天对话' }, { label: `社区群 · ${groupZone.name}` }]
         : [{ label: '聊天对话' }];
     }
     return [{ label: '聊天对话' }];
@@ -451,8 +472,6 @@ export default function App() {
               communityEvents={store.communityEvents}
               communityPosts={store.communityPosts}
               communityProducts={store.communityProducts}
-              sponsoredSlots={store.sponsoredSlots}
-              onCreateSponsoredBid={store.createSponsoredBid}
               topicSeed={store.communityTopicSeed}
               onClearTopicSeed={store.clearCommunityTopicSeed}
               followedEntityKeys={store.followedEntityKeys}

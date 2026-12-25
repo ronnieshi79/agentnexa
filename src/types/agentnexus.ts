@@ -5,7 +5,14 @@ export type CommunityHubTab =
   | 'social_following'
   | 'social_mine'
   | 'social_favorites'
-  | 'social_comments';
+  | 'social_comments'
+  | 'market_projects'
+  | 'market_agents'
+  | 'market_products'
+  | 'market_fde'
+  | 'market_events';
+
+export type ServiceMarketSection = 'project' | 'agent' | 'product' | 'expert' | 'event';
 
 export type CommunityOverlayMode = 'manage' | 'discover';
 

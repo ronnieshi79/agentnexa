@@ -265,7 +265,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
       visibility: 'private',
       orgCategory: newOrgCategory,
       regionCulture: newRegion.trim() || COMMUNITY_ORG_CATEGORY_META[newOrgCategory].defaultRegionHint,
-      tagline: newTagline.trim() || '面向核心成员的私域 AI 社群，共享基础设施与内部协作机会',
+      tagline: newTagline.trim() || '面向核心成员的私域 AI 社区，共享基础设施与内部协作机会',
       focusDomains: newDomains
         .split(/[,，、/]/)
         .map((s) => s.trim())
@@ -299,7 +299,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>返回 AI 社群</span>
+              <span>返回 AI 社区</span>
             </button>
             <div
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
@@ -312,7 +312,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
                 <h3 className="truncate text-sm font-semibold text-slate-950">
                   {managingZone.name}
                 </h3>
-                <span className="text-xs text-slate-400">· 私域社群管理</span>
+                <span className="text-xs text-slate-400">· 私域社区管理</span>
                 {pendingCount > 0 && (
                   <span className="text-xs font-mono tabular-nums font-medium text-amber-700">
                     · {pendingCount} 待审
@@ -333,7 +333,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
             >
               <MessageSquare className="h-3.5 w-3.5" />
-              <span>进入社群对话</span>
+              <span>进入社区群</span>
             </button>
             {managingZone.createdByMe && (
               <button
@@ -402,9 +402,9 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">AI 社群</h2>
+          <h2 className="text-base font-semibold text-slate-900">AI 社区</h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            管理你创建的私域 AI 社群（成员准入、三层权益、共享基础设施、活动与内部项目）以及查看你参与的社群
+            管理你创建的私域 AI 社区（成员准入、三层权益、共享基础设施、活动与内部项目）以及查看你参与的社区
           </p>
         </div>
         <button
@@ -413,7 +413,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
           className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" />
-          <span>创建 AI 社群</span>
+          <span>创建 AI 社区</span>
         </button>
       </div>
 
@@ -421,7 +421,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div className="flex items-center gap-1">
           {[
-            { id: 'all' as const, label: '全部社群', count: myPrivateGroups.length },
+            { id: 'all' as const, label: '全部社区', count: myPrivateGroups.length },
             { id: 'managed' as const, label: '我管理的', count: managedGroups.length },
             { id: 'joined' as const, label: '我参与的', count: participatedGroups.length },
           ].map((tab) => {
@@ -450,7 +450,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
             type="text"
             value={searchKeyword}
             onChange={(e) => setSearchKeyword(e.target.value)}
-            placeholder="搜索社群名称、主理人或方向..."
+            placeholder="搜索社区名称、主理人或方向..."
             className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
           />
         </div>
@@ -459,7 +459,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
       {/* Flat Group List */}
       {filteredGroups.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center text-xs text-slate-500">
-          暂无符合条件的 AI 社群。你可以创建一个自己的私域 AI 社群，或在公共社区申请加入感兴趣的创作者社群。
+          暂无符合条件的 AI 社区。你可以创建一个自己的私域 AI 社区，或在广场申请加入感兴趣的创作者社区。
         </div>
       ) : (
         <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
@@ -539,7 +539,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
-                    <span>进入社群对话</span>
+                    <span>进入社区群</span>
                   </button>
 
                   {isManaged ? (
@@ -549,7 +549,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <Settings2 className="h-3.5 w-3.5" />
-                      <span>管理社群</span>
+                      <span>管理社区</span>
                     </button>
                   ) : (
                     <button
@@ -581,9 +581,9 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">创建我的私域 AI 社群</h3>
+                <h3 className="text-sm font-semibold text-slate-900">创建我的私域 AI 社区</h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  创建后自动出现在你的「聊天对话」与「空间 → AI 社群」，并可在公共社区发帖时关联引流
+                  创建后自动出现在你的「聊天对话（社区群）」与「空间 → AI 社区」，并可在广场发帖时关联引流
                 </p>
               </div>
               <button
@@ -599,14 +599,14 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    社群名称 *
+                    社区名称 *
                   </label>
                   <input
                     type="text"
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="例如：出海独立开发实战群"
+                    placeholder="例如：出海独立开发实战社区"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
                   />
                 </div>
@@ -627,7 +627,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">社群定位</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">社区定位</label>
                   <select
                     value={newOrgCategory}
                     onChange={(e) => setNewOrgCategory(e.target.value as CommunityOrgCategory)}
@@ -653,12 +653,12 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">社群简介</label>
+                <label className="mb-1 block text-xs font-medium text-slate-700">社区简介</label>
                 <textarea
                   rows={2}
                   value={newTagline}
                   onChange={(e) => setNewTagline(e.target.value)}
-                  placeholder="说明社群核心主题、共享哪些资源或提供什么内部协作..."
+                  placeholder="说明社区核心主题、共享哪些资源或提供什么内部协作..."
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
                 />
               </div>
@@ -718,7 +718,7 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
               >
                 <Link2 className="h-3.5 w-3.5" />
-                <span>创建社群</span>
+                <span>创建社区</span>
               </button>
             </div>
           </form>

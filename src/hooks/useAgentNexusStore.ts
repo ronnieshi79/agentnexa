@@ -637,7 +637,17 @@ export function useAgentNexusStore() {
   const openCommunityService = useCallback(
     (zoneId?: string, topic: 'all' | CommunityPostType = 'product') => {
       if (zoneId) setActiveZoneId(zoneId);
-      setActiveCommunityTab('social_all');
+      const nextTab: CommunityHubTab =
+        topic === 'project'
+          ? 'market_projects'
+          : topic === 'agn_recommend'
+            ? 'market_agents'
+            : topic === 'service_promo'
+              ? 'market_fde'
+              : topic === 'event'
+                ? 'market_events'
+                : 'market_products';
+      setActiveCommunityTab(nextTab);
       setCommunityTopicSeed(topic);
       setCommunityOverlayMode(null);
       setActiveView('community');
@@ -1896,7 +1906,7 @@ export function useAgentNexusStore() {
             ? 'AIBuilder · FDE 服务提供方'
             : input.type === 'product'
               ? 'AIBuilder · 产品作者'
-              : '社群主理 · OPC 创客',
+              : '社区主理 · OPC 创客',
         authorAccent: '#0f172a',
         authorCode: account ? account.avatarInitials : '致远',
         title: cleanedTitle,
@@ -1908,7 +1918,7 @@ export function useAgentNexusStore() {
         creatorTags:
           input.creatorTags && input.creatorTags.length > 0
             ? input.creatorTags
-            : ['社群主理人', 'AIBuilder'],
+            : ['社区主理人', 'AIBuilder'],
         regionTag: input.regionTag,
         createdAt: '刚刚',
         likes: 0,
@@ -1947,7 +1957,7 @@ export function useAgentNexusStore() {
         creatorTags:
           input.creatorTags && input.creatorTags.length > 0
             ? input.creatorTags
-            : ['AIBuilder', '社群主理人'],
+            : ['AIBuilder', '社区主理人'],
         sourceZoneId: input.sourceZoneId,
         highlights: (input.highlights || []).map((h) => h.trim()).filter(Boolean),
         upvotes: 1,
@@ -2003,7 +2013,7 @@ export function useAgentNexusStore() {
         id: `agm_${Date.now().toString().slice(-6)}`,
         zoneId,
         senderName: account ? account.name : '林致远（我）',
-        senderRole: isPrincipal ? '社群主理' : '社群成员',
+        senderRole: isPrincipal ? '社区主理' : '社区成员',
         senderAvatarCode: account ? account.avatarInitials : '致远',
         senderAccent: '#0284c7',
         senderExpertId: 'human_me',
@@ -2046,16 +2056,16 @@ export function useAgentNexusStore() {
         id,
         zoneId: input.zoneId,
         title: cleanedTitle,
-        summary: input.summary.trim() || `${formatLabel}活动，欢迎社群成员报名参加并深度交流。`,
+        summary: input.summary.trim() || `${formatLabel}活动，欢迎社区成员报名参加并深度交流。`,
         format: input.format,
         hostName,
-        hostRole: '社群主理 · 活动发起人',
+        hostRole: '社区主理 · 活动发起人',
         hostAccent: '#0284c7',
         hostCode,
         startTimeLabel: input.startTimeLabel.trim() || '近期开场（具体时间报名后通知）',
         location:
           input.location.trim() ||
-          (input.format === 'online_live' ? '社群直播间' : '线下活动场地待定'),
+          (input.format === 'online_live' ? '社区直播间' : '线下活动场地待定'),
         isFree: priceCny <= 0,
         priceCny,
         capacity,
@@ -2108,7 +2118,7 @@ export function useAgentNexusStore() {
       if (!eventId) return '';
       sendAiGroupMessage(
         zoneId,
-        `发起了社群活动「${input.title.trim()}」· ${input.startTimeLabel.trim() || '近期开场'} · ${input.location.trim() || '线上直播间'}${promoteToPublic ? '（已同步推广至公共社区）' : '（仅社群内部可见）'}`,
+        `发起了社区活动「${input.title.trim()}」· ${input.startTimeLabel.trim() || '近期开场'} · ${input.location.trim() || '线上直播间'}${promoteToPublic ? '（已同步推广至广场）' : '（仅社区内部可见）'}`,
         {
           kind: 'event_card',
           linkedEventId: eventId,
@@ -2139,8 +2149,8 @@ export function useAgentNexusStore() {
         id: newOppId,
         zoneId,
         title: cleanedTitle,
-        publisher: account ? `${account.name}（社群内部）` : '林致远（社群内部）',
-        summary: input.summary.trim() || '社群内部协作项目招募，成员认领后自动建立独立项目群交付。',
+        publisher: account ? `${account.name}（社区内部）` : '林致远（社区内部）',
+        summary: input.summary.trim() || '社区内部协作项目招募，成员认领后自动建立独立项目群交付。',
         budgetUsd: Math.max(500, Math.round(input.budgetUsd || 3000)),
         durationDays: Math.max(1, Math.round(input.durationDays || 7)),
         requiredRoles:
@@ -2161,13 +2171,13 @@ export function useAgentNexusStore() {
             type: 'project',
             authorName: account ? account.name : '林致远（我）',
             authorHandle: account ? `@${account.name}` : '@zhiyuan_opc',
-            authorRole: '社群主理 · 项目招募',
+            authorRole: '社区主理 · 项目招募',
             authorAccent: '#0284c7',
             authorCode: account ? account.avatarInitials : '致远',
             title: `【项目招募】${cleanedTitle}（预算 ${formatUsd(newOpp.budgetUsd)} · ${newOpp.durationDays} 天）`,
             content: newOpp.summary,
             tags: ['项目招募', ...newOpp.requiredRoles.slice(0, 2)],
-            creatorTags: ['社群主理人', 'AIBuilder'],
+            creatorTags: ['社区主理人', 'AIBuilder'],
             createdAt: '刚刚',
             likes: 1,
             likedByMe: true,
@@ -2180,7 +2190,7 @@ export function useAgentNexusStore() {
 
       sendAiGroupMessage(
         zoneId,
-        `发布了内部协作项目「${cleanedTitle}」（预算 ${formatUsd(newOpp.budgetUsd)} · ${newOpp.durationDays} 天）${promoteToPublic ? '，并已同步推广至公共社区' : '，优先社群内认领'}`,
+        `发布了内部协作项目「${cleanedTitle}」（预算 ${formatUsd(newOpp.budgetUsd)} · ${newOpp.durationDays} 天）${promoteToPublic ? '，并已同步推广至广场' : '，优先社区内认领'}`,
         {
           kind: 'project_card',
           linkedProjectId: newOppId,
@@ -2198,7 +2208,7 @@ export function useAgentNexusStore() {
       if (!targetAgent) return '';
       publishAgentToSpace(zoneId, agentId);
       const cleanNote =
-        note.trim() || `${targetAgent.title}，已挂载至本社群，成员可直接发起协作或拉入项目群。`;
+        note.trim() || `${targetAgent.title}，已挂载至本社区，成员可直接发起协作或拉入项目群。`;
       if (promoteToPublic) {
         createCommunityPost({
           zoneId,
@@ -2211,7 +2221,7 @@ export function useAgentNexusStore() {
       }
       sendAiGroupMessage(
         zoneId,
-        `向社群挂载并分享了专业 Agent「${targetAgent.handle}」：${cleanNote}${promoteToPublic ? '（已同步推广至公共社区）' : '（社群成员可直接协作调用）'}`,
+        `向社区挂载并分享了专业 Agent「${targetAgent.handle}」：${cleanNote}${promoteToPublic ? '（已同步推广至广场）' : '（社区成员可直接协作调用）'}`,
         {
           kind: 'agent_card',
           linkedAgentId: targetAgent.id,

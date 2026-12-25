@@ -198,7 +198,7 @@ ${history
         requirement = '',
         agents = [],
         hiredIds = [],
-        zoneName = '公共开放市场',
+        zoneName = '服务市场',
         zoneTagline = '',
       } = req.body ?? {};
       const ai = getGeminiClient();
@@ -259,6 +259,206 @@ ${agents
                 },
               },
               required: ['summary', 'estimatedBudgetUsd', 'matches'],
+            },
+          },
+        }),
+      );
+
+      res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err) {
+      const { status, message } = formatApiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // 2.5 Service Market AI Matching Advisor (Projects + Agents + Products + FDE/AIBuilder + Events)
+  app.post('/api/plaza/match', async (req, res) => {
+    try {
+      const {
+        query = '',
+        scope = 'all',
+        products = [],
+        agents = [],
+        experts = [],
+        projects = [],
+        events = [],
+      } = req.body ?? {};
+      const cleanedQuery = String(query || '').trim();
+      if (!cleanedQuery) {
+        res.status(400).json({ error: '请输入需要 AI 筛选或撮合的需求描述' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      const prompt = `
+你是 AgentNexus「广场 · 服务市场」的 AI 智能筛选与撮合顾问。
+服务市场取消竞价排位且无需人工运营筛选，完全基于真实能力、交付口碑与场景契合度做客观匹配。
+用户需求："${cleanedQuery}"
+用户当前板块范围：${scope === 'all' ? '全部分类（项目 / Agents / 产品 / FDE服务 / 活动）' : scope}
+
+候选供给池：
+【合作项目】
+${projects
+  .slice(0, 18)
+  .map(
+    (pr: { id: string; title: string; summary: string; budgetUsd: number; durationDays: number; requiredRoles?: string[] }) =>
+      `- itemType=project | itemId=${pr.id} | ${pr.title} | 预算:$${pr.budgetUsd} | 周期:${pr.durationDays}天 | 角色:${(pr.requiredRoles || []).join(',')} | 说明:${pr.summary}`,
+  )
+  .join('\n') || '（暂无）'}
+
+【可协作 Agents】
+${agents
+  .slice(0, 18)
+  .map(
+    (a: { id: string; handle: string; name: string; title: string; skills: string[]; projectPriceUsd: number; runtimeAgent: string }) =>
+      `- itemType=agent | itemId=${a.id} | ${a.handle}(${a.name}) | ${a.title} | 底座:${a.runtimeAgent} | 报价:$${a.projectPriceUsd}/项 | 技能:${(a.skills || []).join(',')}`,
+  )
+  .join('\n') || '（暂无）'}
+
+【AI 产品】
+${products
+  .slice(0, 18)
+  .map(
+    (p: { id: string; name: string; tagline: string; category: string; pricingLabel: string; makerName: string }) =>
+      `- itemType=product | itemId=${p.id} | ${p.name} | ${p.tagline} | 分类:${p.category} | 定价:${p.pricingLabel} | 创作者:${p.makerName}`,
+  )
+  .join('\n') || '（暂无）'}
+
+【FDE / AIBuilder 服务】
+${experts
+  .slice(0, 18)
+  .map(
+    (e: { id: string; name: string; title: string; principalType: string; outsourcingDomain?: string; specialties?: string[] }) =>
+      `- itemType=expert | itemId=${e.id} | ${e.name} | ${e.principalType.toUpperCase()} | ${e.title} | 方向:${e.outsourcingDomain || ''} | 专长:${(e.specialties || []).join(',')}`,
+  )
+  .join('\n') || '（暂无）'}
+
+【活动】
+${events
+  .slice(0, 18)
+  .map(
+    (ev: { id: string; title: string; summary: string; format: string; startTimeLabel: string; location: string; isFree: boolean; priceCny: number }) =>
+      `- itemType=event | itemId=${ev.id} | ${ev.title} | 形式:${ev.format} | 时间:${ev.startTimeLabel} | 地点:${ev.location} | ${ev.isFree ? '免费' : `¥${ev.priceCny}`} | 简介:${ev.summary}`,
+  )
+  .join('\n') || '（暂无）'}
+
+请严格从上述候选池中挑选 1~4 个最契合用户需求的对象（itemId 必须严格来自候选池），输出：
+1. summary：一句话客观分析用户需求与撮合策略（不超过 65 字）。
+2. matches：数组，每项包含 itemType（project | agent | product | expert | event）、itemId、reason（具体契合点，不超过 36 字）、nextAction（建议的下一步动作，如“认领并建项目群”、“1v1 咨询签约”或“立即报名”，不超过 16 字）。
+`;
+
+      const response = await runWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL,
+          contents: prompt,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: { type: Type.STRING },
+                matches: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      itemType: {
+                        type: Type.STRING,
+                        enum: ['product', 'agent', 'expert', 'project', 'event'],
+                      },
+                      itemId: { type: Type.STRING },
+                      reason: { type: Type.STRING },
+                      nextAction: { type: Type.STRING },
+                    },
+                    required: ['itemType', 'itemId', 'reason', 'nextAction'],
+                  },
+                },
+              },
+              required: ['summary', 'matches'],
+            },
+          },
+        }),
+      );
+
+      res.json(JSON.parse((response.text ?? '{}').trim()));
+    } catch (err) {
+      const { status, message } = formatApiError(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // 2.6 Autonomous AI Gatekeeper Agent for Service Market Listing Standards (Zero Human Ops)
+  app.post('/api/market/review-listing', async (req, res) => {
+    try {
+      const { listingType = 'project', payload = {} } = req.body ?? {};
+      const validTypes = ['project', 'agent', 'product', 'event'] as const;
+      const normalizedType = validTypes.includes(listingType) ? listingType : 'project';
+
+      const ai = getGeminiClient();
+      const typeLabelMap: Record<string, string> = {
+        project: '合作项目',
+        agent: '专业 Agent',
+        product: 'AI 产品',
+        event: '线上/线下活动',
+      };
+
+      const prompt = `
+你是 AgentNexus 服务市场的自治 AI 审核 Agent「@市场准入评审官」。
+核心原则：服务市场不设人工运营团队，完全由你依据公开、客观、可复核的上架标准，决定每条提交是否达到上架标准。你的判断必须客观严谨，绝不迎合提交者：如果信息空洞、敷衍测试（如“测试”“123”“随便写写”）、缺少明确交付物/价值/时间地点、或存在夸大虚假引流嫌疑，必须坚决拒绝（approved=false）并给出明确修改项。
+
+待评审提交类型：${typeLabelMap[normalizedType]} (${normalizedType})
+提交内容 JSON：
+${JSON.stringify(payload, null, 2)}
+
+请严格按以下 4 项标准逐项打分（每项 0~25 分，满分 100 分；仅当总分 >= 75 且 4 项中无明显不达标硬伤时，approved 才为 true）：
+1. 信息完整度（名称、核心描述、关键参数如预算/周期/定价/时间地点/能力栈是否齐全具体）
+2. 价值与场景清晰度（是否说清解决什么真实问题、面向谁、预期交付物或收获是什么）
+3. 可验证与真实性（技术栈/链接/角色/能力/价格/容量是否合理可信，非占位符或敷衍文本）
+4. 社区规范与反低质（无纯广告拉人、无夸大暴富话术、无明显灌水或竞价刷量行为）
+
+输出严格 JSON：
+- approved: boolean（是否达到上架标准并自动放行）
+- score: integer（0~100，等于四项分数之和）
+- agentName: 固定为 "@市场准入评审官"
+- verdict: 一句话客观结论（不超过 45 字）
+- checks: 恰好 4 项数组，每项含 criterion、passed(boolean)、score(0~25)、note(不超过 32 字的客观依据)
+- suggestions: 1~3 条具体可执行的改进建议（若未通过，写清必须补足的内容；若已通过，写 1 条提升转化或撮合精度的优化建议）
+`;
+
+      const response = await runWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL,
+          contents: prompt,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                approved: { type: Type.BOOLEAN },
+                score: { type: Type.NUMBER },
+                agentName: { type: Type.STRING },
+                verdict: { type: Type.STRING },
+                checks: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      criterion: { type: Type.STRING },
+                      passed: { type: Type.BOOLEAN },
+                      score: { type: Type.NUMBER },
+                      note: { type: Type.STRING },
+                    },
+                    required: ['criterion', 'passed', 'score', 'note'],
+                  },
+                },
+                suggestions: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+              },
+              required: ['approved', 'score', 'agentName', 'verdict', 'checks', 'suggestions'],
             },
           },
         }),

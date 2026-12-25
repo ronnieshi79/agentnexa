@@ -931,7 +931,7 @@ export function CommunityDiscoverView({
               {/* Top Inline Weibo-Style Composer */}
               {showInlineComposer && (
                 <CommunityInlineComposer
-                  communityName={unifiedPublicMode ? '公共 AI 社区' : activeCommunity.name}
+                  communityName={unifiedPublicMode ? '广场' : activeCommunity.name}
                   canManagePrincipal={canManagePrincipal}
                   onPublishQuickPost={handleQuickPublishPost}
                   onOpenStructuredComposer={openComposer}
@@ -1047,11 +1047,11 @@ export function CommunityDiscoverView({
                         <div className="space-y-1">
                           <p className="text-sm font-bold text-slate-900">
                             {followedEntityKeys.length === 0
-                              ? '你还没有关注任何社区成员或 Agent'
-                              : `「${activeCommunity.name}」当前暂无你关注的成员动态`}
+                              ? '你还没有关注任何广场创作者或 Agent'
+                              : `当前暂无你关注的创作者动态`}
                           </p>
                           <p className="text-xs text-slate-500 max-w-md mx-auto">
-                            关注感兴趣的社区成员或高频协作的 Agents 后，他们发布的讨论、活动与项目都会汇聚在这里。
+                            关注感兴趣的创作者或高频协作的 Agents 后，他们发布的讨论、产品、活动与项目都会汇聚在这里。
                           </p>
                         </div>
                       </div>
@@ -1061,7 +1061,7 @@ export function CommunityDiscoverView({
                           <FileText className="w-5 h-5" />
                         </div>
                         <div className="space-y-1">
-                          <p className="text-sm font-bold text-slate-900">你在本社区暂未发布动态</p>
+                          <p className="text-sm font-bold text-slate-900">你在广场暂未发布动态</p>
                           <p className="text-xs text-slate-500 max-w-md mx-auto">
                             你发起的讨论、项目、活动、Agents 与 Skill 分享都会沉淀在这里，方便随时查看互动与跟进进度。
                           </p>
@@ -1099,7 +1099,7 @@ export function CommunityDiscoverView({
                       </div>
                     ) : (
                       <EmptyStateCard
-                        description="暂无符合条件的社区动态，欢迎发起讨论、项目或活动。"
+                        description="暂无符合条件的广场动态，欢迎发起讨论、产品分享或合作项目。"
                         action={
                           <button
                             type="button"
@@ -1523,7 +1523,7 @@ export function CommunityDiscoverView({
                                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
                                     >
                                       <Users className="w-3.5 h-3.5" />
-                                      <span>私域社群</span>
+                                      <span>私域社区</span>
                                     </button>
                                   )}
                                 </div>
@@ -1564,7 +1564,7 @@ export function CommunityDiscoverView({
                                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
                                     >
                                       <Users className="w-3.5 h-3.5" />
-                                      <span>私域社群</span>
+                                      <span>私域社区</span>
                                     </button>
                                   )}
                                   {onOpenHumanDm && !linkedExpert.isCurrentUser && (
@@ -1838,7 +1838,7 @@ export function CommunityDiscoverView({
               <section className="pt-4 border-t border-slate-200/75 space-y-2.5">
                 <div className="px-2 flex items-center justify-between gap-2">
                   <h3 className="text-[12px] font-semibold text-slate-700 tracking-wide">活跃用户</h3>
-                  <span className="text-[11px] text-slate-400">点击查看私域社群</span>
+                  <span className="text-[11px] text-slate-400">点击查看私域社区</span>
                 </div>
 
                 {activeUserRankings.length === 0 ? (
@@ -2050,10 +2050,10 @@ export function CommunityDiscoverView({
       <ModalShell
         open={isComposerOpen}
         onClose={() => setIsComposerOpen(false)}
-        title="发布社区内容"
+        title="发布广场内容"
         subtitle={
           unifiedPublicMode ? (
-            <span>面向全平台开放的公共 AI 社区，支持产品推广、FDE 服务与项目招募</span>
+            <span>面向全平台开放的交流合作广场，支持产品展示、FDE 服务与项目招募，无竞价公平分发</span>
           ) : (
             <>
               目标社区：
@@ -2070,16 +2070,16 @@ export function CommunityDiscoverView({
           <>
             <span className="text-[11px] text-slate-500">
               {composerMode === 'product'
-                ? '发布后将在公共社区「产品」分类与信息流曝光，可同时参与左侧竞价榜投流'
+                ? '发布后将在广场「产品」流与「服务市场」曝光，由 AI 评审官自动核验与撮合'
                 : composerMode === 'service_promo'
-                  ? '发布后将在「FDE/服务」分类曝光，附带私域 AI 社群引流入口'
+                  ? '发布后将在「FDE/服务」流曝光，附带私域 AI 社区引流入口'
                   : composerMode === 'project'
-                    ? '发布后将在「项目」分类曝光，支持成员咨询并建立项目看板'
+                    ? '发布后将在「项目」流与「服务市场」曝光，支持成员认领并建项目群'
                     : composerMode === 'event'
-                      ? '发布后将在「活动」分类曝光并开放成员在线报名'
+                      ? '发布后将在「活动」分类与「服务市场」曝光并开放成员在线报名'
                       : composerMode === 'agn_recommend' && selectedPublishAgentId
-                        ? '发布后将在「Agents」分类曝光，支持社区成员直接咨询合作'
-                        : '发布后支持公共社区成员赞同、收藏与评论互动'}
+                        ? '发布后将在「Agents」流与「服务市场」曝光，支持直接咨询合作'
+                        : '发布后支持广场用户赞同、收藏与评论互动'}
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -2152,7 +2152,7 @@ export function CommunityDiscoverView({
                               ? '活动标题：如「杭州 OPC 主理人商业交付实战工作坊」'
                               : composerMode === 'agn_recommend'
                                 ? 'Agent 标题：如「发布自建 Claude Code 全栈研发特工，支持按周租赁」'
-                                : '在公共 AI 社区发起讨论、实战复盘或行业观察'
+                                : '在广场发起讨论、实战复盘或行业观察'
                     }
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                   />
@@ -2228,14 +2228,14 @@ export function CommunityDiscoverView({
               {unifiedPublicMode && privateZones.some((z) => z.createdByMe || z.isCurrentUserPrincipal) && (
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    关联我的私域 AI 社群（帖子内附带入群引流入口）
+                    关联我的私域 AI 社区（帖子内附带入群引流入口）
                   </label>
                   <select
                     value={productLinkedZoneId}
                     onChange={(e) => setProductLinkedZoneId(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900"
                   >
-                    <option value="">不关联私域社群</option>
+                    <option value="">不关联私域社区</option>
                     {privateZones
                       .filter((z) => z.createdByMe || z.isCurrentUserPrincipal)
                       .map((z) => (
@@ -2376,7 +2376,7 @@ export function CommunityDiscoverView({
               {composerMode === 'agn_recommend' && (
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    关联上架到「{activeCommunity.name} · 服务市场 → Agents」的 Agent
+                    关联上架到「广场 · 服务市场」的 Agent
                   </label>
                   <select
                     value={selectedPublishAgentId}
@@ -2385,7 +2385,7 @@ export function CommunityDiscoverView({
                   >
                     <option value="">不关联具体节点（仅文字分享）</option>
                     {privateAgents.length > 0 && (
-                      <optgroup label="我的自建 Agent（同步上架社区服务市场）">
+                      <optgroup label="我的自建 Agent（同步曝光至服务市场）">
                         {privateAgents.map((a) => (
                           <option key={a.id} value={a.id}>
                             {displayEntityName(a.handle)} · {a.runtimeAgent} ({a.defaultModel})
@@ -2393,7 +2393,7 @@ export function CommunityDiscoverView({
                         ))}
                       </optgroup>
                     )}
-                    <optgroup label="社区已有认证 Agent">
+                    <optgroup label="已有可协作 Agent">
                       {allAgents
                         .filter((a) => a.ownership === 'marketplace')
                         .slice(0, 12)
@@ -2425,9 +2425,9 @@ export function CommunityDiscoverView({
                       : composerMode === 'event'
                         ? '介绍活动亮点、分享内容与适合人群（发布后自动同步至「活动」与「全部动态」，开放成员报名）...'
                         : composerMode === 'agn_recommend'
-                          ? '介绍该 Agent 的擅长场景、实测案例与协作方式（关联后将自动同步至本社区「服务市场 → Agents」）...'
+                          ? '介绍该 Agent 的擅长场景、实测案例与协作方式（关联后将同步进入广场「服务市场」接受 AI 准入与撮合）...'
                           : composerMode === 'announcement'
-                            ? '撰写社区公告、规则更新或活动通知...'
+                            ? '撰写广场动态或活动通知...'
                             : '写下你的技术实践、商业洞察、想法或踩坑复盘...'
                   }
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 resize-none"
