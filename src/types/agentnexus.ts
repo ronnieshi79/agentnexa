@@ -1,18 +1,19 @@
-export type NavViewId = 'chat' | 'artifacts' | 'team' | 'community';
+export type NavViewId = 'chat' | 'artifacts' | 'team' | 'community' | 'market';
 
 export type CommunityHubTab =
   | 'social_all'
   | 'social_following'
   | 'social_mine'
   | 'social_favorites'
-  | 'social_comments'
-  | 'market_projects'
-  | 'market_agents'
-  | 'market_products'
-  | 'market_fde'
-  | 'market_events';
+  | 'social_comments';
 
-export type ServiceMarketSection = 'project' | 'agent' | 'product' | 'expert' | 'event';
+export type ServiceMarketSection =
+  | 'recommended'
+  | 'project'
+  | 'agent'
+  | 'product'
+  | 'expert'
+  | 'event';
 
 export type CommunityOverlayMode = 'manage' | 'discover';
 
@@ -640,9 +641,10 @@ export type WorkspaceTabId =
   | 'artifacts_starred';
 
 export type TeamSectionTab =
+  | 'projects'
+  | 'groups'
   | 'agents'
   | 'principals'
-  | 'groups'
   | 'nodes'
   | 'nodes_purchase'
   | 'storage'

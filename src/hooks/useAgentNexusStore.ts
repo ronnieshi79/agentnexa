@@ -117,6 +117,7 @@ import type {
   ProjectWorkspace,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
+  ServiceMarketSection,
   SettlementRecord,
   SkillKind,
   SpaceJoinApplication,
@@ -400,6 +401,8 @@ export function useAgentNexusStore() {
   });
   const [marketSkills, setMarketSkills] = useState<MarketSkill[]>(INITIAL_MARKET_SKILLS);
   const [activeCommunityTab, setActiveCommunityTab] = useState<CommunityHubTab>('social_all');
+  const [activeMarketSection, setActiveMarketSection] =
+    useState<ServiceMarketSection>('recommended');
   const [communityOverlayMode, setCommunityOverlayMode] = useState<CommunityOverlayMode | null>(
     null,
   );
@@ -635,22 +638,23 @@ export function useAgentNexusStore() {
   }, []);
 
   const openCommunityService = useCallback(
-    (zoneId?: string, topic: 'all' | CommunityPostType = 'product') => {
+    (zoneId?: string, topic: 'all' | CommunityPostType = 'all') => {
       if (zoneId) setActiveZoneId(zoneId);
-      const nextTab: CommunityHubTab =
+      const nextSection: ServiceMarketSection =
         topic === 'project'
-          ? 'market_projects'
+          ? 'project'
           : topic === 'agn_recommend'
-            ? 'market_agents'
+            ? 'agent'
             : topic === 'service_promo'
-              ? 'market_fde'
+              ? 'expert'
               : topic === 'event'
-                ? 'market_events'
-                : 'market_products';
-      setActiveCommunityTab(nextTab);
-      setCommunityTopicSeed(topic);
+                ? 'event'
+                : topic === 'product'
+                  ? 'product'
+                  : 'recommended';
+      setActiveMarketSection(nextSection);
       setCommunityOverlayMode(null);
-      setActiveView('community');
+      setActiveView('market');
     },
     [],
   );
@@ -673,10 +677,11 @@ export function useAgentNexusStore() {
       if (zoneId) {
         setActiveZoneId(zoneId);
         setManagedSpaceGroupIdSeed(zoneId);
+        setPreferredConversationMode('chat');
+        setActiveChatChannel({ type: 'ai_group', zoneId });
       }
-      setTeamTabSeed('groups');
-      setCommunityManageTabSeed(initialTab || null);
-      setActiveView('team');
+      setCommunityManageTabSeed(initialTab || 'overview');
+      setActiveView('chat');
     },
     [],
   );
@@ -692,10 +697,9 @@ export function useAgentNexusStore() {
 
   const openMarketForZone = useCallback((zoneId: string) => {
     setActiveZoneId(zoneId);
-    setActiveCommunityTab('social_all');
-    setCommunityTopicSeed('agn_recommend');
+    setActiveMarketSection('agent');
     setCommunityOverlayMode(null);
-    setActiveView('community');
+    setActiveView('market');
   }, []);
 
   const createSponsoredBid = useCallback(
@@ -4862,9 +4866,8 @@ export function useAgentNexusStore() {
 
   const jumpToMarketWithCategory = useCallback((category: 'all' | AgentCategory) => {
     setMarketCategorySeed(category);
-    setActiveCommunityTab('social_all');
-    setCommunityTopicSeed('agn_recommend');
-    setActiveView('community');
+    setActiveMarketSection('agent');
+    setActiveView('market');
   }, []);
 
   const jumpToMountPrivateAgent = useCallback(() => {
@@ -7010,6 +7013,8 @@ export function useAgentNexusStore() {
     openMarketForZone,
     activeCommunityTab,
     setActiveCommunityTab,
+    activeMarketSection,
+    setActiveMarketSection,
     communityOverlayMode,
     setCommunityOverlayMode,
     communityManageTabSeed,

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { Plus, ShieldCheck, X } from 'lucide-react';
 import { AccountAuthModal } from './components/account/AccountPanel';
 import { UnifiedChatView } from './components/chat/UnifiedChatView';
 import { Sidebar } from './components/layout/Sidebar';
@@ -11,14 +11,18 @@ import {
 } from './components/layout/TopHeader';
 import { ArtifactsView } from './components/views/ArtifactsView';
 import { CommunityHubView } from './components/views/CommunityHubView';
+import { MarketHubView } from './components/views/MarketHubView';
 import { MyTeamView } from './components/views/MyTeamView';
+import { CollabSpaceManagePanel } from './components/workspace/CollabSpaceManagePanel';
 import { useAgentNexusStore } from './hooks/useAgentNexusStore';
-import type { TeamSectionTab } from './types/agentnexus';
+import type { ServiceMarketSection, TeamSectionTab } from './types/agentnexus';
 
 export default function App() {
   const store = useAgentNexusStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [marketRubricSignal, setMarketRubricSignal] = useState(0);
+  const [marketSubmitSignal, setMarketSubmitSignal] = useState(0);
 
   const [teamBreadcrumbCtx, setTeamBreadcrumbCtx] = useState<{
     section: TeamSectionTab;
@@ -45,23 +49,28 @@ export default function App() {
   // Unified navigation breadcrumb across all primary views
   const breadcrumbs = useMemo<BreadcrumbItem[]>(() => {
     if (store.activeView === 'team') {
-      const items: BreadcrumbItem[] = [
-        {
-          label: '空间',
-          onClick:
-            teamBreadcrumbCtx.section !== 'agents' || teamBreadcrumbCtx.managedZoneName
-              ? () => store.openTeamTab('agents')
-              : undefined,
-        },
-      ];
-      if (teamBreadcrumbCtx.section === 'groups' && teamBreadcrumbCtx.managedZoneName) {
-        items.push({
-          label: 'AI 社区',
-          onClick: () => store.openTeamTab('groups'),
-        });
-        items.push({ label: teamBreadcrumbCtx.managedZoneName });
-      }
-      return items;
+      const sectionLabels: Partial<Record<TeamSectionTab, string>> = {
+        projects: '项目',
+        groups: '社区',
+        agents: 'Agents',
+        principals: '合伙人',
+        nodes: '节点',
+        nodes_purchase: '节点',
+        storage: '存储',
+        storage_purchase: '存储',
+        skills: 'Skills / MCP',
+        skills_purchase: 'Skills / MCP',
+      };
+      const subLabel = sectionLabels[teamBreadcrumbCtx.section];
+      return subLabel
+        ? [
+            {
+              label: '空间',
+              onClick: () => store.openTeamTab('agents'),
+            },
+            { label: subLabel },
+          ]
+        : [{ label: '空间' }];
     }
 
     if (store.activeView === 'artifacts') {
@@ -69,35 +78,42 @@ export default function App() {
     }
 
     if (store.activeView === 'community') {
-      const marketTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
-        market_projects: '项目',
-        market_agents: 'Agents',
-        market_products: '产品',
-        market_fde: 'FDE / 服务',
-        market_events: '活动',
+      const socialTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
+        social_following: '我的关注',
+        social_mine: '我的发布',
+        social_favorites: '收藏点赞',
+        social_comments: '我的评论',
       };
-      const marketLabel = marketTabLabels[store.activeCommunityTab];
-      if (marketLabel) {
-        return [
-          {
-            label: '广场',
-            onClick: () => store.setActiveCommunityTab('social_all'),
-          },
-          {
-            label: '服务市场',
-            onClick: () => store.setActiveCommunityTab('market_projects'),
-          },
-          { label: marketLabel },
-        ];
-      }
+      const subLabel = socialTabLabels[store.activeCommunityTab];
+      return subLabel
+        ? [
+            {
+              label: '动态',
+              onClick: () => store.setActiveCommunityTab('social_all'),
+            },
+            { label: subLabel },
+          ]
+        : [{ label: '动态' }];
+    }
+
+    if (store.activeView === 'market') {
+      const marketSectionLabels: Record<ServiceMarketSection, string> = {
+        recommended: '精选推荐',
+        project: '项目',
+        agent: 'Agents',
+        product: '产品',
+        expert: 'FDE / 服务',
+        event: '活动',
+      };
       return [
         {
-          label: 'OPC · FDE · AIBuilder 等 AI 原住民交流合作广场',
+          label: '市场',
           onClick:
-            store.activeCommunityTab !== 'social_all'
-              ? () => store.setActiveCommunityTab('social_all')
+            store.activeMarketSection !== 'recommended'
+              ? () => store.setActiveMarketSection('recommended')
               : undefined,
         },
+        { label: marketSectionLabels[store.activeMarketSection] },
       ];
     }
 
@@ -209,6 +225,7 @@ export default function App() {
           store.createSession(name, goal, sourceZoneId);
           store.setActiveView('chat');
         }}
+        onCreateCollabZone={store.createCollabZone}
         onOpenNewSessionLauncher={store.openNewSessionLauncher}
         onSwitchConversationMode={store.switchConversationMode}
         onOpenLogin={() => store.setAuthModalOpen(true)}
@@ -219,6 +236,28 @@ export default function App() {
         <TopHeader
           breadcrumbs={breadcrumbs}
           centerContent={topHeaderCenterContent}
+          rightActions={
+            store.activeView === 'market' ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setMarketRubricSignal((n) => n + 1)}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11.5px] font-medium text-slate-700 whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>准入标准</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMarketSubmitSignal((n) => n + 1)}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 hover:bg-slate-800 text-[11.5px] font-semibold text-white whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>申请上架</span>
+                </button>
+              </div>
+            ) : undefined
+          }
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebarCollapse={() => setSidebarCollapsed((v) => !v)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -375,6 +414,20 @@ export default function App() {
               privateAgents={store.privateAgents}
               hiredIds={store.hiredIds}
               tasks={store.allTasks}
+              artifacts={store.artifacts}
+              settlements={store.settlements}
+              projectAgentAssignments={store.projectAgentAssignments}
+              onEnterProjectChat={store.selectSession}
+              onOpenProjectArtifacts={store.openArtifactsForProject}
+              onCreateArtifact={store.createProjectArtifact}
+              onToggleStarArtifact={store.toggleStarArtifact}
+              onShareArtifactToChat={store.shareArtifactToProjectChat}
+              onDeleteArtifact={store.deleteProjectArtifact}
+              onUpdateProjectLifecycle={store.updateProjectLifecycle}
+              onAddProjectAgentAssignment={store.addProjectAgentAssignment}
+              onRemoveProjectAgentAssignment={store.removeProjectAgentAssignment}
+              onClaimZoneProject={store.claimZoneProject}
+              onToggleRegisterEvent={store.toggleRegisterCommunityEvent}
               openMountDrawerSignal={store.openMountDrawerSignal}
               teamSectionSeed={store.teamTabSeed}
               onClearTeamSectionSeed={store.clearTeamTabSeed}
@@ -497,8 +550,138 @@ export default function App() {
               onJumpToKanban={store.openKanbanForProject}
             />
           )}
+
+          {store.activeView === 'market' && (
+            <MarketHubView
+              activeSection={store.activeMarketSection}
+              onChangeSection={store.setActiveMarketSection}
+              allZones={store.zones}
+              activeZone={store.activeZone}
+              joinedZoneIds={store.joinedZoneIds}
+              spaceApplications={store.spaceApplications}
+              allAgents={store.agents}
+              privateAgents={store.privateAgents}
+              humanExperts={store.humanExperts}
+              zoneProjects={store.zoneProjects}
+              communityEvents={store.communityEvents}
+              communityProducts={store.communityProducts}
+              openRubricSignal={marketRubricSignal}
+              openSubmitSignal={marketSubmitSignal}
+              onApplyToJoinZone={store.applyToJoinZone}
+              onEnterAiGroupChat={store.openAiGroupChat}
+              onOpenHumanDm={store.openHumanDm}
+              onToggleJoinZone={store.toggleJoinZone}
+              onStartNegotiation={(agentId) => store.startOrOpenNegotiation(agentId, true)}
+              onToggleUpvoteProduct={store.toggleUpvoteProduct}
+              onPublishProduct={store.publishCommunityProduct}
+              onPublishZoneProject={store.publishZoneProject}
+              onClaimZoneProject={store.claimZoneProject}
+              onPublishEvent={store.publishCommunityEvent}
+              onToggleRegisterEvent={store.toggleRegisterCommunityEvent}
+              onToggleMarketListing={store.toggleMarketListing}
+              onJumpToKanban={store.openKanbanForProject}
+            />
+          )}
         </main>
       </div>
+
+      {/* In-Group Community Governance Modal (Managed Directly Inside Chat Community Group) */}
+      {store.activeView === 'chat' &&
+        store.managedSpaceGroupIdSeed &&
+        (() => {
+          const managedZone = store.zones.find((z) => z.id === store.managedSpaceGroupIdSeed);
+          if (!managedZone) return null;
+          const canManage = Boolean(managedZone.createdByMe || managedZone.isCurrentUserPrincipal);
+          return (
+            <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+              <div className="w-full max-w-4xl h-[86vh] rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl overflow-hidden flex flex-col">
+                <div className="shrink-0 h-12 px-5 border-b border-slate-200 bg-white flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: managedZone.accentColor }}
+                    />
+                    <span className="text-sm font-bold text-slate-950 truncate">
+                      {managedZone.name} · {canManage ? '社群管理' : '社群设置'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      store.clearManagedSpaceGroupIdSeed();
+                      store.clearCommunityManageTabSeed();
+                    }}
+                    aria-label="关闭社群管理"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto p-5">
+                  <CollabSpaceManagePanel
+                    zone={managedZone}
+                    canManage={canManage}
+                    isJoined={store.joinedZoneIds.includes(managedZone.id)}
+                    directModalMode
+                    allAgents={store.agents}
+                    humanExperts={store.humanExperts}
+                    communityPosts={store.communityPosts}
+                    zoneProjects={store.zoneProjects}
+                    communityEvents={store.communityEvents}
+                    spaceApplications={store.spaceApplications}
+                    computeNodes={store.computeNodes}
+                    storageVolumes={store.storageVolumes}
+                    marketSkills={store.marketSkills}
+                    purchasedSkillIds={store.purchasedSkillIds}
+                    initialTab={store.communityManageTabSeed || 'overview'}
+                    onClearInitialTab={store.clearCommunityManageTabSeed}
+                    onBack={() => {
+                      store.clearManagedSpaceGroupIdSeed();
+                      store.clearCommunityManageTabSeed();
+                    }}
+                    onEnterCommunity={(zoneId) => {
+                      store.clearManagedSpaceGroupIdSeed();
+                      store.openAiGroupChat(zoneId);
+                    }}
+                    onRequestDeleteZone={(zone) => {
+                      store.deleteCollabZone(zone.id);
+                      store.clearManagedSpaceGroupIdSeed();
+                    }}
+                    onLeaveZone={(zoneId) => {
+                      store.toggleJoinZone(zoneId);
+                      store.clearManagedSpaceGroupIdSeed();
+                    }}
+                    onToggleJoinZone={store.toggleJoinZone}
+                    onResolveApplication={store.resolveSpaceApplication}
+                    onUpdateInviteCode={store.updateZoneInviteCode}
+                    onGrantResource={store.grantCommunityResource}
+                    onUpdateResourceGrant={store.updateCommunityResourceGrant}
+                    onRevokeResourceGrant={store.revokeCommunityResourceGrant}
+                    onUpdateTierEntitlement={store.updateCommunityTierEntitlement}
+                    onApplyEntitlementPreset={store.applyCommunityEntitlementPreset}
+                    onInviteMember={store.inviteSpaceMember}
+                    onUpdateMemberRole={store.updateSpaceMemberRole}
+                    onKickMember={store.kickSpaceMember}
+                    onToggleSpaceAgentOnline={store.toggleSpaceAgentOnline}
+                    onPublishAgentToSpace={store.publishAgentToSpace}
+                    onRemoveAgentFromSpace={store.removeAgentFromSpace}
+                    onToggleSpaceExpertOrderStatus={store.toggleSpaceExpertOrderStatus}
+                    onCertifyExpertToSpace={store.certifyExpertToSpace}
+                    onRemoveExpertFromSpaceMarket={store.removeExpertFromSpaceMarket}
+                    onToggleFeatureProject={store.toggleFeatureProjectInMarket}
+                    onToggleFeatureEvent={store.toggleFeatureEventInMarket}
+                    onTogglePinPost={store.togglePinPost}
+                    onDeletePost={store.deleteCommunityPost}
+                    onCreatePost={store.createCommunityPost}
+                    onSendGroupAnnouncement={(zoneId, content) =>
+                      store.sendAiGroupMessage(zoneId, content, { kind: 'announcement' })
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       <AccountAuthModal
         open={store.authModalOpen}

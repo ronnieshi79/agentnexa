@@ -1,28 +1,33 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
+  ArrowUpRight,
+  Blocks,
+  Bot,
+  CalendarDays,
   Check,
+  Copy,
+  Cpu,
+  Globe,
+  HardDrive,
   KeyRound,
-  Link2,
   LogOut,
   MessageSquare,
-  Plus,
-  Search,
-  Settings2,
+  Pin,
+  Power,
+  RefreshCw,
+  Rocket,
   Trash2,
+  UserMinus,
   Users,
-  X,
+  XCircle,
 } from 'lucide-react';
 import { COMMUNITY_ORG_CATEGORY_META } from '../../data/initialData';
 import type {
   CommunityEvent,
-  CommunityOrgCategory,
+  CommunityEventFormat,
   CommunityPost,
-  CommunityPostType,
   CommunityResourceAccessLevel,
   CommunityResourceGrant,
-  CommunityResourceKind,
-  CommunityTierEntitlementPolicy,
   CommunityZone,
   ComputeNode,
   ExpertAgent,
@@ -33,10 +38,7 @@ import type {
   StorageVolume,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
-import {
-  CollabSpaceManagePanel,
-  type CommunityDetailTab,
-} from './CollabSpaceManagePanel';
+import { EntityTitleDropdown, type EntitySwitcherItem } from './FlatEntitySwitcher';
 
 interface SpaceGroupsPanelProps {
   zones: CommunityZone[];
@@ -46,98 +48,71 @@ interface SpaceGroupsPanelProps {
   communityPosts: CommunityPost[];
   zoneProjects: ZoneProjectOpportunity[];
   communityEvents: CommunityEvent[];
-  spaceApplications: SpaceJoinApplication[];
+  spaceApplications?: SpaceJoinApplication[];
   computeNodes: ComputeNode[];
   storageVolumes: StorageVolume[];
   marketSkills: MarketSkill[];
-  purchasedSkillIds: string[];
-  managedGroupIdSeed?: string | null;
-  onClearManagedGroupIdSeed?: () => void;
-  manageTabSeed?: CommunityDetailTab | null;
-  onClearManageTabSeed?: () => void;
+  selectedZoneSeed?: string | null;
+  onClearSelectedZoneSeed?: () => void;
   onEnterAiGroupChat: (zoneId: string) => void;
-  onCreateCollabZone: (input: {
-    name: string;
-    shortCode: string;
-    visibility: 'public' | 'private';
-    orgCategory?: CommunityOrgCategory;
-    regionCulture: string;
-    tagline: string;
-    focusDomains: string[];
-    accentColor: string;
-    inviteCode?: string;
-  }) => string;
-  onDeleteCollabZone: (zoneId: string) => void;
-  onToggleJoinZone: (zoneId: string) => void;
-  onResolveSpaceApplication: (
-    applicationId: string,
-    decision: 'approved' | 'rejected',
-    assignedRole?: SpaceMemberRole,
-  ) => void;
-  onUpdateZoneInviteCode: (zoneId: string, newCode: string) => void;
-  onGrantCommunityResource: (
-    zoneId: string,
-    input: {
-      resourceKind: CommunityResourceKind;
-      resourceId: string;
-      accessLevel: CommunityResourceAccessLevel;
-      quotaNote?: string;
-    },
-  ) => void;
-  onUpdateCommunityResourceGrant: (
+  onStartNegotiation?: (agentId: string) => void;
+  onOpenHumanDm?: (expertId: string) => void;
+  onClaimZoneProject?: (oppId: string) => string;
+  onEnterProjectChat?: (projectId: string) => void;
+  onToggleRegisterEvent?: (eventId: string, note?: string) => void;
+  // Inline role-based operations (Admin / Member)
+  onToggleJoinZone?: (zoneId: string) => void;
+  onUpdateZoneInviteCode?: (zoneId: string, newCode: string) => void;
+  onTogglePinPost?: (postId: string) => void;
+  onDeleteCommunityPost?: (postId: string) => void;
+  onUpdateCommunityResourceGrant?: (
     zoneId: string,
     grantId: string,
     patch: Partial<Pick<CommunityResourceGrant, 'accessLevel' | 'quotaNote' | 'enabled'>>,
   ) => void;
-  onRevokeCommunityResourceGrant: (zoneId: string, grantId: string) => void;
-  onUpdateCommunityTierEntitlement: (
-    zoneId: string,
-    tier: SpaceMemberRole,
-    patch: Partial<Omit<CommunityTierEntitlementPolicy, 'tier'>>,
+  onRevokeCommunityResourceGrant?: (zoneId: string, grantId: string) => void;
+  onResolveSpaceApplication?: (
+    applicationId: string,
+    decision: 'approved' | 'rejected',
+    assignedRole?: SpaceMemberRole,
   ) => void;
-  onApplyCommunityEntitlementPreset: (
-    zoneId: string,
-    presetCategory: CommunityOrgCategory,
-  ) => void;
-  onInviteSpaceMember: (
-    zoneId: string,
-    input: {
-      humanExpertId?: string;
-      name: string;
-      title: string;
-      role: SpaceMemberRole;
-      avatarInitials?: string;
-      avatarAccent?: string;
-    },
-  ) => void;
-  onUpdateSpaceMemberRole: (zoneId: string, memberId: string, role: SpaceMemberRole) => void;
-  onKickSpaceMember: (zoneId: string, memberId: string) => void;
-  onToggleSpaceAgentOnline: (zoneId: string, agentId: string) => void;
-  onPublishAgentToSpace: (zoneId: string, agentId: string) => void;
-  onRemoveAgentFromSpace: (zoneId: string, agentId: string) => void;
-  onToggleSpaceExpertOrderStatus: (zoneId: string, expertId: string) => void;
-  onCertifyExpertToSpace: (zoneId: string, expertId: string) => void;
-  onRemoveExpertFromSpaceMarket: (zoneId: string, expertId: string) => void;
-  onToggleFeatureProject: (projectId: string) => void;
-  onToggleFeatureEvent: (eventId: string) => void;
-  onTogglePinPost: (postId: string, principalName?: string) => void;
-  onDeleteCommunityPost?: (postId: string) => void;
-  onCreatePost: (input: {
-    zoneId: string;
-    type: Exclude<CommunityPostType, 'project'>;
-    title: string;
-    content: string;
-    tags?: string[];
-    pinned?: boolean;
-    pinnedBy?: string;
-    linkedAgentId?: string;
-  }) => void;
-  onSendGroupAnnouncement?: (zoneId: string, content: string) => void;
+  onUpdateSpaceMemberRole?: (zoneId: string, memberId: string, role: SpaceMemberRole) => void;
+  onKickSpaceMember?: (zoneId: string, memberId: string) => void;
+  onToggleSpaceAgentOnline?: (zoneId: string, agentId: string) => void;
 }
 
-const ACCENT_PRESETS = ['#1e40af', '#4f46e5', '#0f766e', '#7c3aed', '#0284c7', '#be123c'];
+type CommunityTab = 'summary' | 'digest' | 'resources' | 'activities' | 'members';
 
-export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
+const ACCESS_LEVEL_LABELS: Record<CommunityResourceAccessLevel, string> = {
+  owner_only: '仅主理层',
+  core_and_above: '核心及以上可用',
+  all_members: '全体成员可用',
+};
+
+const ROLE_LABELS: Record<SpaceMemberRole, string> = {
+  owner: '主理层',
+  core: '核心成员',
+  member: '普通成员',
+};
+
+const EVENT_FORMAT_LABELS: Record<CommunityEventFormat, string> = {
+  online_live: '线上直播',
+  offline_meetup: '线下交流',
+  workshop_training: '实战工作坊',
+};
+
+function formatUsd(amount: number): string {
+  return `$${amount.toLocaleString('en-US')}`;
+}
+
+/**
+ * 空间 · 社区（单社区主标题下拉切换 + 概要 Tab + 角色内联操作）
+ * - 顶部与「空间 · 项目」完全同构：单行主标题下拉切换 + Tab 栏，取消常驻头部统计条；
+ * - 概要 Tab 汇总社区定位、主理人、基础统计与邀请码；
+ * - 主理人（我管理）在同视图内直接管理成员/审批/置顶/删除与共享资源权限；
+ * - 普通成员（我参与）可直接认领项目、报名活动、使用共享资源及退出社区。
+ */
+export function SpaceGroupsPanel({
   zones,
   joinedZoneIds,
   allAgents,
@@ -145,585 +120,788 @@ export const SpaceGroupsPanel: React.FC<SpaceGroupsPanelProps> = ({
   communityPosts,
   zoneProjects,
   communityEvents,
-  spaceApplications,
+  spaceApplications = [],
   computeNodes,
   storageVolumes,
   marketSkills,
-  purchasedSkillIds,
-  managedGroupIdSeed,
-  onClearManagedGroupIdSeed,
-  manageTabSeed,
-  onClearManageTabSeed,
+  selectedZoneSeed,
+  onClearSelectedZoneSeed,
   onEnterAiGroupChat,
-  onCreateCollabZone,
-  onDeleteCollabZone,
+  onStartNegotiation,
+  onOpenHumanDm,
+  onClaimZoneProject,
+  onEnterProjectChat,
+  onToggleRegisterEvent,
   onToggleJoinZone,
-  onResolveSpaceApplication,
   onUpdateZoneInviteCode,
-  onGrantCommunityResource,
+  onTogglePinPost,
+  onDeleteCommunityPost,
   onUpdateCommunityResourceGrant,
   onRevokeCommunityResourceGrant,
-  onUpdateCommunityTierEntitlement,
-  onApplyCommunityEntitlementPreset,
-  onInviteSpaceMember,
+  onResolveSpaceApplication,
   onUpdateSpaceMemberRole,
   onKickSpaceMember,
   onToggleSpaceAgentOnline,
-  onPublishAgentToSpace,
-  onRemoveAgentFromSpace,
-  onToggleSpaceExpertOrderStatus,
-  onCertifyExpertToSpace,
-  onRemoveExpertFromSpaceMarket,
-  onToggleFeatureProject,
-  onToggleFeatureEvent,
-  onTogglePinPost,
-  onDeleteCommunityPost,
-  onCreatePost,
-  onSendGroupAnnouncement,
-}) => {
-  const [roleFilter, setRoleFilter] = useState<'all' | 'managed' | 'joined'>('all');
-  const [searchKeyword, setSearchKeyword] = useState('');
-  const [managingZoneId, setManagingZoneId] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  // Create AI 社群 form state
-  const [newName, setNewName] = useState('');
-  const [newShortCode, setNewShortCode] = useState('');
-  const [newOrgCategory, setNewOrgCategory] = useState<CommunityOrgCategory>('opc_guild');
-  const [newRegion, setNewRegion] = useState('线上私域 · AI 协作');
-  const [newTagline, setNewTagline] = useState('');
-  const [newDomains, setNewDomains] = useState('AI 工具共创, 项目合作, 资源共享');
-  const [newAccent, setNewAccent] = useState('#1e40af');
-  const [newInviteCode, setNewInviteCode] = useState('');
-
-  const myPrivateGroups = useMemo(() => {
-    return zones.filter(
-      (z) =>
-        !z.isPlatformDefault &&
-        !z.comingSoon &&
-        (Boolean(z.createdByMe || z.isCurrentUserPrincipal) || joinedZoneIds.includes(z.id)),
-    );
-  }, [joinedZoneIds, zones]);
-
-  const managedGroups = useMemo(
-    () => myPrivateGroups.filter((z) => Boolean(z.createdByMe || z.isCurrentUserPrincipal)),
-    [myPrivateGroups],
+}: SpaceGroupsPanelProps) {
+  const myZones = useMemo(
+    () =>
+      zones.filter(
+        (z) =>
+          !z.isPlatformDefault &&
+          !z.comingSoon &&
+          (Boolean(z.createdByMe || z.isCurrentUserPrincipal) || joinedZoneIds.includes(z.id)),
+      ),
+    [zones, joinedZoneIds],
   );
 
-  const participatedGroups = useMemo(
-    () => myPrivateGroups.filter((z) => !z.createdByMe && !z.isCurrentUserPrincipal),
-    [myPrivateGroups],
+  const [selectedZoneId, setSelectedZoneId] = useState<string>(
+    selectedZoneSeed || myZones[0]?.id || '',
   );
+  const [activeTab, setActiveTab] = useState<CommunityTab>('summary');
+  const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
-    if (!managedGroupIdSeed) return;
-    const match = managedGroups.find((z) => z.id === managedGroupIdSeed);
-    if (match) {
-      setManagingZoneId(match.id);
+    if (selectedZoneSeed && myZones.some((z) => z.id === selectedZoneSeed)) {
+      setSelectedZoneId(selectedZoneSeed);
+      onClearSelectedZoneSeed?.();
     }
-    onClearManagedGroupIdSeed?.();
-  }, [managedGroupIdSeed, managedGroups, onClearManagedGroupIdSeed]);
+  }, [selectedZoneSeed, myZones, onClearSelectedZoneSeed]);
 
-  const managingZone = useMemo(
-    () => (managingZoneId ? zones.find((z) => z.id === managingZoneId) : undefined),
-    [managingZoneId, zones],
+  useEffect(() => {
+    if (!myZones.some((z) => z.id === selectedZoneId) && myZones[0]) {
+      setSelectedZoneId(myZones[0].id);
+    }
+  }, [myZones, selectedZoneId]);
+
+  const switcherItems = useMemo<EntitySwitcherItem[]>(
+    () =>
+      myZones.map((z) => {
+        const isManaged = Boolean(z.createdByMe || z.isCurrentUserPrincipal);
+        return {
+          id: z.id,
+          label: z.name,
+          accentColor: z.accentColor,
+          isManagedByMe: isManaged,
+          managedLabel: '我管理',
+          memberLabel: '我参与',
+          meta: `${z.memberCount} 人 · ${z.kind === 'private' ? '私域' : '公开'}`,
+        };
+      }),
+    [myZones],
   );
 
-  const filteredGroups = useMemo(() => {
-    const q = searchKeyword.trim().toLowerCase();
-    const base =
-      roleFilter === 'managed'
-        ? managedGroups
-        : roleFilter === 'joined'
-          ? participatedGroups
-          : myPrivateGroups;
-    if (!q) return base;
-    return base.filter((z) =>
-      [z.name, z.tagline, z.principalName, z.typeLabel, ...(z.focusDomains || [])]
-        .join(' ')
-        .toLowerCase()
-        .includes(q),
-    );
-  }, [managedGroups, myPrivateGroups, participatedGroups, roleFilter, searchKeyword]);
+  const zone = useMemo(
+    () => myZones.find((z) => z.id === selectedZoneId) || myZones[0] || null,
+    [myZones, selectedZoneId],
+  );
 
-  const handleCopyInvite = (zone: CommunityZone) => {
-    const text = zone.inviteCode || zone.id;
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(text).catch(() => {});
-    }
-    setCopiedId(zone.id);
-    window.setTimeout(() => setCopiedId((prev) => (prev === zone.id ? null : prev)), 1800);
-  };
+  const nodeMap = useMemo(() => new Map(computeNodes.map((n) => [n.id, n])), [computeNodes]);
+  const storageMap = useMemo(() => new Map(storageVolumes.map((s) => [s.id, s])), [storageVolumes]);
+  const skillMap = useMemo(() => new Map(marketSkills.map((s) => [s.id, s])), [marketSkills]);
+  const expertMap = useMemo(() => new Map(humanExperts.map((h) => [h.id, h])), [humanExperts]);
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newName.trim()) return;
-    const createdId = onCreateCollabZone({
-      name: newName.trim(),
-      shortCode: (newShortCode.trim() || newName.trim().slice(0, 1)).slice(0, 2),
-      visibility: 'private',
-      orgCategory: newOrgCategory,
-      regionCulture: newRegion.trim() || COMMUNITY_ORG_CATEGORY_META[newOrgCategory].defaultRegionHint,
-      tagline: newTagline.trim() || '面向核心成员的私域 AI 社区，共享基础设施与内部协作机会',
-      focusDomains: newDomains
-        .split(/[,，、/]/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-      accentColor: newAccent,
-      inviteCode: newInviteCode.trim() || undefined,
-    });
-    setNewName('');
-    setNewShortCode('');
-    setNewTagline('');
-    setNewInviteCode('');
-    setCreateOpen(false);
-    if (createdId) {
-      setManagingZoneId(createdId);
-    }
-  };
+  const zonePosts = useMemo(() => {
+    if (!zone) return [];
+    return communityPosts
+      .filter((p) => p.zoneId === zone.id)
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.likes - a.likes);
+  }, [communityPosts, zone]);
 
-  // Inline 5-tab management console for a managed AI 社群
-  if (managingZone && (managingZone.createdByMe || managingZone.isCurrentUserPrincipal)) {
-    const pendingCount = spaceApplications.filter(
-      (a) => a.zoneId === managingZone.id && a.status === 'pending',
-    ).length;
+  const zoneProjectList = useMemo(
+    () => (zone ? zoneProjects.filter((p) => p.zoneId === zone.id) : []),
+    [zoneProjects, zone],
+  );
 
+  const zoneEventList = useMemo(
+    () => (zone ? communityEvents.filter((e) => e.zoneId === zone.id) : []),
+    [communityEvents, zone],
+  );
+
+  const zoneAgents = useMemo(() => {
+    if (!zone) return [];
+    return allAgents.filter((a) => a.primaryZoneId === zone.id);
+  }, [allAgents, zone]);
+
+  const pendingApps = useMemo(() => {
+    if (!zone) return [];
+    return spaceApplications.filter((a) => a.zoneId === zone.id && a.status === 'pending');
+  }, [spaceApplications, zone]);
+
+  if (!zone) {
     return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setManagingZoneId(null)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>返回 AI 社区</span>
-            </button>
-            <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
-              style={{ backgroundColor: managingZone.accentColor }}
-            >
-              {managingZone.shortCode}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 className="truncate text-sm font-semibold text-slate-950">
-                  {managingZone.name}
-                </h3>
-                <span className="text-xs text-slate-400">· 私域社区管理</span>
-                {pendingCount > 0 && (
-                  <span className="text-xs font-mono tabular-nums font-medium text-amber-700">
-                    · {pendingCount} 待审
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500">
-                {managingZone.typeLabel} · {managingZone.memberCount} 成员
-                {managingZone.inviteCode ? ` · 邀请码 ${managingZone.inviteCode}` : ''}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onEnterAiGroupChat(managingZone.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
-            >
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span>进入社区群</span>
-            </button>
-            {managingZone.createdByMe && (
-              <button
-                type="button"
-                onClick={() => {
-                  onDeleteCollabZone(managingZone.id);
-                  setManagingZoneId(null);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>解散</span>
-              </button>
-            )}
-          </div>
+      <div className="flex-1 min-w-0 h-full overflow-y-auto px-6 py-10">
+        <div className="max-w-[960px] mx-auto rounded-xl border border-dashed border-slate-200 bg-white py-14 text-center space-y-1.5">
+          <Globe className="w-5 h-5 text-slate-400 mx-auto" />
+          <p className="text-sm font-semibold text-slate-800">暂未加入任何社区</p>
+          <p className="text-xs text-slate-500">
+            可在左侧「对话」点击「+ 新建社群」创建私域社区，或在「广场」加入感兴趣的创作者社区。
+          </p>
         </div>
-
-        <CollabSpaceManagePanel
-          key={managingZone.id}
-          directModalMode
-          initialTab={manageTabSeed || undefined}
-          onClearInitialTab={onClearManageTabSeed}
-          zone={managingZone}
-          canManage
-          isJoined
-          allAgents={allAgents}
-          humanExperts={humanExperts}
-          communityPosts={communityPosts}
-          zoneProjects={zoneProjects}
-          communityEvents={communityEvents}
-          spaceApplications={spaceApplications}
-          computeNodes={computeNodes}
-          storageVolumes={storageVolumes}
-          marketSkills={marketSkills}
-          purchasedSkillIds={purchasedSkillIds}
-          onEnterCommunity={() => onEnterAiGroupChat(managingZone.id)}
-          onInviteMember={onInviteSpaceMember}
-          onUpdateMemberRole={onUpdateSpaceMemberRole}
-          onKickMember={onKickSpaceMember}
-          onResolveApplication={onResolveSpaceApplication}
-          onUpdateInviteCode={onUpdateZoneInviteCode}
-          onGrantResource={onGrantCommunityResource}
-          onUpdateResourceGrant={onUpdateCommunityResourceGrant}
-          onRevokeResourceGrant={onRevokeCommunityResourceGrant}
-          onUpdateTierEntitlement={onUpdateCommunityTierEntitlement}
-          onApplyEntitlementPreset={onApplyCommunityEntitlementPreset}
-          onToggleSpaceAgentOnline={onToggleSpaceAgentOnline}
-          onPublishAgentToSpace={onPublishAgentToSpace}
-          onRemoveAgentFromSpace={onRemoveAgentFromSpace}
-          onToggleSpaceExpertOrderStatus={onToggleSpaceExpertOrderStatus}
-          onCertifyExpertToSpace={onCertifyExpertToSpace}
-          onRemoveExpertFromSpaceMarket={onRemoveExpertFromSpaceMarket}
-          onToggleFeatureProject={onToggleFeatureProject}
-          onToggleFeatureEvent={onToggleFeatureEvent}
-          onTogglePinPost={onTogglePinPost}
-          onDeletePost={onDeleteCommunityPost}
-          onCreatePost={onCreatePost}
-          onSendGroupAnnouncement={onSendGroupAnnouncement}
-        />
       </div>
     );
   }
 
+  const isManager = Boolean(zone.createdByMe || zone.isCurrentUserPrincipal);
+  const orgMeta = zone.orgCategory ? COMMUNITY_ORG_CATEGORY_META[zone.orgCategory] : null;
+  const allGrants = zone.resourceGrants || [];
+  const visibleGrants = isManager ? allGrants : allGrants.filter((g) => g.enabled);
+  const members = zone.members || [];
+  const suspendedAgents = new Set(zone.suspendedAgentIds || []);
+
+  const handleCopyInviteCode = () => {
+    if (!zone.inviteCode) return;
+    navigator.clipboard?.writeText(zone.inviteCode).catch(() => {});
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1600);
+  };
+
+  const handleRegenerateInvite = () => {
+    if (!onUpdateZoneInviteCode) return;
+    const prefix = (zone.shortCode || 'NEX').slice(0, 3).toUpperCase();
+    const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+    onUpdateZoneInviteCode(zone.id, `${prefix}-${rand}`);
+  };
+
   return (
-    <div className="space-y-4">
-      {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">AI 社区</h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            管理你创建的私域 AI 社区（成员准入、三层权益、共享基础设施、活动与内部项目）以及查看你参与的社区
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>创建 AI 社区</span>
-        </button>
-      </div>
-
-      {/* Filter & Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div className="flex items-center gap-1">
-          {[
-            { id: 'all' as const, label: '全部社区', count: myPrivateGroups.length },
-            { id: 'managed' as const, label: '我管理的', count: managedGroups.length },
-            { id: 'joined' as const, label: '我参与的', count: participatedGroups.length },
-          ].map((tab) => {
-            const active = roleFilter === tab.id;
-            return (
+    <div className="flex-1 min-w-0 h-full overflow-y-auto">
+      <div className="max-w-[960px] mx-auto w-full px-5 py-5 space-y-5">
+        {/* Clean 2-Row Top Skeleton: Primary Title Dropdown + Tabs (No Permanent Header Stats) */}
+        <div className="space-y-3 border-b border-slate-200/80 pb-3">
+          <EntityTitleDropdown
+            items={switcherItems}
+            activeId={zone.id}
+            onSelect={(id) => setSelectedZoneId(id)}
+            searchPlaceholder="搜索社区名称..."
+            rightSlot={
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setRoleFilter(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
+                onClick={() => onEnterAiGroupChat(zone.id)}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer transition-colors"
               >
-                <span>{tab.label}</span>
-                <span className="font-mono tabular-nums text-[11px] opacity-75">{tab.count}</span>
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>进入社群</span>
               </button>
-            );
-          })}
-        </div>
-
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchKeyword}
-            onChange={(e) => setSearchKeyword(e.target.value)}
-            placeholder="搜索社区名称、主理人或方向..."
-            className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
+            }
           />
-        </div>
-      </div>
 
-      {/* Flat Group List */}
-      {filteredGroups.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center text-xs text-slate-500">
-          暂无符合条件的 AI 社区。你可以创建一个自己的私域 AI 社区，或在广场申请加入感兴趣的创作者社区。
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 flex-wrap">
+            {(
+              [
+                { id: 'summary', label: '概要' },
+                { id: 'digest', label: `精华沉淀 (${zonePosts.length})` },
+                { id: 'resources', label: `共享资源 (${visibleGrants.length})` },
+                {
+                  id: 'activities',
+                  label: `项目与活动 (${zoneProjectList.length + zoneEventList.length})`,
+                },
+                {
+                  id: 'members',
+                  label: `成员与 Agents${isManager && pendingApps.length > 0 ? ` · ${pendingApps.length} 待审` : ''}`,
+                },
+              ] as { id: CommunityTab; label: string }[]
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-white text-slate-950 font-semibold shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      ) : (
-        <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-          {filteredGroups.map((zone) => {
-            const isManaged = Boolean(zone.createdByMe || zone.isCurrentUserPrincipal);
-            const pendingCount = isManaged
-              ? spaceApplications.filter((a) => a.zoneId === zone.id && a.status === 'pending')
-                  .length
-              : 0;
-            const sharedInfraCount = (zone.resourceGrants || []).filter((g) => g.enabled).length;
-            const groupEventsCount = communityEvents.filter((e) => e.zoneId === zone.id).length;
-            const groupProjectsCount = zoneProjects.filter((p) => p.zoneId === zone.id).length;
 
-            return (
-              <div
-                key={zone.id}
-                className="flex flex-col gap-3 p-4 transition-colors hover:bg-slate-50/60 lg:flex-row lg:items-center lg:justify-between"
-              >
-                <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                  <div
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                    style={{ backgroundColor: zone.accentColor }}
-                  >
-                    {zone.shortCode}
+        {/* Tab 1: 概要 (Community Summary, Principal, Basic Metrics, Invite Code) */}
+        {activeTab === 'summary' && (
+          <div className="space-y-5 pb-8">
+            <section className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                    <span>主理人：{zone.principalName}</span>
+                    {orgMeta && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{orgMeta.label}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span>{zone.kind === 'private' ? '私域邀请制' : '公开社区'}</span>
+                    {zone.regionCulture && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{zone.regionCulture}</span>
+                      </>
+                    )}
                   </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <h3 className="text-[14.5px] font-semibold text-slate-900">{zone.name}</h3>
-                      <span
-                        className={`text-xs font-medium ${
-                          isManaged ? 'text-blue-700' : 'text-slate-500'
-                        }`}
+                  <p className="text-sm text-slate-800 leading-relaxed">{zone.tagline}</p>
+                  {zone.focusDomains.length > 0 && (
+                    <div className="text-xs text-slate-400">{zone.focusDomains.join(' · ')}</div>
+                  )}
+                </div>
+
+                {!isManager && onToggleJoinZone && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleJoinZone(zone.id)}
+                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 text-xs font-medium text-slate-600 cursor-pointer shrink-0"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>退出社区</span>
+                  </button>
+                )}
+              </div>
+
+              {/* 4-Column Basic Statistics inside Summary Tab */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-slate-100">
+                <div>
+                  <div className="text-[11px] text-slate-500">成员规模</div>
+                  <div className="mt-0.5 font-mono tabular-nums text-lg font-bold text-slate-950">
+                    {zone.memberCount}
+                  </div>
+                  <div className="text-[11px] text-slate-400">含 {zoneAgents.length} 个 Agents</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500">精华沉淀</div>
+                  <div className="mt-0.5 font-mono tabular-nums text-lg font-bold text-slate-950">
+                    {zonePosts.length}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {zonePosts.filter((p) => p.pinned).length} 条置顶
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500">共享基础设施</div>
+                  <div className="mt-0.5 font-mono tabular-nums text-lg font-bold text-slate-950">
+                    {allGrants.filter((g) => g.enabled).length}
+                  </div>
+                  <div className="text-[11px] text-slate-400">节点、存储与 Skills</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-slate-500">项目与活动</div>
+                  <div className="mt-0.5 font-mono tabular-nums text-lg font-bold text-slate-950">
+                    {zoneProjectList.length + zoneEventList.length}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    {zoneProjectList.length} 项目 · {zoneEventList.length} 活动
+                  </div>
+                </div>
+              </div>
+
+              {/* Invite Code Row */}
+              {zone.inviteCode && (
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-slate-600">
+                    <KeyRound className="w-3.5 h-3.5 text-slate-400" />
+                    <span>私域邀请码：</span>
+                    <span className="font-mono font-semibold text-slate-950">
+                      {zone.inviteCode}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyInviteCode}
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                    >
+                      {copiedCode ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          <span className="text-emerald-700">已复制</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3 text-slate-400" />
+                          <span>复制</span>
+                        </>
+                      )}
+                    </button>
+                    {isManager && onUpdateZoneInviteCode && (
+                      <button
+                        type="button"
+                        onClick={handleRegenerateInvite}
+                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
                       >
-                        {isManaged ? '我管理的' : '我参与的'}
-                      </span>
-                      <span className="text-xs text-slate-400">· {zone.typeLabel}</span>
-                      {pendingCount > 0 && (
-                        <span className="text-xs font-mono tabular-nums font-semibold text-amber-700">
-                          · {pendingCount} 条入群待审
-                        </span>
+                        <RefreshCw className="w-3 h-3 text-slate-400" />
+                        <span>重置邀请码</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* Tab 2: 精华沉淀 (Principal can pin/unpin & delete inline) */}
+        {activeTab === 'digest' && (
+          <div className="space-y-3 pb-8">
+            {zonePosts.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-white py-10 text-center text-xs text-slate-400">
+                该社区暂无沉淀内容，社群内的精华公告与动态会自动归档至此。
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/90 bg-white">
+                {zonePosts.map((post) => (
+                  <article key={post.id} className="p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {post.pinned && (
+                          <span className="inline-flex items-center gap-0.5 font-semibold text-blue-700 shrink-0">
+                            <Pin className="w-3 h-3" />
+                            置顶
+                          </span>
+                        )}
+                        <span className="font-semibold text-slate-800">{post.authorName}</span>
+                        <span>·</span>
+                        <span className="truncate">{post.authorRole}</span>
+                        <span>·</span>
+                        <span className="text-slate-400">{post.createdAt}</span>
+                      </div>
+
+                      {isManager && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {onTogglePinPost && (
+                            <button
+                              type="button"
+                              onClick={() => onTogglePinPost(post.id)}
+                              className="text-[11px] font-medium text-slate-600 hover:text-blue-700 cursor-pointer"
+                            >
+                              {post.pinned ? '取消置顶' : '置顶'}
+                            </button>
+                          )}
+                          {onDeleteCommunityPost && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteCommunityPost(post.id)}
+                              title="删除内容"
+                              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-500 line-clamp-2">
-                      {zone.tagline}
+                    {post.title && (
+                      <h3 className="text-sm font-bold text-slate-950">{post.title}</h3>
+                    )}
+                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line line-clamp-4">
+                      {post.content}
                     </p>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-slate-500">
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                        <Users className="h-3 w-3 text-slate-400" />
-                        {zone.memberCount} 成员
-                      </span>
-                      <span>主理：{zone.principalName}</span>
+                    <div className="pt-1 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <span>{post.tags.slice(0, 4).join(' · ')}</span>
                       <span className="font-mono tabular-nums">
-                        共享基建 {sharedInfraCount} · 活动 {groupEventsCount} · 项目 {groupProjectsCount}
+                        赞同 {post.likes} · 评论 {post.comments.length}
                       </span>
-                      {zone.inviteCode && (
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 3: 共享资源 (Principal can change access level, toggle enabled, or revoke inline) */}
+        {activeTab === 'resources' && (
+          <div className="space-y-3 pb-8">
+            {visibleGrants.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-white py-10 text-center text-xs text-slate-400">
+                当前社区暂无共享算力节点、存储卷或 Skills，可在社群内「社群管理」中新增授权。
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {visibleGrants.map((grant) => {
+                  const node =
+                    grant.resourceKind === 'node' ? nodeMap.get(grant.resourceId) : undefined;
+                  const vol =
+                    grant.resourceKind === 'volume' ? storageMap.get(grant.resourceId) : undefined;
+                  const skill =
+                    grant.resourceKind === 'skill' ? skillMap.get(grant.resourceId) : undefined;
+                  const title = node?.name || vol?.name || skill?.name || grant.resourceId;
+                  const detail = node
+                    ? `${node.os} · ${node.cpuCores}C / ${node.memoryGb}GB · ${node.region}`
+                    : vol
+                      ? `${vol.mountPath} · 已用 ${vol.usedGb}/${vol.quotaGb}GB`
+                      : skill
+                        ? skill.summary
+                        : '社区共享资源';
+                  const Icon =
+                    grant.resourceKind === 'node'
+                      ? Cpu
+                      : grant.resourceKind === 'volume'
+                        ? HardDrive
+                        : Blocks;
+                  return (
+                    <div
+                      key={grant.id}
+                      className={`rounded-xl border bg-white p-4 space-y-2 ${
+                        grant.enabled ? 'border-slate-200/90' : 'border-slate-200/60 opacity-65'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                          <Icon className="w-3.5 h-3.5 text-slate-500" />
+                          <span>
+                            {grant.resourceKind === 'node'
+                              ? '算力节点'
+                              : grant.resourceKind === 'volume'
+                                ? '共享存储'
+                                : 'Skill / MCP'}
+                          </span>
+                        </span>
+                        {!isManager ? (
+                          <span className="text-emerald-700 font-medium">
+                            {ACCESS_LEVEL_LABELS[grant.accessLevel]}
+                          </span>
+                        ) : (
+                          <span className={grant.enabled ? 'text-emerald-700' : 'text-slate-400'}>
+                            {grant.enabled ? '已开放' : '已暂停'}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-xs font-bold text-slate-950 truncate">{title}</div>
+                      <p className="text-[11.5px] text-slate-600 line-clamp-2">{detail}</p>
+                      {grant.quotaNote && (
+                        <div className="text-[11px] text-slate-400">配额：{grant.quotaNote}</div>
+                      )}
+
+                      {isManager &&
+                        (onUpdateCommunityResourceGrant || onRevokeCommunityResourceGrant) && (
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                            {onUpdateCommunityResourceGrant && (
+                              <select
+                                value={grant.accessLevel}
+                                onChange={(e) =>
+                                  onUpdateCommunityResourceGrant(zone.id, grant.id, {
+                                    accessLevel: e.target.value as CommunityResourceAccessLevel,
+                                  })
+                                }
+                                aria-label="调整共享资源权限"
+                                className="h-7 rounded-md border border-slate-200 bg-slate-50 px-2 text-[11px] text-slate-700"
+                              >
+                                <option value="all_members">全体成员可用</option>
+                                <option value="core_and_above">核心及以上可用</option>
+                                <option value="owner_only">仅主理层</option>
+                              </select>
+                            )}
+                            <div className="flex items-center gap-1.5">
+                              {onUpdateCommunityResourceGrant && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateCommunityResourceGrant(zone.id, grant.id, {
+                                      enabled: !grant.enabled,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-600 cursor-pointer"
+                                >
+                                  <Power className="w-3 h-3" />
+                                  <span>{grant.enabled ? '暂停' : '启用'}</span>
+                                </button>
+                              )}
+                              {onRevokeCommunityResourceGrant && (
+                                <button
+                                  type="button"
+                                  onClick={() => onRevokeCommunityResourceGrant(zone.id, grant.id)}
+                                  title="取消授权"
+                                  className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 4: 项目与活动 */}
+        {activeTab === 'activities' && (
+          <div className="space-y-6 pb-8">
+            <section className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <Rocket className="w-3.5 h-3.5 text-slate-500" />
+                <span>社区项目 ({zoneProjectList.length})</span>
+              </div>
+              {zoneProjectList.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-8 text-center text-xs text-slate-400">
+                  暂无关联项目
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/90 bg-white">
+                  {zoneProjectList.map((proj) => (
+                    <div key={proj.id} className="p-4 flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                          {formatUsd(proj.budgetUsd)} · {proj.durationDays} 天 ·{' '}
+                          {proj.status === 'claimed' ? '推进中' : '开放认领'}
+                        </div>
+                        <div className="text-xs font-bold text-slate-950">{proj.title}</div>
+                        <p className="text-xs text-slate-600 line-clamp-2">{proj.summary}</p>
+                      </div>
+                      {proj.status === 'claimed' && proj.linkedWorkspaceId && onEnterProjectChat ? (
                         <button
                           type="button"
-                          onClick={() => handleCopyInvite(zone)}
-                          className="inline-flex items-center gap-1 font-mono text-slate-500 hover:text-slate-900 cursor-pointer"
+                          onClick={() => onEnterProjectChat(proj.linkedWorkspaceId!)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                         >
-                          {copiedId === zone.id ? (
-                            <Check className="h-3 w-3 text-emerald-600" />
-                          ) : (
-                            <KeyRound className="h-3 w-3 text-slate-400" />
-                          )}
-                          <span>{copiedId === zone.id ? '已复制邀请码' : zone.inviteCode}</span>
+                          <span>进入项目群</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        onClaimZoneProject && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const wsId = onClaimZoneProject(proj.id);
+                              if (wsId && onEnterProjectChat) onEnterProjectChat(wsId);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <span>认领并建群</span>
+                          </button>
+                        )
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <CalendarDays className="w-3.5 h-3.5 text-slate-500" />
+                <span>社区活动 ({zoneEventList.length})</span>
+              </div>
+              {zoneEventList.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-8 text-center text-xs text-slate-400">
+                  暂无活动记录
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/90 bg-white">
+                  {zoneEventList.map((ev) => (
+                    <div key={ev.id} className="p-4 flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-[11px] text-slate-500">
+                          {EVENT_FORMAT_LABELS[ev.format]} · {ev.startTimeLabel} · {ev.location}
+                        </div>
+                        <div className="text-xs font-bold text-slate-950">{ev.title}</div>
+                        <p className="text-xs text-slate-600 line-clamp-2">{ev.summary}</p>
+                      </div>
+                      {onToggleRegisterEvent && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleRegisterEvent(ev.id)}
+                          className={`px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                            ev.registeredByMe
+                              ? 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              : 'bg-slate-900 hover:bg-slate-800 text-white'
+                          }`}
+                        >
+                          {ev.registeredByMe ? '已报名' : '报名参加'}
                         </button>
                       )}
                     </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onEnterAiGroupChat(zone.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                    <span>进入社区群</span>
-                  </button>
-
-                  {isManaged ? (
-                    <button
-                      type="button"
-                      onClick={() => setManagingZoneId(zone.id)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      <Settings2 className="h-3.5 w-3.5" />
-                      <span>管理社区</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onToggleJoinZone(zone.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>退出</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Create Private AI 社群 Modal */}
-      {createOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
-          onClick={() => setCreateOpen(false)}
-        >
-          <form
-            onSubmit={handleCreateSubmit}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">创建我的私域 AI 社区</h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  创建后自动出现在你的「聊天对话（社区群）」与「空间 → AI 社区」，并可在广场发帖时关联引流
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3.5 px-5 py-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    社区名称 *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="例如：出海独立开发实战社区"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    徽章简称（1-2字）
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={2}
-                    value={newShortCode}
-                    onChange={(e) => setNewShortCode(e.target.value)}
-                    placeholder="海"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">社区定位</label>
-                  <select
-                    value={newOrgCategory}
-                    onChange={(e) => setNewOrgCategory(e.target.value as CommunityOrgCategory)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-                  >
-                    <option value="opc_guild">OPC 联盟（创客/增长交流）</option>
-                    <option value="collab_studio">共创工坊（细分方向协作）</option>
-                    <option value="prod_org">研发生产组（高信任交付）</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    邀请码（留空自动生成）
-                  </label>
-                  <input
-                    type="text"
-                    value={newInviteCode}
-                    onChange={(e) => setNewInviteCode(e.target.value)}
-                    placeholder="例如：OPC-2026"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs font-mono text-slate-900 focus:border-slate-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">社区简介</label>
-                <textarea
-                  rows={2}
-                  value={newTagline}
-                  onChange={(e) => setNewTagline(e.target.value)}
-                  placeholder="说明社区核心主题、共享哪些资源或提供什么内部协作..."
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">
-                    方向标签（逗号分隔）
-                  </label>
-                  <input
-                    type="text"
-                    value={newDomains}
-                    onChange={(e) => setNewDomains(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">区域/属性</label>
-                  <input
-                    type="text"
-                    value={newRegion}
-                    onChange={(e) => setNewRegion(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-700">主题色</label>
-                <div className="flex items-center gap-2">
-                  {ACCENT_PRESETS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() => setNewAccent(color)}
-                      className={`h-6 w-6 rounded-full transition-transform cursor-pointer ${
-                        newAccent === color ? 'ring-2 ring-slate-900 ring-offset-2 scale-105' : ''
-                      }`}
-                      style={{ backgroundColor: color }}
-                      aria-label={color}
-                    />
                   ))}
                 </div>
-              </div>
-            </div>
+              )}
+            </section>
+          </div>
+        )}
 
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="rounded-lg border border-slate-200 px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
-              >
-                取消
-              </button>
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <Link2 className="h-3.5 w-3.5" />
-                <span>创建社区</span>
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+        {/* Tab 5: 成员与 Agents (Principal gets inline approvals, role changes, kick & agent toggle) */}
+        {activeTab === 'members' && (
+          <div className="space-y-6 pb-8">
+            {/* Pending Join Applications (Principal Only) */}
+            {isManager && pendingApps.length > 0 && onResolveSpaceApplication && (
+              <section className="space-y-2.5">
+                <div className="text-xs font-bold text-slate-900">
+                  待审批入群申请 ({pendingApps.length})
+                </div>
+                <div className="divide-y divide-slate-100 rounded-xl border border-amber-200/80 bg-amber-50/40">
+                  {pendingApps.map((app) => (
+                    <div
+                      key={app.id}
+                      className="p-3.5 flex flex-wrap items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-950">
+                          {app.applicantName} ·{' '}
+                          <span className="font-normal text-slate-600">{app.applicantTitle}</span>
+                        </div>
+                        <p className="text-[11.5px] text-slate-600 mt-0.5">{app.note}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onResolveSpaceApplication(app.id, 'approved', 'member')}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          <Check className="w-3 h-3" />
+                          <span>通过</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onResolveSpaceApplication(app.id, 'rejected')}
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-600 text-xs font-medium text-slate-600 cursor-pointer"
+                        >
+                          <XCircle className="w-3 h-3" />
+                          <span>拒绝</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Community Agents */}
+            <section className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <Bot className="w-3.5 h-3.5 text-slate-500" />
+                <span>社区 Agents ({zoneAgents.length})</span>
+              </div>
+              {zoneAgents.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-6 text-center text-xs text-slate-400">
+                  暂无社区 Agents
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {zoneAgents.map((agent) => {
+                    const isSuspended = suspendedAgents.has(agent.id);
+                    return (
+                      <div
+                        key={agent.id}
+                        className="rounded-xl border border-slate-200/90 bg-white p-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-950 truncate">
+                            {agent.handle} · {agent.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {agent.runtimeAgent} · {isSuspended ? '已暂停接单' : '在线服务'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isManager && onToggleSpaceAgentOnline && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleSpaceAgentOnline(zone.id, agent.id)}
+                              className="text-[11px] font-medium text-slate-600 hover:text-slate-950 cursor-pointer"
+                            >
+                              {isSuspended ? '恢复' : '暂停'}
+                            </button>
+                          )}
+                          {onStartNegotiation && (
+                            <button
+                              type="button"
+                              onClick={() => onStartNegotiation(agent.id)}
+                              className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                            >
+                              咨询
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Community Members */}
+            <section className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <Users className="w-3.5 h-3.5 text-slate-500" />
+                <span>社区成员 ({members.length})</span>
+              </div>
+              {members.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-6 text-center text-xs text-slate-400">
+                  成员列表在社群中可见
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {members.map((m) => {
+                    const linkedExpert = m.humanExpertId
+                      ? expertMap.get(m.humanExpertId)
+                      : undefined;
+                    const isOwnerRow = m.role === 'owner';
+                    return (
+                      <div
+                        key={m.id}
+                        className="rounded-xl border border-slate-200/90 bg-white p-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-950 truncate">
+                            {m.name} ·{' '}
+                            <span className="font-medium text-slate-500">
+                              {ROLE_LABELS[m.role]}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">{m.title}</div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isManager && !isOwnerRow && onUpdateSpaceMemberRole && (
+                            <select
+                              value={m.role}
+                              onChange={(e) =>
+                                onUpdateSpaceMemberRole(
+                                  zone.id,
+                                  m.id,
+                                  e.target.value as SpaceMemberRole,
+                                )
+                              }
+                              aria-label="调整成员角色"
+                              className="h-7 rounded-md border border-slate-200 bg-slate-50 px-1.5 text-[11px] text-slate-700"
+                            >
+                              <option value="core">核心成员</option>
+                              <option value="member">普通成员</option>
+                            </select>
+                          )}
+                          {isManager && !isOwnerRow && onKickSpaceMember && (
+                            <button
+                              type="button"
+                              onClick={() => onKickSpaceMember(zone.id, m.id)}
+                              title="移出社区"
+                              className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <UserMinus className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {linkedExpert && !linkedExpert.isCurrentUser && onOpenHumanDm && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenHumanDm(linkedExpert.id)}
+                              className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                            >
+                              私聊
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </div>
     </div>
   );
-};
+}

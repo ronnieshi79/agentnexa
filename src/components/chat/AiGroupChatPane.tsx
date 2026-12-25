@@ -383,14 +383,14 @@ export function AiGroupChatPane({
               </button>
             )}
 
-            {isPrincipal && onOpenManageGroup && (
+            {onOpenManageGroup && (
               <button
                 type="button"
                 onClick={() => onOpenManageGroup(zone.id)}
                 className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
               >
                 <Settings2 className="w-3.5 h-3.5 text-slate-500" />
-                <span className="hidden sm:inline">社区管理</span>
+                <span className="hidden sm:inline">{isPrincipal ? '社群管理' : '社群设置'}</span>
               </button>
             )}
 

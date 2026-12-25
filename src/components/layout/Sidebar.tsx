@@ -6,8 +6,10 @@ import {
   ChevronDown,
   ChevronRight,
   Compass,
+  Flame,
   FolderKanban,
   FolderPlus,
+  Globe,
   ListFilter,
   LogIn,
   MessageSquare,
@@ -17,9 +19,11 @@ import {
   PanelLeftOpen,
   Plus,
   Shapes,
+  Store,
   UserPlus,
   X,
 } from 'lucide-react';
+import { COMMUNITY_ORG_CATEGORY_META } from '../../data/initialData';
 import type { CreateWorkCardInput } from '../../hooks/useAgentNexusStore';
 import type {
   ActiveChatChannel,
@@ -27,6 +31,7 @@ import type {
   AiGroupMessage,
   AssistantMessage,
   ChatMessage,
+  CommunityOrgCategory,
   CommunityZone,
   ConversationInteractionMode,
   ExpertAgent,
@@ -88,6 +93,17 @@ interface SidebarProps {
   onSelectTaskSession: (taskId: string) => void;
   onCreateAndOpenTaskSession: (input: CreateWorkCardInput) => void;
   onCreateProject: (name: string, goal: string, sourceZoneId?: string) => void;
+  onCreateCollabZone?: (input: {
+    name: string;
+    shortCode: string;
+    visibility: 'public' | 'private';
+    orgCategory?: CommunityOrgCategory;
+    regionCulture: string;
+    tagline: string;
+    focusDomains: string[];
+    accentColor: string;
+    inviteCode?: string;
+  }) => string;
   onOpenNewSessionLauncher: () => void;
   onSwitchConversationMode: (mode: ConversationInteractionMode) => void;
   onOpenLogin: () => void;
@@ -236,6 +252,7 @@ export function Sidebar({
   onSelectTaskSession,
   onCreateAndOpenTaskSession,
   onCreateProject,
+  onCreateCollabZone,
   onOpenNewSessionLauncher,
   onSwitchConversationMode,
   onOpenLogin,
@@ -243,11 +260,18 @@ export function Sidebar({
 }: SidebarProps) {
   // Unified inline drawers triggered from the conversation header create menu
   const [showCreateProject, setShowCreateProject] = useState(false);
+  const [showCreateCommunity, setShowCreateCommunity] = useState(false);
   const [showDmPicker, setShowDmPicker] = useState(false);
   const [dmPickerTab, setDmPickerTab] = useState<'human' | 'agent'>('human');
   const [newName, setNewName] = useState('');
   const [newGoal, setNewGoal] = useState('');
   const [newSourceZoneId, setNewSourceZoneId] = useState<string>('');
+  const [commName, setCommName] = useState('');
+  const [commShortCode, setCommShortCode] = useState('');
+  const [commCategory, setCommCategory] = useState<CommunityOrgCategory>('opc_guild');
+  const [commVisibility, setCommVisibility] = useState<'private' | 'public'>('private');
+  const [commTagline, setCommTagline] = useState('');
+  const [commInviteCode, setCommInviteCode] = useState('');
 
   // Task mode (Codex / Antigravity style) filter, group, sort & new task state
   const [taskGroupBy, setTaskGroupBy] = useState<TaskGroupBy>('project');
@@ -573,10 +597,16 @@ export function Sidebar({
       isInfra: true,
     },
     {
+      id: 'market',
+      label: '市场',
+      icon: Store,
+      tooltip: '市场 · AI 自治评审与算法推荐服务市场',
+    },
+    {
       id: 'community',
-      label: '广场',
-      icon: Compass,
-      tooltip: '广场 · 动态交流与 AI 自治评审服务市场',
+      label: '动态',
+      icon: Flame,
+      tooltip: '动态 · OPC · FDE · AIBuilder 公开交流动态',
     },
   ];
 
@@ -1025,6 +1055,7 @@ export function Sidebar({
                 type="button"
                 onClick={() => {
                   setShowCreateProject(true);
+                  setShowCreateCommunity(false);
                   setShowDmPicker(false);
                   setShowNewTaskDrawer(false);
                   setOpenHeaderMenu('none');
@@ -1039,6 +1070,28 @@ export function Sidebar({
                   </div>
                 </div>
               </button>
+
+              {onCreateCollabZone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCreateCommunity(true);
+                    setShowCreateProject(false);
+                    setShowDmPicker(false);
+                    setShowNewTaskDrawer(false);
+                    setOpenHeaderMenu('none');
+                  }}
+                  className="w-full px-3 py-1.5 hover:bg-slate-100/80 flex items-center gap-2 text-left cursor-pointer"
+                >
+                  <Globe className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-medium text-slate-800">新建社群</div>
+                    <div className="text-[10.5px] text-slate-400 truncate">
+                      创建私域社区并开启社群对话
+                    </div>
+                  </div>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1191,6 +1244,137 @@ export function Sidebar({
                   ))}
                 </select>
               </div>
+            </div>
+          </ModalShell>
+
+          {/* Create Community Modal (Unified in Chat) */}
+          <ModalShell
+            open={showCreateCommunity}
+            onClose={() => setShowCreateCommunity(false)}
+            icon={<Globe className="w-4 h-4 text-indigo-600" />}
+            title="新建社群（私域社区）"
+            subtitle="创建后自动进入社群对话，可在社群内管理成员、权限与共享基础设施"
+            maxWidthClass="max-w-md"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              if (!onCreateCollabZone || !commName.trim()) return;
+              const createdId = onCreateCollabZone({
+                name: commName.trim(),
+                shortCode: (commShortCode.trim() || commName.trim().slice(0, 2)).toUpperCase(),
+                visibility: commVisibility,
+                orgCategory: commCategory,
+                regionCulture: '中文 · 实战协同',
+                tagline: commTagline.trim() || '面向 AI 原住民的私域协作与资源共享社区。',
+                focusDomains: ['AI 协作', 'Agent 交付'],
+                accentColor: '#2563eb',
+                inviteCode: commInviteCode.trim() || undefined,
+              });
+              setCommName('');
+              setCommShortCode('');
+              setCommTagline('');
+              setCommInviteCode('');
+              setShowCreateCommunity(false);
+              if (createdId) {
+                onSelectAiGroupChat(createdId);
+                onCloseMobile();
+              }
+            }}
+            footer={
+              <>
+                <span className="text-[11px] text-slate-500">创建后自动进入该社群</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateCommunity(false)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    创建并进入社群
+                  </button>
+                </div>
+              </>
+            }
+          >
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-2 space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">社区名称 *</label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={commName}
+                    onChange={(e) => setCommName(e.target.value)}
+                    placeholder="例：出海 SaaS FDE 协作社"
+                    className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">简称</label>
+                  <input
+                    type="text"
+                    maxLength={4}
+                    value={commShortCode}
+                    onChange={(e) => setCommShortCode(e.target.value)}
+                    placeholder="FDE"
+                    className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs font-mono focus:outline-none focus:bg-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">组织形态</label>
+                  <select
+                    value={commCategory}
+                    onChange={(e) => setCommCategory(e.target.value as CommunityOrgCategory)}
+                    className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-700 focus:outline-none focus:bg-white"
+                  >
+                    {(Object.keys(COMMUNITY_ORG_CATEGORY_META) as CommunityOrgCategory[]).map((k) => (
+                      <option key={k} value={k}>
+                        {COMMUNITY_ORG_CATEGORY_META[k].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">加入方式</label>
+                  <select
+                    value={commVisibility}
+                    onChange={(e) => setCommVisibility(e.target.value as 'private' | 'public')}
+                    className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-700 focus:outline-none focus:bg-white"
+                  >
+                    <option value="private">私域邀请 / 审批</option>
+                    <option value="public">公开可直接加入</option>
+                  </select>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">社区定位（可选）</label>
+                <input
+                  type="text"
+                  value={commTagline}
+                  onChange={(e) => setCommTagline(e.target.value)}
+                  placeholder="一句话说明成员方向与协同主题"
+                  className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600/20"
+                />
+              </div>
+              {commVisibility === 'private' && (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">邀请码（可选）</label>
+                  <input
+                    type="text"
+                    value={commInviteCode}
+                    onChange={(e) => setCommInviteCode(e.target.value)}
+                    placeholder="留空自动生成"
+                    className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs font-mono focus:outline-none focus:bg-white"
+                  />
+                </div>
+              )}
             </div>
           </ModalShell>
 
