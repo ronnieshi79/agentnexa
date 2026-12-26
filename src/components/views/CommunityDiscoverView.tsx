@@ -18,6 +18,7 @@ import {
   Reply,
   Rocket,
   Send,
+  ShieldCheck,
   Sparkles,
   UserCheck,
   UserPlus,
@@ -28,6 +29,7 @@ import { CommunityEventInlineCard } from '../community/CommunityEventsPanel';
 import { CommunityFeedTabBar } from '../community/CommunityFeedTabBar';
 import { CommunityInlineComposer } from '../community/CommunityInlineComposer';
 import type { CreatorPreviewTarget } from '../community/CreatorGroupPreviewModal';
+import { StarRatingRow } from '../community/MarketCardFooter';
 import {
   MyCommentsPanel,
   collectMyCommentInteractions,
@@ -60,9 +62,17 @@ import type {
   HumanExpert,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
+  ServiceMarketSection,
   ServiceMode,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
+import {
+  evaluateAgentService,
+  evaluateEventService,
+  evaluateExpertService,
+  evaluateProductService,
+  evaluateProjectService,
+} from '../../utils/marketEvaluation';
 
 export type SocialFeedScope = 'all' | 'following' | 'mine' | 'favorites' | 'comments';
 
@@ -125,7 +135,8 @@ interface CommunityDiscoverViewProps {
   onToggleUpvoteProduct?: (productId: string) => void;
   topicSeed?: 'all' | CommunityPostType | null;
   onClearTopicSeed?: () => void;
-  focusPostSignal?: { postId: string; seq: number } | null;
+  focusPostSignal?: { postId: string; seq: number; expandComments?: boolean } | null;
+  onJumpToMarketSection?: (section: ServiceMarketSection) => void;
   onInspectCreatorGroup?: (target: CreatorPreviewTarget) => void;
   unifiedPublicMode?: boolean;
   embeddedMode?: boolean;
@@ -247,6 +258,7 @@ export function CommunityDiscoverView({
   topicSeed,
   onClearTopicSeed,
   focusPostSignal,
+  onJumpToMarketSection,
   onInspectCreatorGroup,
   unifiedPublicMode = true,
   embeddedMode = false,
@@ -838,7 +850,7 @@ export function CommunityDiscoverView({
 
   useEffect(() => {
     if (focusPostSignal?.postId) {
-      handleFocusPost(focusPostSignal.postId, false);
+      handleFocusPost(focusPostSignal.postId, Boolean(focusPostSignal.expandComments));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusPostSignal?.seq]);
@@ -1146,6 +1158,32 @@ export function CommunityDiscoverView({
                         post.authorEntityType !== 'agent' && isCurrentUserName(post.authorName);
                       const isAuthorFollowed = followedSet.has(authorFollowKey);
                       const isHighlighted = highlightedPostId === post.id;
+                      const linkedMarketBridge = linkedProj
+                        ? {
+                            section: 'project' as ServiceMarketSection,
+                            aiEval: evaluateProjectService(linkedProj),
+                          }
+                        : linkedAgent
+                          ? {
+                              section: 'agent' as ServiceMarketSection,
+                              aiEval: evaluateAgentService(linkedAgent),
+                            }
+                          : linkedProduct
+                            ? {
+                                section: 'product' as ServiceMarketSection,
+                                aiEval: evaluateProductService(linkedProduct),
+                              }
+                            : linkedExpert
+                              ? {
+                                  section: 'expert' as ServiceMarketSection,
+                                  aiEval: evaluateExpertService(linkedExpert),
+                                }
+                              : linkedEv
+                                ? {
+                                    section: 'event' as ServiceMarketSection,
+                                    aiEval: evaluateEventService(linkedEv),
+                                  }
+                                : null;
 
                         return (
                           <article
@@ -1591,60 +1629,96 @@ export function CommunityDiscoverView({
                               />
                             )}
 
-                            {/* Feed Action Footer: Like, Comments & Bookmark */}
-                            <div className="pt-2.5 border-t border-slate-100 flex items-center gap-5 text-xs">
-                              <button
-                                type="button"
-                                onClick={() => onToggleLikePost(post.id)}
-                                className={`inline-flex items-center gap-1.5 font-medium cursor-pointer transition-colors ${
-                                  post.likedByMe
-                                    ? 'text-rose-600'
-                                    : 'text-slate-500 hover:text-slate-900'
-                                }`}
-                              >
-                                <Heart
-                                  className={`w-3.5 h-3.5 ${
-                                    post.likedByMe ? 'fill-rose-600' : ''
-                                  }`}
-                                />
-                                <span className="font-mono tabular-nums">赞同 {post.likes}</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedComments((prev) => ({
-                                    ...prev,
-                                    [post.id]: !prev[post.id],
-                                  }))
-                                }
-                                className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-900 font-medium cursor-pointer transition-colors"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5" />
-                                <span className="font-mono tabular-nums">
-                                  讨论 {post.comments.length}
-                                </span>
-                              </button>
-
-                              {onToggleBookmarkPost && (
+                            {/* Feed Action Footer: Like, Comments, Bookmark & Market AI Rating Bridge */}
+                            <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+                              <div className="flex items-center gap-5">
                                 <button
                                   type="button"
-                                  onClick={() => onToggleBookmarkPost(post.id)}
+                                  onClick={() => onToggleLikePost(post.id)}
                                   className={`inline-flex items-center gap-1.5 font-medium cursor-pointer transition-colors ${
-                                    post.bookmarkedByMe
-                                      ? 'text-amber-600'
+                                    post.likedByMe
+                                      ? 'text-rose-600'
                                       : 'text-slate-500 hover:text-slate-900'
                                   }`}
                                 >
-                                  <Bookmark
+                                  <Heart
                                     className={`w-3.5 h-3.5 ${
-                                      post.bookmarkedByMe ? 'fill-amber-500' : ''
+                                      post.likedByMe ? 'fill-rose-600' : ''
                                     }`}
                                   />
+                                  <span className="font-mono tabular-nums">赞同 {post.likes}</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedComments((prev) => ({
+                                      ...prev,
+                                      [post.id]: !prev[post.id],
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-1.5 text-slate-500 hover:text-slate-900 font-medium cursor-pointer transition-colors"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
                                   <span className="font-mono tabular-nums">
-                                    {post.bookmarkedByMe ? '已收藏' : '收藏'}{' '}
-                                    {post.bookmarks ?? 0}
+                                    讨论 {post.comments.length}
                                   </span>
+                                </button>
+
+                                {onToggleBookmarkPost && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleBookmarkPost(post.id)}
+                                    className={`inline-flex items-center gap-1.5 font-medium cursor-pointer transition-colors ${
+                                      post.bookmarkedByMe
+                                        ? 'text-amber-600'
+                                        : 'text-slate-500 hover:text-slate-900'
+                                    }`}
+                                  >
+                                    <Bookmark
+                                      className={`w-3.5 h-3.5 ${
+                                        post.bookmarkedByMe ? 'fill-amber-500' : ''
+                                      }`}
+                                    />
+                                    <span className="font-mono tabular-nums">
+                                      {post.bookmarkedByMe ? '已收藏' : '收藏'}{' '}
+                                      {post.bookmarks ?? 0}
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+
+                              {linkedMarketBridge && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onJumpToMarketSection?.(linkedMarketBridge.section)
+                                  }
+                                  disabled={!onJumpToMarketSection}
+                                  className="inline-flex items-center gap-1.5 text-[11.5px] text-slate-500 hover:text-emerald-700 cursor-pointer disabled:cursor-default transition-colors"
+                                  title={linkedMarketBridge.aiEval.verdict}
+                                >
+                                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <StarRatingRow stars={linkedMarketBridge.aiEval.stars} />
+                                  <span className="font-mono tabular-nums font-semibold text-slate-700">
+                                    {linkedMarketBridge.aiEval.stars.toFixed(1)}
+                                  </span>
+                                  <span className="text-slate-300" aria-hidden="true">
+                                    ·
+                                  </span>
+                                  <span className="font-mono tabular-nums text-slate-500">
+                                    AI {linkedMarketBridge.aiEval.score}分
+                                  </span>
+                                  {onJumpToMarketSection && (
+                                    <>
+                                      <span className="text-slate-300" aria-hidden="true">
+                                        ·
+                                      </span>
+                                      <span className="font-medium text-emerald-700">
+                                        服务市场 →
+                                      </span>
+                                    </>
+                                  )}
                                 </button>
                               )}
                             </div>
@@ -1713,7 +1787,25 @@ export function CommunityDiscoverView({
                                                 @{displayEntityName(cmt.replyToAuthorName)}
                                               </span>
                                             )}
-                                            {cmt.content}
+                                            {(() => {
+                                              const starMatch = cmt.content.match(
+                                                /^\[(\d(?:\.\d)?)星\]\s*/,
+                                              );
+                                              if (!starMatch) return cmt.content;
+                                              const parsedStar = Number(starMatch[1]);
+                                              const body = cmt.content.replace(starMatch[0], '');
+                                              return (
+                                                <>
+                                                  <span className="inline-flex items-center gap-1 align-middle mr-1.5">
+                                                    <StarRatingRow stars={parsedStar} />
+                                                    <span className="font-mono tabular-nums text-[11px] font-semibold text-amber-700">
+                                                      {parsedStar.toFixed(1)}
+                                                    </span>
+                                                  </span>
+                                                  <span>{body}</span>
+                                                </>
+                                              );
+                                            })()}
                                           </p>
                                         </div>
                                       );

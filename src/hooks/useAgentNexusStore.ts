@@ -117,7 +117,7 @@ import type {
   ProjectWorkspace,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
-  ServiceMarketSection,
+  ServiceMode,
   SettlementRecord,
   SkillKind,
   SpaceJoinApplication,
@@ -401,8 +401,6 @@ export function useAgentNexusStore() {
   });
   const [marketSkills, setMarketSkills] = useState<MarketSkill[]>(INITIAL_MARKET_SKILLS);
   const [activeCommunityTab, setActiveCommunityTab] = useState<CommunityHubTab>('social_all');
-  const [activeMarketSection, setActiveMarketSection] =
-    useState<ServiceMarketSection>('recommended');
   const [communityOverlayMode, setCommunityOverlayMode] = useState<CommunityOverlayMode | null>(
     null,
   );
@@ -640,21 +638,21 @@ export function useAgentNexusStore() {
   const openCommunityService = useCallback(
     (zoneId?: string, topic: 'all' | CommunityPostType = 'all') => {
       if (zoneId) setActiveZoneId(zoneId);
-      const nextSection: ServiceMarketSection =
+      const nextTab: CommunityHubTab =
         topic === 'project'
-          ? 'project'
+          ? 'market_projects'
           : topic === 'agn_recommend'
-            ? 'agent'
+            ? 'market_agents'
             : topic === 'service_promo'
-              ? 'expert'
+              ? 'market_fde'
               : topic === 'event'
-                ? 'event'
+                ? 'market_events'
                 : topic === 'product'
-                  ? 'product'
-                  : 'recommended';
-      setActiveMarketSection(nextSection);
+                  ? 'market_products'
+                  : 'market_projects';
+      setActiveCommunityTab(nextTab);
       setCommunityOverlayMode(null);
-      setActiveView('market');
+      setActiveView('community');
     },
     [],
   );
@@ -697,9 +695,9 @@ export function useAgentNexusStore() {
 
   const openMarketForZone = useCallback((zoneId: string) => {
     setActiveZoneId(zoneId);
-    setActiveMarketSection('agent');
+    setActiveCommunityTab('market_agents');
     setCommunityOverlayMode(null);
-    setActiveView('market');
+    setActiveView('community');
   }, []);
 
   const createSponsoredBid = useCallback(
@@ -1613,6 +1611,7 @@ export function useAgentNexusStore() {
       budgetUsd: number;
       durationDays: number;
       requiredRoles: string[];
+      serviceModePref?: 'any' | ServiceMode;
     }) => {
       const cleanedTitle = input.title.trim();
       if (!cleanedTitle) return '';
@@ -1670,7 +1669,7 @@ export function useAgentNexusStore() {
         durationDays: Math.max(1, Math.round(input.durationDays || 7)),
         requiredRoles:
           input.requiredRoles.length > 0 ? input.requiredRoles : ['核心架构', '研发交付'],
-        serviceModePref: 'any',
+        serviceModePref: input.serviceModePref || 'any',
         direction: 'published_by_me',
         status: 'open',
         linkedWorkspaceId: newWorkspaceId,
@@ -1865,6 +1864,7 @@ export function useAgentNexusStore() {
       regionTag?: string;
       pinned?: boolean;
       pinnedBy?: string;
+      linkedProjectId?: string;
       linkedEventId?: string;
       linkedAgentId?: string;
       linkedProductId?: string;
@@ -1872,7 +1872,7 @@ export function useAgentNexusStore() {
     }) => {
       const cleanedContent = input.content.trim();
       const cleanedTitle = input.title.trim() || cleanedContent.slice(0, 32);
-      if (!cleanedContent) return;
+      if (!cleanedContent) return '';
       const defaultTagMap: Record<Exclude<CommunityPostType, 'project'>, string> = {
         discussion: '讨论',
         product: '产品推广',
@@ -1929,6 +1929,7 @@ export function useAgentNexusStore() {
         likedByMe: false,
         pinned: Boolean(input.pinned),
         pinnedBy: input.pinned ? input.pinnedBy || (account ? account.name : '林致远（我）') : undefined,
+        linkedProjectId: input.linkedProjectId,
         linkedEventId: input.linkedEventId,
         linkedAgentId: input.linkedAgentId,
         linkedProductId: input.linkedProductId,
@@ -1936,6 +1937,7 @@ export function useAgentNexusStore() {
         comments: [],
       };
       setCommunityPosts((prev) => [newPost, ...prev]);
+      return newPost.id;
     },
     [account],
   );
@@ -4866,8 +4868,8 @@ export function useAgentNexusStore() {
 
   const jumpToMarketWithCategory = useCallback((category: 'all' | AgentCategory) => {
     setMarketCategorySeed(category);
-    setActiveMarketSection('agent');
-    setActiveView('market');
+    setActiveCommunityTab('market_agents');
+    setActiveView('community');
   }, []);
 
   const jumpToMountPrivateAgent = useCallback(() => {
@@ -7013,8 +7015,6 @@ export function useAgentNexusStore() {
     openMarketForZone,
     activeCommunityTab,
     setActiveCommunityTab,
-    activeMarketSection,
-    setActiveMarketSection,
     communityOverlayMode,
     setCommunityOverlayMode,
     communityManageTabSeed,

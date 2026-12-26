@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Plus, ShieldCheck, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { AccountAuthModal } from './components/account/AccountPanel';
 import { UnifiedChatView } from './components/chat/UnifiedChatView';
 import { Sidebar } from './components/layout/Sidebar';
@@ -9,19 +9,18 @@ import {
   type BreadcrumbItem,
   type TopbarProjectOption,
 } from './components/layout/TopHeader';
+import { WORKSPACE_SHELL_MAX_WIDTH } from './components/shared/ViewToolbar';
 import { ArtifactsView } from './components/views/ArtifactsView';
 import { CommunityHubView } from './components/views/CommunityHubView';
-import { MarketHubView } from './components/views/MarketHubView';
 import { MyTeamView } from './components/views/MyTeamView';
 import { CollabSpaceManagePanel } from './components/workspace/CollabSpaceManagePanel';
 import { useAgentNexusStore } from './hooks/useAgentNexusStore';
-import type { ServiceMarketSection, TeamSectionTab } from './types/agentnexus';
+import type { TeamSectionTab } from './types/agentnexus';
 
 export default function App() {
   const store = useAgentNexusStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [marketRubricSignal, setMarketRubricSignal] = useState(0);
   const [marketSubmitSignal, setMarketSubmitSignal] = useState(0);
 
   const [teamBreadcrumbCtx, setTeamBreadcrumbCtx] = useState<{
@@ -78,6 +77,31 @@ export default function App() {
     }
 
     if (store.activeView === 'community') {
+      const marketTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
+        market_projects: '项目',
+        market_agents: 'Agents',
+        market_products: '产品',
+        market_fde: 'FDE',
+        market_events: '活动',
+      };
+      const marketLabel = marketTabLabels[store.activeCommunityTab];
+      if (marketLabel) {
+        return [
+          {
+            label: '发现',
+            onClick: () => store.setActiveCommunityTab('social_all'),
+          },
+          {
+            label: '服务市场',
+            onClick:
+              store.activeCommunityTab !== 'market_projects'
+                ? () => store.setActiveCommunityTab('market_projects')
+                : undefined,
+          },
+          { label: marketLabel },
+        ];
+      }
+
       const socialTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
         social_following: '我的关注',
         social_mine: '我的发布',
@@ -88,33 +112,19 @@ export default function App() {
       return subLabel
         ? [
             {
-              label: '动态',
+              label: '发现',
+              onClick: () => store.setActiveCommunityTab('social_all'),
+            },
+            {
+              label: '交流动态',
               onClick: () => store.setActiveCommunityTab('social_all'),
             },
             { label: subLabel },
           ]
-        : [{ label: '动态' }];
-    }
-
-    if (store.activeView === 'market') {
-      const marketSectionLabels: Record<ServiceMarketSection, string> = {
-        recommended: '精选推荐',
-        project: '项目',
-        agent: 'Agents',
-        product: '产品',
-        expert: 'FDE / 服务',
-        event: '活动',
-      };
-      return [
-        {
-          label: '市场',
-          onClick:
-            store.activeMarketSection !== 'recommended'
-              ? () => store.setActiveMarketSection('recommended')
-              : undefined,
-        },
-        { label: marketSectionLabels[store.activeMarketSection] },
-      ];
+        : [
+            { label: '发现' },
+            { label: '交流动态' },
+          ];
     }
 
     // Chat view unified label
@@ -236,26 +246,17 @@ export default function App() {
         <TopHeader
           breadcrumbs={breadcrumbs}
           centerContent={topHeaderCenterContent}
+          alignMaxWidthClass={store.activeView !== 'chat' ? WORKSPACE_SHELL_MAX_WIDTH : undefined}
           rightActions={
-            store.activeView === 'market' ? (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setMarketRubricSignal((n) => n + 1)}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11.5px] font-medium text-slate-700 whitespace-nowrap cursor-pointer transition-colors"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>准入标准</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMarketSubmitSignal((n) => n + 1)}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 hover:bg-slate-800 text-[11.5px] font-semibold text-white whitespace-nowrap cursor-pointer transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>申请上架</span>
-                </button>
-              </div>
+            store.activeView === 'community' && store.activeCommunityTab.startsWith('market_') ? (
+              <button
+                type="button"
+                onClick={() => setMarketSubmitSignal((n) => n + 1)}
+                className="inline-flex items-center gap-1 h-7 px-3 rounded-md bg-slate-900 hover:bg-slate-800 text-[11.5px] font-semibold text-white whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>发布服务</span>
+              </button>
             ) : undefined
           }
           sidebarCollapsed={sidebarCollapsed}
@@ -534,6 +535,8 @@ export default function App() {
               onClearZoneSeed={store.clearDiscoverZoneSeed}
               onToggleJoinZone={store.toggleJoinZone}
               onToggleFollowEntity={store.toggleFollowEntity}
+              onToggleMarketListing={store.toggleMarketListing}
+              openSubmitSignal={marketSubmitSignal}
               onCreatePost={store.createCommunityPost}
               onPublishProduct={store.publishCommunityProduct}
               onToggleUpvoteProduct={store.toggleUpvoteProduct}
@@ -547,38 +550,6 @@ export default function App() {
               onToggleRegisterEvent={store.toggleRegisterCommunityEvent}
               onToggleFeatureProject={store.toggleFeatureProjectInMarket}
               onToggleFeatureEvent={store.toggleFeatureEventInMarket}
-              onJumpToKanban={store.openKanbanForProject}
-            />
-          )}
-
-          {store.activeView === 'market' && (
-            <MarketHubView
-              activeSection={store.activeMarketSection}
-              onChangeSection={store.setActiveMarketSection}
-              allZones={store.zones}
-              activeZone={store.activeZone}
-              joinedZoneIds={store.joinedZoneIds}
-              spaceApplications={store.spaceApplications}
-              allAgents={store.agents}
-              privateAgents={store.privateAgents}
-              humanExperts={store.humanExperts}
-              zoneProjects={store.zoneProjects}
-              communityEvents={store.communityEvents}
-              communityProducts={store.communityProducts}
-              openRubricSignal={marketRubricSignal}
-              openSubmitSignal={marketSubmitSignal}
-              onApplyToJoinZone={store.applyToJoinZone}
-              onEnterAiGroupChat={store.openAiGroupChat}
-              onOpenHumanDm={store.openHumanDm}
-              onToggleJoinZone={store.toggleJoinZone}
-              onStartNegotiation={(agentId) => store.startOrOpenNegotiation(agentId, true)}
-              onToggleUpvoteProduct={store.toggleUpvoteProduct}
-              onPublishProduct={store.publishCommunityProduct}
-              onPublishZoneProject={store.publishZoneProject}
-              onClaimZoneProject={store.claimZoneProject}
-              onPublishEvent={store.publishCommunityEvent}
-              onToggleRegisterEvent={store.toggleRegisterCommunityEvent}
-              onToggleMarketListing={store.toggleMarketListing}
               onJumpToKanban={store.openKanbanForProject}
             />
           )}

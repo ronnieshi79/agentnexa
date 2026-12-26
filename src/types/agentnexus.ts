@@ -1,14 +1,18 @@
-export type NavViewId = 'chat' | 'artifacts' | 'team' | 'community' | 'market';
+export type NavViewId = 'chat' | 'artifacts' | 'team' | 'community';
 
 export type CommunityHubTab =
   | 'social_all'
   | 'social_following'
   | 'social_mine'
   | 'social_favorites'
-  | 'social_comments';
+  | 'social_comments'
+  | 'market_projects'
+  | 'market_agents'
+  | 'market_products'
+  | 'market_fde'
+  | 'market_events';
 
 export type ServiceMarketSection =
-  | 'recommended'
   | 'project'
   | 'agent'
   | 'product'

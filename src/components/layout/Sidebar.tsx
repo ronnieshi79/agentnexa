@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   Compass,
-  Flame,
   FolderKanban,
   FolderPlus,
   Globe,
@@ -19,7 +18,6 @@ import {
   PanelLeftOpen,
   Plus,
   Shapes,
-  Store,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -597,16 +595,10 @@ export function Sidebar({
       isInfra: true,
     },
     {
-      id: 'market',
-      label: '市场',
-      icon: Store,
-      tooltip: '市场 · AI 自治评审与算法推荐服务市场',
-    },
-    {
       id: 'community',
-      label: '动态',
-      icon: Flame,
-      tooltip: '动态 · OPC · FDE · AIBuilder 公开交流动态',
+      label: '发现',
+      icon: Compass,
+      tooltip: '发现 · 交流动态与 AI 自治服务市场',
     },
   ];
 
