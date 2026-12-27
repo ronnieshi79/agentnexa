@@ -310,10 +310,10 @@ export function ArtifactsView({
           <div className="space-y-0.5">
             <RailSectionLabel>产物视图</RailSectionLabel>
             {[
-              { id: 'all' as const, label: '全部产物', icon: Shapes, count: scopeCounts.all },
-              { id: 'yours' as const, label: '我上传的', icon: Paperclip, count: scopeCounts.yours },
-              { id: 'shared' as const, label: '分享给我的', icon: Users, count: scopeCounts.shared },
-              { id: 'starred' as const, label: '标星收藏', icon: Star, count: scopeCounts.starred },
+              { id: 'all' as const, label: '全部产物', icon: Shapes },
+              { id: 'yours' as const, label: '我上传的', icon: Paperclip },
+              { id: 'shared' as const, label: '分享给我的', icon: Users },
+              { id: 'starred' as const, label: '标星收藏', icon: Star },
             ].map((item) => {
               const Icon = item.icon;
               const active = scopeTab === item.id;
@@ -323,7 +323,6 @@ export function ArtifactsView({
                   variant="primary"
                   active={active}
                   label={item.label}
-                  count={item.count}
                   icon={
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
@@ -354,7 +353,6 @@ export function ArtifactsView({
                   variant="subtle"
                   active={active}
                   label={item.label}
-                  count={categoryCounts[item.id]}
                   icon={
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
@@ -457,11 +455,11 @@ export function ArtifactsView({
             <div className="@[760px]/shell:hidden flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {(
                 [
-                  { id: 'all', label: '全部产物', count: scopeCounts.all },
-                  { id: 'yours', label: '我上传的', count: scopeCounts.yours },
-                  { id: 'shared', label: '分享给我的', count: scopeCounts.shared },
-                  { id: 'starred', label: '标星收藏', count: scopeCounts.starred },
-                ] as { id: ArtifactScopeTab; label: string; count: number }[]
+                  { id: 'all', label: '全部产物' },
+                  { id: 'yours', label: '我上传的' },
+                  { id: 'shared', label: '分享给我的' },
+                  { id: 'starred', label: '标星收藏' },
+                ] as { id: ArtifactScopeTab; label: string }[]
               ).map((tab) => {
                 const active = scopeTab === tab.id;
                 return (
@@ -476,7 +474,6 @@ export function ArtifactsView({
                     }`}
                   >
                     <span>{tab.label}</span>
-                    <span className="text-[10px] font-mono opacity-75">{tab.count}</span>
                   </button>
                 );
               })}

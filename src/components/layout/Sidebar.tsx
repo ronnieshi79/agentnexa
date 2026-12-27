@@ -604,7 +604,6 @@ export function Sidebar({
       id: 'artifacts',
       label: 'Artifacts',
       icon: Shapes,
-      badge: artifactCount > 0 ? `${artifactCount}` : undefined,
       tooltip: `Artifacts · 跨项目沉淀的文档、演示稿、设计与代码产出库（共 ${artifactCount} 份）`,
     },
     {
@@ -713,12 +712,12 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* Top Vertical Primary Navigation (starts with prominent '新会话') */}
+      {/* Top Vertical Primary Navigation (starts with prominent '发起任务') */}
       <div className="px-2 py-2 border-b border-slate-200/80 bg-[#FAFAFA] shrink-0">
         <nav aria-label="主导航" className="space-y-0.5">
           <button
             type="button"
-            title="新会话 · 快速选择项目与专家 Agent 启动协作"
+            title="发起任务 · 选择项目与专家 Agent 快速启动任务会话"
             onClick={() => {
               onOpenNewSessionLauncher();
               onCloseMobile();
@@ -737,7 +736,7 @@ export function Sidebar({
                     : 'text-blue-600/85'
                 }`}
               />
-              <span className="truncate">新会话</span>
+              <span className="truncate">发起任务</span>
             </span>
           </button>
 
@@ -795,11 +794,6 @@ export function Sidebar({
             <div className="inline-flex items-center gap-1.5 min-w-0 whitespace-nowrap">
               <span className="text-xs font-semibold text-slate-600">
                 {conversationMode === 'chat' ? '聊天对话' : '任务会话'}
-              </span>
-              <span className="font-mono tabular-nums text-[11px] font-normal text-slate-400">
-                {conversationMode === 'chat'
-                  ? unifiedChatStream.length
-                  : filteredAndSortedTasks.length}
               </span>
             </div>
 
@@ -2148,8 +2142,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={onOpenNewSessionLauncher}
-          title="新会话"
-          aria-label="新会话"
+          title="发起任务"
+          aria-label="发起任务"
           className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
             isChatView && activeChatChannel.type === 'new_session'
               ? 'bg-slate-900 text-sky-300 shadow-2xs'

@@ -291,10 +291,10 @@ export function CommunityInfrastructureTab({
         <div className="inline-flex items-center gap-1 p-1 bg-slate-200/60 rounded-lg">
           {(
             [
-              { id: 'all', label: '全部资产', count: kindCounts.total },
-              { id: 'node', label: '算力节点', count: kindCounts.node },
-              { id: 'volume', label: '共享存储', count: kindCounts.volume },
-              { id: 'skill', label: 'Skills / MCP', count: kindCounts.skill },
+              { id: 'all', label: '全部资产' },
+              { id: 'node', label: '算力节点' },
+              { id: 'volume', label: '共享存储' },
+              { id: 'skill', label: 'Skills / MCP' },
             ] as const
           ).map((item) => {
             const active = kindFilter === item.id;
@@ -310,7 +310,6 @@ export function CommunityInfrastructureTab({
                 }`}
               >
                 <span>{item.label}</span>
-                <span className="font-mono tabular-nums text-[11px] opacity-70">{item.count}</span>
               </button>
             );
           })}

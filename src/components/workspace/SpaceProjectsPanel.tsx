@@ -345,12 +345,9 @@ export function SpaceProjectsPanel({
               {(
                 [
                   { id: 'summary', label: '概要' },
-                  { id: 'tasks', label: `任务 (${projectTasks.length})` },
-                  { id: 'artifacts', label: `产物 (${projectArtifacts.length})` },
-                  {
-                    id: 'members',
-                    label: `成员与 Agents (${assignedAgents.length + projectExperts.length})`,
-                  },
+                  { id: 'tasks', label: '任务' },
+                  { id: 'artifacts', label: '产物' },
+                  { id: 'members', label: '成员与 Agents' },
                 ] as { id: ProjectTab; label: string }[]
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -533,7 +530,7 @@ export function SpaceProjectsPanel({
             <div className="flex items-center gap-1.5 flex-wrap">
               {(
                 [
-                  { id: 'all', label: `全部 (${projectTasks.length})` },
+                  { id: 'all', label: '全部' },
                   { id: 'in_progress', label: '执行中' },
                   { id: 'review', label: '待验收' },
                   { id: 'done', label: '已完成' },

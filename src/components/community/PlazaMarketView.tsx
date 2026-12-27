@@ -2503,7 +2503,12 @@ export function PlazaMarketView({
                             <div className="font-mono tabular-nums text-sm font-bold text-slate-950">
                               {formatUsd(agent.projectPriceUsd)}
                             </div>
-                            <div className="text-[10.5px] text-slate-400">按项目签约</div>
+                            <div className="text-[10.5px] text-slate-400">
+                              按项目签约
+                              {agent.monthlyLeaseUsd
+                                ? ` · 月租 ${formatUsd(agent.monthlyLeaseUsd)}`
+                                : ''}
+                            </div>
                           </div>
                         </div>
 

@@ -152,7 +152,7 @@ export default function App() {
     // Chat view unified label
     const ch = store.activeChatChannel;
     if (ch.type === 'new_session') {
-      return [{ label: '新会话' }];
+      return [{ label: '发起任务' }];
     }
     if (ch.type === 'task_session') {
       return [{ label: '任务会话' }];
@@ -336,6 +336,9 @@ export default function App() {
               assistantMessages={store.assistantMessages}
               settlements={store.settlements}
               spaceApplications={store.managedSpaceApplications}
+              allSpaceApplications={store.spaceApplications}
+              productApplications={store.productApplications}
+              onResolveProductApplication={store.resolveProductApplication}
               auditLogs={store.auditLogs}
               account={store.account}
               isGroupBusy={store.isAiBusy}

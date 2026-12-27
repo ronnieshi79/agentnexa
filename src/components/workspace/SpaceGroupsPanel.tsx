@@ -59,6 +59,7 @@ interface SpaceGroupsPanelProps {
   onOpenHumanDm?: (expertId: string) => void;
   onClaimZoneProject?: (oppId: string) => string;
   onEnterProjectChat?: (projectId: string) => void;
+  onOpenMarket?: () => void;
   onToggleRegisterEvent?: (eventId: string, note?: string) => void;
   // Inline role-based operations (Admin / Member)
   onToggleJoinZone?: (zoneId: string) => void;
@@ -129,8 +130,8 @@ export function SpaceGroupsPanel({
   onEnterAiGroupChat,
   onStartNegotiation,
   onOpenHumanDm,
-  onClaimZoneProject,
   onEnterProjectChat,
+  onOpenMarket,
   onToggleRegisterEvent,
   onToggleJoinZone,
   onUpdateZoneInviteCode,
@@ -288,16 +289,10 @@ export function SpaceGroupsPanel({
             {(
               [
                 { id: 'summary', label: '概要' },
-                { id: 'digest', label: `精华沉淀 (${zonePosts.length})` },
-                { id: 'resources', label: `共享资源 (${visibleGrants.length})` },
-                {
-                  id: 'activities',
-                  label: `项目与活动 (${zoneProjectList.length + zoneEventList.length})`,
-                },
-                {
-                  id: 'members',
-                  label: `成员与 Agents${isManager && pendingApps.length > 0 ? ` · ${pendingApps.length} 待审` : ''}`,
-                },
+                { id: 'digest', label: '精华沉淀' },
+                { id: 'resources', label: '共享资源' },
+                { id: 'activities', label: '项目与活动' },
+                { id: 'members', label: '成员与 Agents' },
               ] as { id: CommunityTab; label: string }[]
             ).map((tab) => {
               const active = activeTab === tab.id;
@@ -649,33 +644,30 @@ export function SpaceGroupsPanel({
                       <div className="min-w-0 space-y-1">
                         <div className="text-[11px] text-slate-500 font-mono tabular-nums">
                           {formatUsd(proj.budgetUsd)} · {proj.durationDays} 天 ·{' '}
-                          {proj.status === 'claimed' ? '推进中' : '开放认领'}
+                          {proj.status === 'claimed' ? '实施中' : '招募中'}
                         </div>
                         <div className="text-xs font-bold text-slate-950">{proj.title}</div>
                         <p className="text-xs text-slate-600 line-clamp-2">{proj.summary}</p>
                       </div>
-                      {proj.status === 'claimed' && proj.linkedWorkspaceId && onEnterProjectChat ? (
+                      {proj.linkedWorkspaceId &&
+                      (proj.direction === 'published_by_me' || proj.status === 'claimed') &&
+                      onEnterProjectChat ? (
                         <button
                           type="button"
                           onClick={() => onEnterProjectChat(proj.linkedWorkspaceId!)}
                           className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                         >
-                          <span>进入项目群</span>
+                          <span>{proj.status === 'claimed' ? '进入项目群' : '进入招募项目群'}</span>
                           <ArrowUpRight className="w-3.5 h-3.5" />
                         </button>
                       ) : (
-                        onClaimZoneProject && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const wsId = onClaimZoneProject(proj.id);
-                              if (wsId && onEnterProjectChat) onEnterProjectChat(wsId);
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <span>认领并建群</span>
-                          </button>
-                        )
+                        <button
+                          type="button"
+                          onClick={() => onOpenMarket?.()}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <span>去市场申请</span>
+                        </button>
                       )}
                     </div>
                   ))}

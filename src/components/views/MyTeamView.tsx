@@ -1177,7 +1177,6 @@ export function MyTeamView({
             }}
             icon={<Cpu className="w-3.5 h-3.5" />}
             label="Agents"
-            count={teamRoster.length}
           />
           <RailNavButton
             variant="primary"
@@ -1188,7 +1187,6 @@ export function MyTeamView({
             }}
             icon={<Users className="w-3.5 h-3.5" />}
             label="合伙人"
-            count={teamExperts.length}
           />
           <RailNavButton
             variant="primary"
@@ -1199,7 +1197,6 @@ export function MyTeamView({
             }}
             icon={<FolderKanban className="w-3.5 h-3.5" />}
             label="项目"
-            count={workspaces.length}
           />
           <RailNavButton
             variant="primary"
@@ -1210,7 +1207,6 @@ export function MyTeamView({
             }}
             icon={<Globe className="w-3.5 h-3.5" />}
             label="社区"
-            count={myPrivateGroupsCount}
           />
         </div>
 
@@ -1225,7 +1221,6 @@ export function MyTeamView({
             }}
             icon={<Server className="w-3.5 h-3.5" />}
             label="节点"
-            count={`${onlineNodesCount}/${computeNodes.length}`}
           />
           <RailNavButton
             variant="primary"
@@ -1236,7 +1231,6 @@ export function MyTeamView({
             }}
             icon={<Database className="w-3.5 h-3.5" />}
             label="存储"
-            count={storageVolumes.length}
           />
           <RailNavButton
             variant="primary"
@@ -1247,7 +1241,6 @@ export function MyTeamView({
             }}
             icon={<Blocks className="w-3.5 h-3.5" />}
             label="Skills / MCP"
-            count={ownedSpaceSkills.length}
           />
         </div>
       </WorkspacePrimaryRail>
@@ -1624,43 +1617,13 @@ export function MyTeamView({
             <div className="@[760px]/shell:hidden space-y-2">
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {[
-                  { id: 'agents' as const, label: 'Agents', count: `${teamRoster.length}`, icon: Cpu },
-                  {
-                    id: 'principals' as const,
-                    label: '合伙人',
-                    count: `${teamExperts.length}`,
-                    icon: Users,
-                  },
-                  {
-                    id: 'projects' as const,
-                    label: '项目',
-                    count: `${workspaces.length}`,
-                    icon: FolderKanban,
-                  },
-                  {
-                    id: 'groups' as const,
-                    label: '社区',
-                    count: `${myPrivateGroupsCount}`,
-                    icon: Globe,
-                  },
-                  {
-                    id: 'nodes' as const,
-                    label: '节点',
-                    count: `${onlineNodesCount}/${computeNodes.length}`,
-                    icon: Server,
-                  },
-                  {
-                    id: 'storage' as const,
-                    label: '存储',
-                    count: `${storageVolumes.length}`,
-                    icon: Database,
-                  },
-                  {
-                    id: 'skills' as const,
-                    label: 'Skills / MCP',
-                    count: `${ownedSpaceSkills.length}`,
-                    icon: Blocks,
-                  },
+                  { id: 'agents' as const, label: 'Agents', icon: Cpu },
+                  { id: 'principals' as const, label: '合伙人', icon: Users },
+                  { id: 'projects' as const, label: '项目', icon: FolderKanban },
+                  { id: 'groups' as const, label: '社区', icon: Globe },
+                  { id: 'nodes' as const, label: '节点', icon: Server },
+                  { id: 'storage' as const, label: '存储', icon: Database },
+                  { id: 'skills' as const, label: 'Skills / MCP', icon: Blocks },
                 ].map((item) => {
                   const Icon = item.icon;
                   const active =
@@ -1687,7 +1650,6 @@ export function MyTeamView({
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
                       <span>{item.label}</span>
-                      <span className="text-[11px] font-mono opacity-75">{item.count}</span>
                     </button>
                   );
                 })}
@@ -1741,6 +1703,7 @@ export function MyTeamView({
                 onOpenHumanDm={onOpenHumanDm}
                 onClaimZoneProject={onClaimZoneProject}
                 onEnterProjectChat={onEnterProjectChat}
+                onOpenMarket={onJumpToMarket}
                 onToggleRegisterEvent={onToggleRegisterEvent}
                 onToggleJoinZone={onToggleJoinZone}
                 onUpdateZoneInviteCode={onUpdateZoneInviteCode}

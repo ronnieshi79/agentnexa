@@ -559,41 +559,29 @@ export function CollabSpaceManagePanel({
         {
           id: 'members',
           label: '成员与申请',
-          count: pendingZoneApps.length > 0 ? `${pendingZoneApps.length} 待审` : `${members.length}`,
           alert: pendingZoneApps.length > 0,
           icon: Users,
         },
         {
           id: 'entitlements',
-          label: '权益管理',
+          label: '角色与规则',
           icon: SlidersHorizontal,
         },
         {
           id: 'resources',
-          label: '基础设施',
-          count: `${enabledResourceGrantsCount}/${resourceGrants.length}`,
+          label: '共享资源',
           icon: Server,
         },
         {
           id: 'services',
-          label: '社区服务与机会',
-          count: `${onlineAgentCount + activeZoneExpertsCount + zoneAllProjects.length}`,
+          label: '商机与能力',
           icon: Cpu,
         },
       );
     }
 
     return tabs;
-  }, [
-    activeZoneExpertsCount,
-    canManage,
-    enabledResourceGrantsCount,
-    members.length,
-    onlineAgentCount,
-    pendingZoneApps.length,
-    resourceGrants.length,
-    zoneAllProjects.length,
-  ]);
+  }, [canManage, pendingZoneApps.length]);
 
   const effectiveTab: CommunityDetailTab = visibleTabs.some((t) => t.id === activeTab)
     ? activeTab
@@ -1807,19 +1795,16 @@ export function CollabSpaceManagePanel({
                   {
                     id: 'agents',
                     label: '社区 Agents',
-                    count: `${onlineAgentCount}/${publishedAgents.length}`,
                     icon: Cpu,
                   },
                   {
                     id: 'experts',
                     label: 'FDE / AIBuilder 接单',
-                    count: `${activeZoneExpertsCount}/${listedZoneExperts.length}`,
                     icon: Briefcase,
                   },
                   {
                     id: 'curated',
                     label: '内部项目与活动',
-                    count: `${zoneAllProjects.length + zoneAllEvents.length}`,
                     icon: Rocket,
                   },
                 ] as const
@@ -1839,9 +1824,6 @@ export function CollabSpaceManagePanel({
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span>{sub.label}</span>
-                    <span className="font-mono tabular-nums text-[11px] opacity-70">
-                      {sub.count}
-                    </span>
                   </button>
                 );
               })}

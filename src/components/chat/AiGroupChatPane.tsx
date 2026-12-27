@@ -79,7 +79,8 @@ interface AiGroupChatPaneProps {
     promoteToPublic: boolean,
   ) => string;
   onToggleRegisterEvent: (eventId: string, note?: string) => void;
-  onClaimProject: (oppId: string) => string;
+  onClaimProject?: (oppId: string) => string;
+  onJumpToMarket?: () => void;
   onSelectProjectChat: (projectId: string) => void;
   onStartNegotiation: (agentId: string) => void;
   onOpenHumanDm: (expertId: string) => void;
@@ -122,7 +123,7 @@ export function AiGroupChatPane({
   onPublishProject,
   onPublishAgent,
   onToggleRegisterEvent,
-  onClaimProject,
+  onJumpToMarket,
   onSelectProjectChat,
   onStartNegotiation,
   onOpenHumanDm,
@@ -576,25 +577,28 @@ export function AiGroupChatPane({
                             周期 {linkedProject.durationDays} 天 ·{' '}
                             {linkedProject.requiredRoles.slice(0, 2).join(' / ')}
                           </span>
-                          {linkedProject.status === 'claimed' && linkedProject.linkedWorkspaceId ? (
+                          {linkedProject.linkedWorkspaceId &&
+                          (linkedProject.direction === 'published_by_me' ||
+                            linkedProject.status === 'claimed') ? (
                             <button
                               type="button"
                               onClick={() => onSelectProjectChat(linkedProject.linkedWorkspaceId!)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer"
                             >
-                              <span>进入项目群</span>
+                              <span>
+                                {linkedProject.status === 'claimed'
+                                  ? '进入项目群'
+                                  : '进入招募项目群'}
+                              </span>
                               <ArrowUpRight className="w-3.5 h-3.5" />
                             </button>
                           ) : (
                             <button
                               type="button"
-                              onClick={() => {
-                                const wsId = onClaimProject(linkedProject.id);
-                                if (wsId) onSelectProjectChat(wsId);
-                              }}
+                              onClick={() => onJumpToMarket?.()}
                               className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white shrink-0 cursor-pointer"
                             >
-                              认领并建项目群
+                              去市场提交 AI 申请
                             </button>
                           )}
                         </div>
@@ -835,24 +839,22 @@ export function AiGroupChatPane({
                             {proj.durationDays} 天 · {proj.requiredRoles.slice(0, 2).join(' / ')}
                           </div>
                           <div className="pt-1 flex justify-end">
-                            {proj.status === 'claimed' && proj.linkedWorkspaceId ? (
+                            {proj.linkedWorkspaceId &&
+                            (proj.direction === 'published_by_me' || proj.status === 'claimed') ? (
                               <button
                                 type="button"
                                 onClick={() => onSelectProjectChat(proj.linkedWorkspaceId!)}
                                 className="text-[11px] font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
                               >
-                                进入项目群 →
+                                {proj.status === 'claimed' ? '进入项目群 →' : '进入招募项目群 →'}
                               </button>
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  const wsId = onClaimProject(proj.id);
-                                  if (wsId) onSelectProjectChat(wsId);
-                                }}
+                                onClick={() => onJumpToMarket?.()}
                                 className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
                               >
-                                认领并建项目群
+                                去市场提交 AI 申请 →
                               </button>
                             )}
                           </div>
@@ -1380,7 +1382,7 @@ export function AiGroupChatPane({
                 onChange={(e) => setAgentPromotePublic(e.target.checked)}
                 className="rounded border-slate-300 text-blue-600 focus:ring-blue-600"
               />
-              <span>同步推广至广场</span>
+              <span>同步上架至「市场 · 服务」</span>
             </label>
             <div className="flex items-center gap-2 shrink-0">
               <button

@@ -151,15 +151,9 @@ export function EntityTitleDropdown({
               <div className="flex items-center gap-1 text-[11px]">
                 {(
                   [
-                    { id: 'all', label: `全部 (${items.length})` },
-                    {
-                      id: 'managed',
-                      label: `我管理 (${items.filter((i) => i.isManagedByMe).length})`,
-                    },
-                    {
-                      id: 'member',
-                      label: `我参与 (${items.filter((i) => !i.isManagedByMe).length})`,
-                    },
+                    { id: 'all', label: '全部' },
+                    { id: 'managed', label: '我管理' },
+                    { id: 'member', label: '我参与' },
                   ] as const
                 ).map((tab) => (
                   <button

@@ -953,15 +953,15 @@ export function CommunityDiscoverView({
                       tabs={
                         feedScope === 'favorites'
                           ? [
-                              { id: 'all', label: '全部', count: favoritesPostsCount },
-                              { id: 'bookmarks', label: '我的收藏', count: bookmarkedPostsCount },
-                              { id: 'likes', label: '我的点赞', count: likedPostsCount },
+                              { id: 'all', label: '全部' },
+                              { id: 'bookmarks', label: '我的收藏' },
+                              { id: 'likes', label: '我的点赞' },
                             ]
                           : feedScope === 'comments'
                             ? [
-                                { id: 'all', label: '全部互动', count: myCommentInteractions.length },
-                                { id: 'replies_to_me', label: '收到回复', count: repliesToMeCount },
-                                { id: 'sent_by_me', label: '我发出的', count: sentCommentsCount },
+                                { id: 'all', label: '全部互动' },
+                                { id: 'replies_to_me', label: '收到回复' },
+                                { id: 'sent_by_me', label: '我发出的' },
                               ]
                             : [
                                 { id: 'all', label: '全部' },
@@ -2075,7 +2075,9 @@ export function CommunityDiscoverView({
                 className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 resize-none"
               />
               <div className="flex items-center justify-between gap-2 pt-1">
-                {activeConsultProject.status === 'claimed' ? (
+                {activeConsultProject.linkedWorkspaceId &&
+                (activeConsultProject.direction === 'published_by_me' ||
+                  activeConsultProject.status === 'claimed') ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -2085,18 +2087,22 @@ export function CommunityDiscoverView({
                     className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>已建立项目看板 · 去查看</span>
+                    <span>
+                      {activeConsultProject.status === 'claimed'
+                        ? '已立项实施 · 查看项目'
+                        : '进入招募项目群'}
+                    </span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => {
-                      onClaimZoneProject(activeConsultProject.id);
                       setConsultProjectId(null);
+                      onJumpToMarketSection?.('project');
                     }}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer"
+                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
-                    确认合作并同步项目看板 →
+                    前往「市场 · 机会」向 AI 助理申请 →
                   </button>
                 )}
 

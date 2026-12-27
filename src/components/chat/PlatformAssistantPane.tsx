@@ -4,6 +4,8 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  Briefcase,
+  Package,
   Receipt,
   Send,
   ShieldAlert,
@@ -18,16 +20,31 @@ import type {
   ExpertAgent,
   PlatformAuditLog,
   PlatformServiceCategory,
+  ProductCooperationApplication,
+  ProductRecruitMode,
+  ProjectRecruitmentApplication,
+  ProjectWorkspace,
   SettlementRecord,
   SpaceJoinApplication,
 } from '../../types/agentnexus';
 import { AgentIdentityName, EntityAvatar, displayEntityName } from '../shared/EntityIdentity';
 import { ChatChannelHeader } from './ChatChannelHeader';
 
+const PRODUCT_MODE_LABELS: Record<ProductRecruitMode, string> = {
+  co_builder: '联创合作',
+  distributor: '渠道分销',
+  beta_tester: '种子内测',
+  crowdfunding: '众筹共建',
+};
+
 interface PlatformAssistantPaneProps {
   messages: AssistantMessage[];
   settlements: SettlementRecord[];
   spaceApplications: SpaceJoinApplication[];
+  allSpaceApplications?: SpaceJoinApplication[];
+  projectApplications?: Record<string, ProjectRecruitmentApplication[]>;
+  workspaces?: ProjectWorkspace[];
+  productApplications?: ProductCooperationApplication[];
   auditLogs: PlatformAuditLog[];
   agents: ExpertAgent[];
   privateAgents: ExpertAgent[];
@@ -37,6 +54,10 @@ interface PlatformAssistantPaneProps {
   onSettleRecord: (settlementId: string) => void;
   onSettleAll: () => void;
   onResolveSpaceApplication: (applicationId: string, decision: 'approved' | 'rejected') => void;
+  onAcceptProjectApplication?: (workspaceId: string, applicationId: string) => void;
+  onDeclineProjectApplication?: (workspaceId: string, applicationId: string) => void;
+  onResolveProductApplication?: (applicationId: string, decision: 'accepted' | 'declined') => void;
+  onOpenProjectChat?: (projectId: string) => void;
   onOpenDm: (agentId: string) => void;
   onOpenKanban: (projectId?: string) => void;
   onOpenTeam: () => void;
@@ -60,6 +81,10 @@ export function PlatformAssistantPane({
   messages,
   settlements,
   spaceApplications,
+  allSpaceApplications,
+  projectApplications = {},
+  workspaces = [],
+  productApplications = [],
   auditLogs,
   agents,
   privateAgents,
@@ -69,6 +94,10 @@ export function PlatformAssistantPane({
   onSettleRecord,
   onSettleAll,
   onResolveSpaceApplication,
+  onAcceptProjectApplication,
+  onDeclineProjectApplication,
+  onResolveProductApplication,
+  onOpenProjectChat,
   onOpenDm,
   onOpenKanban,
   onOpenTeam,
@@ -76,15 +105,56 @@ export function PlatformAssistantPane({
   const [draft, setDraft] = useState('');
   const [panelOpen, setPanelOpen] = useState(true);
   const [rightTab, setRightTab] = useState<'approvals' | 'settlement' | 'audit'>('approvals');
+  const [approvalScope, setApprovalScope] = useState<'incoming' | 'outgoing'>('incoming');
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length, isBusy]);
 
-  const pendingApplications = useMemo(
-    () => spaceApplications.filter((a) => a.status === 'pending'),
-    [spaceApplications],
+  const currentUserNames = useMemo(() => {
+    const names = new Set<string>(['Ronnie', '林致远', '我']);
+    if (account?.name) names.add(account.name);
+    return names;
+  }, [account?.name]);
+
+  const workspaceMap = useMemo(() => {
+    const map = new Map<string, ProjectWorkspace>();
+    workspaces.forEach((ws) => map.set(ws.id, ws));
+    return map;
+  }, [workspaces]);
+
+  const { incomingProjectApps, myProjectApps } = useMemo(() => {
+    const incoming: { workspace: ProjectWorkspace; app: ProjectRecruitmentApplication }[] = [];
+    const outgoing: { workspace: ProjectWorkspace; app: ProjectRecruitmentApplication }[] = [];
+    Object.entries(projectApplications).forEach(([wsId, list]) => {
+      const ws = workspaceMap.get(wsId);
+      if (!ws) return;
+      list.forEach((app) => {
+        if (app.kind === 'consult') return;
+        const isMine = currentUserNames.has(app.applicantName);
+        if (isMine) {
+          outgoing.push({ workspace: ws, app });
+        } else {
+          incoming.push({ workspace: ws, app });
+        }
+      });
+    });
+    return { incomingProjectApps: incoming, myProjectApps: outgoing };
+  }, [projectApplications, workspaceMap, currentUserNames]);
+
+  const myCommunityApps = useMemo(() => {
+    const source = allSpaceApplications ?? spaceApplications;
+    return source.filter((a) => a.humanExpertId === 'human_me' || currentUserNames.has(a.applicantName));
+  }, [allSpaceApplications, spaceApplications, currentUserNames]);
+
+  const incomingProductApps = useMemo(
+    () => productApplications.filter((a) => !a.isFromCurrentUser),
+    [productApplications],
+  );
+  const myProductApps = useMemo(
+    () => productApplications.filter((a) => a.isFromCurrentUser),
+    [productApplications],
   );
 
   const unsettledRecords = useMemo(
@@ -150,9 +220,9 @@ export function PlatformAssistantPane({
           title="Nexa 平台助理"
           tag="Nexa · 官方助理 Agent"
           tagClassName="text-blue-700"
-          subtitle="统一处理私有社区成员申请审批、项目签约结算、接单提醒与交付风控"
+          subtitle="统一处理项目招募、社区入驻、产品合作双边进度与签约结算风控"
           panelOpen={panelOpen}
-          panelToggleLabel={`平台服务台 (${pendingApplications.length + unsettledRecords.length})`}
+          panelToggleLabel="平台服务台"
           onTogglePanel={() => setPanelOpen((v) => !v)}
         />
 
@@ -339,7 +409,7 @@ export function PlatformAssistantPane({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                审批 ({pendingApplications.length})
+                审批与进度
               </button>
               <button
                 type="button"
@@ -350,7 +420,7 @@ export function PlatformAssistantPane({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                结算 ({unsettledRecords.length})
+                结算
               </button>
               <button
                 type="button"
@@ -361,128 +431,501 @@ export function PlatformAssistantPane({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                审计 ({auditLogs.length})
+                审计
               </button>
             </div>
           </div>
 
           {rightTab === 'approvals' ? (
-            <div className="flex-1 overflow-y-auto clean-scroll px-3 py-3 space-y-2">
-              <div className="flex items-center justify-between px-1.5 pb-1.5 border-b border-slate-200/80 text-[11px]">
-                <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
-                  <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>私有社区入驻申请</span>
-                </span>
-                <span className="font-mono tabular-nums font-semibold text-indigo-700">
-                  待处理 {pendingApplications.length}
-                </span>
+            <div className="flex-1 overflow-y-auto clean-scroll px-3 py-3 space-y-3">
+              {/* Two-way scope switch: Incoming vs My Submitted */}
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100/90 border border-slate-200/70">
+                <button
+                  type="button"
+                  onClick={() => setApprovalScope('incoming')}
+                  className={`flex-1 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                    approvalScope === 'incoming'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  待我处理
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setApprovalScope('outgoing')}
+                  className={`flex-1 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                    approvalScope === 'outgoing'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  我投递的进度
+                </button>
               </div>
 
-              {spaceApplications.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400">
-                  暂无私有社区成员申请
+              {approvalScope === 'incoming' ? (
+                <div className="space-y-4">
+                  {/* 1. Incoming Project Recruitment Applications */}
+                  <section className="space-y-1.5">
+                    <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200/80 text-[11px]">
+                      <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
+                        <Briefcase className="w-3.5 h-3.5 text-blue-600" />
+                        <span>项目招募申请</span>
+                      </span>
+                    </div>
+                    {incomingProjectApps.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-slate-400">
+                        暂无外部成员投递我的招募项目
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-slate-200/70">
+                        {incomingProjectApps.map(({ workspace, app }) => (
+                          <li key={app.id} className="py-2.5 px-1.5 space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <EntityAvatar
+                                  kind="human"
+                                  code={app.applicantName.slice(0, 2)}
+                                  accent="bg-blue-600"
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-slate-900 truncate">
+                                    {app.applicantName}
+                                    <span className="font-normal text-slate-400">
+                                      {' '}
+                                      · {app.applicantRole}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-blue-700 truncate">
+                                    项目：{workspace.name}
+                                    {app.quoteUsd ? (
+                                      <span className="text-slate-500 font-mono">
+                                        {' '}
+                                        · ${app.quoteUsd.toLocaleString('en-US')}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                {app.timestamp}
+                              </span>
+                            </div>
+                            {app.aiAssessment && (
+                              <div className="ml-[34px] rounded-md border border-slate-200/80 bg-white px-2.5 py-1.5 flex items-center justify-between text-[10.5px]">
+                                <span className="font-semibold text-emerald-700">
+                                  {app.aiAssessment.verdictLabel}
+                                </span>
+                                <span className="font-mono tabular-nums font-bold text-slate-900">
+                                  AI 匹配 {app.aiAssessment.matchScore} 分
+                                </span>
+                              </div>
+                            )}
+                            <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2 pl-[34px]">
+                              {app.note}
+                            </p>
+                            <div className="pl-[34px] flex items-center gap-3 text-[11px]">
+                              {app.status === 'pending' ? (
+                                <>
+                                  {onAcceptProjectApplication && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onAcceptProjectApplication(workspace.id, app.id)}
+                                      className="inline-flex items-center gap-0.5 font-semibold text-blue-700 hover:text-blue-900 cursor-pointer"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                      <span>录用进群</span>
+                                    </button>
+                                  )}
+                                  {onDeclineProjectApplication && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onDeclineProjectApplication(workspace.id, app.id)}
+                                      className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                      <span>婉拒</span>
+                                    </button>
+                                  )}
+                                </>
+                              ) : (
+                                <span
+                                  className={`font-semibold ${
+                                    app.status === 'accepted' ? 'text-emerald-700' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {app.status === 'accepted' ? '已录用进群' : '已婉拒'}
+                                </span>
+                              )}
+                              {onOpenProjectChat && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenProjectChat(workspace.id)}
+                                  className="ml-auto text-slate-500 hover:text-slate-900 font-medium cursor-pointer"
+                                >
+                                  项目群 →
+                                </button>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+
+                  {/* 2. Incoming Community Join Applications */}
+                  <section className="space-y-1.5">
+                    <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200/80 text-[11px]">
+                      <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
+                        <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>社区入驻申请</span>
+                      </span>
+                    </div>
+
+                    {spaceApplications.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-slate-400">
+                        暂无社区入驻申请
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-slate-200/70">
+                        {spaceApplications.map((app) => (
+                          <li key={app.id} className="py-2.5 px-1.5 space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <EntityAvatar
+                                  kind="human"
+                                  code={app.avatarInitials}
+                                  accent={app.avatarAccent}
+                                  size="sm"
+                                />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-slate-900 truncate">
+                                    {app.applicantName}
+                                    <span className="font-normal text-slate-400">
+                                      {' '}
+                                      · {app.applicantTitle}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-indigo-700 truncate">
+                                    社区：{app.zoneName}
+                                    {app.applicantRole && (
+                                      <span className="text-slate-500"> · {app.applicantRole}</span>
+                                    )}
+                                    {app.needsOfficeSpace && (
+                                      <span className="text-emerald-700"> · 需工位</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                {app.createdAt}
+                              </span>
+                            </div>
+
+                            {app.aiAssessment && (
+                              <div className="ml-[34px] rounded-md border border-slate-200/80 bg-white px-2.5 py-1.5 space-y-0.5 text-[10.5px]">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className={`font-semibold ${
+                                      app.aiAssessment.verdict === 'recommended'
+                                        ? 'text-emerald-700'
+                                        : app.aiAssessment.verdict === 'filtered'
+                                          ? 'text-amber-700'
+                                          : 'text-blue-700'
+                                    }`}
+                                  >
+                                    {app.aiAssessment.verdictLabel}
+                                  </span>
+                                  <span className="font-mono tabular-nums font-bold text-slate-900">
+                                    AI 匹配 {app.aiAssessment.matchScore} 分
+                                  </span>
+                                </div>
+                                {app.aiAssessment.strengths[0] && (
+                                  <div className="text-slate-600 truncate">
+                                    • {app.aiAssessment.strengths[0]}
+                                  </div>
+                                )}
+                                {app.aiAssessment.risks[0] && (
+                                  <div className="text-amber-700 truncate">
+                                    ! {app.aiAssessment.risks[0]}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2 pl-[34px]">
+                              {app.note}
+                            </p>
+
+                            <div className="pl-[34px] flex items-center gap-3 text-[11px]">
+                              {app.status === 'pending' ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => onResolveSpaceApplication(app.id, 'approved')}
+                                    className="inline-flex items-center gap-0.5 font-semibold text-blue-700 hover:text-blue-900 cursor-pointer"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>同意加入</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onResolveSpaceApplication(app.id, 'rejected')}
+                                    className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                                  >
+                                    <X className="w-3 h-3" />
+                                    <span>拒绝</span>
+                                  </button>
+                                </>
+                              ) : (
+                                <span
+                                  className={`font-semibold ${
+                                    app.status === 'approved' ? 'text-emerald-700' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {app.status === 'approved' ? '已同意加入' : '已拒绝'}
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+
+                  {/* 3. Incoming Product Cooperation Applications */}
+                  <section className="space-y-1.5">
+                    <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200/80 text-[11px]">
+                      <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
+                        <Package className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>产品合作申请</span>
+                      </span>
+                    </div>
+
+                    {incomingProductApps.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-slate-400">
+                        暂无产品合作申请
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-slate-200/70">
+                        {incomingProductApps.map((app) => (
+                          <li key={app.id} className="py-2.5 px-1.5 space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-slate-900 truncate">
+                                  {app.applicantName}
+                                  <span className="font-normal text-slate-400">
+                                    {' '}
+                                    · {app.applicantRole}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-emerald-700 truncate">
+                                  产品：{app.productName} · {PRODUCT_MODE_LABELS[app.mode]}
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                {app.timestamp}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">
+                              {app.note}
+                            </p>
+                            <div className="flex items-center gap-3 text-[11px]">
+                              {app.status === 'pending' ? (
+                                <>
+                                  {onResolveProductApplication && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onResolveProductApplication(app.id, 'accepted')}
+                                      className="inline-flex items-center gap-0.5 font-semibold text-blue-700 hover:text-blue-900 cursor-pointer"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                      <span>同意合作</span>
+                                    </button>
+                                  )}
+                                  {onResolveProductApplication && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onResolveProductApplication(app.id, 'declined')}
+                                      className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                      <span>婉拒</span>
+                                    </button>
+                                  )}
+                                </>
+                              ) : (
+                                <span
+                                  className={`font-semibold ${
+                                    app.status === 'accepted' ? 'text-emerald-700' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {app.status === 'accepted' ? '已确认合作' : '已婉拒'}
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
                 </div>
               ) : (
-                <ul className="divide-y divide-slate-200/70">
-                  {spaceApplications.map((app) => (
-                    <li key={app.id} className="py-2.5 px-1.5 space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <EntityAvatar
-                            kind="human"
-                            code={app.avatarInitials}
-                            accent={app.avatarAccent}
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate">
-                              {app.applicantName}
-                              <span className="font-normal text-slate-400"> · {app.applicantTitle}</span>
-                            </div>
-                            <div className="text-[11px] text-indigo-700 truncate">
-                              申请：{app.zoneName}
-                              {app.applicantRole && (
-                                <span className="text-slate-500"> · 角色 {app.applicantRole}</span>
-                              )}
-                              {app.needsOfficeSpace && (
-                                <span className="text-emerald-700"> · 需工位</span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                        <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                          {app.createdAt}
-                        </span>
+                <div className="space-y-4">
+                  {/* Outgoing 1: My Submitted Project Applications */}
+                  <section className="space-y-1.5">
+                    <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200/80 text-[11px]">
+                      <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
+                        <Briefcase className="w-3.5 h-3.5 text-blue-600" />
+                        <span>我申请的项目</span>
+                      </span>
+                    </div>
+                    {myProjectApps.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-slate-400">
+                        暂未向外部招募项目提交申请
                       </div>
-
-                      {app.aiAssessment && (
-                        <div className="ml-[34px] rounded-md border border-slate-200/80 bg-white px-2.5 py-1.5 space-y-0.5 text-[10.5px]">
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`font-semibold ${
-                                app.aiAssessment.verdict === 'recommended'
-                                  ? 'text-emerald-700'
-                                  : app.aiAssessment.verdict === 'filtered'
-                                    ? 'text-amber-700'
-                                    : 'text-blue-700'
-                              }`}
-                            >
-                              {app.aiAssessment.verdictLabel}
-                            </span>
-                            <span className="font-mono tabular-nums font-bold text-slate-900">
-                              AI 匹配 {app.aiAssessment.matchScore} 分
-                            </span>
-                          </div>
-                          {app.aiAssessment.strengths[0] && (
-                            <div className="text-slate-600 truncate">
-                              • {app.aiAssessment.strengths[0]}
+                    ) : (
+                      <ul className="divide-y divide-slate-200/70">
+                        {myProjectApps.map(({ workspace, app }) => (
+                          <li key={app.id} className="py-2.5 px-1.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-slate-900 truncate">
+                                {workspace.name}
+                              </span>
+                              <span
+                                className={`text-[11px] font-semibold shrink-0 ${
+                                  app.status === 'accepted'
+                                    ? 'text-emerald-700'
+                                    : app.status === 'declined'
+                                      ? 'text-slate-400'
+                                      : 'text-amber-700'
+                                }`}
+                              >
+                                {app.status === 'accepted'
+                                  ? '已录用'
+                                  : app.status === 'declined'
+                                    ? '未通过'
+                                    : '待发起人确认'}
+                              </span>
                             </div>
-                          )}
-                          {app.aiAssessment.risks[0] && (
-                            <div className="text-amber-700 truncate">
-                              ! {app.aiAssessment.risks[0]}
+                            <div className="flex items-center justify-between text-[11px] text-slate-500">
+                              <span className="truncate">
+                                {app.applicantRole || '协作方'}
+                                {app.aiAssessment ? ` · AI 匹配 ${app.aiAssessment.matchScore} 分` : ''}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                                {app.timestamp}
+                              </span>
                             </div>
-                          )}
-                        </div>
-                      )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
 
-                      <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2 pl-[34px]">
-                        {app.note}
-                      </p>
-
-                      <div className="pl-[34px] flex items-center gap-3 text-[11px]">
-                        {app.status === 'pending' ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => onResolveSpaceApplication(app.id, 'approved')}
-                              className="inline-flex items-center gap-0.5 font-semibold text-blue-700 hover:text-blue-900 cursor-pointer"
-                            >
-                              <Check className="w-3 h-3" />
-                              <span>同意加入</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onResolveSpaceApplication(app.id, 'rejected')}
-                              className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
-                            >
-                              <X className="w-3 h-3" />
-                              <span>拒绝</span>
-                            </button>
-                          </>
-                        ) : (
-                          <span
-                            className={`font-semibold ${
-                              app.status === 'approved' ? 'text-emerald-700' : 'text-slate-400'
-                            }`}
-                          >
-                            {app.status === 'approved' ? '已同意加入' : '已拒绝'}
-                          </span>
-                        )}
+                  {/* Outgoing 2: My Submitted Community Applications */}
+                  <section className="space-y-1.5">
+                    <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200/80 text-[11px]">
+                      <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
+                        <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>我申请入驻的社区</span>
+                      </span>
+                    </div>
+                    {myCommunityApps.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-slate-400">
+                        暂未提交社区入驻申请
                       </div>
-                    </li>
-                  ))}
-                </ul>
+                    ) : (
+                      <ul className="divide-y divide-slate-200/70">
+                        {myCommunityApps.map((app) => (
+                          <li key={app.id} className="py-2.5 px-1.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-slate-900 truncate">
+                                {app.zoneName}
+                              </span>
+                              <span
+                                className={`text-[11px] font-semibold shrink-0 ${
+                                  app.status === 'approved'
+                                    ? 'text-emerald-700'
+                                    : app.status === 'rejected'
+                                      ? 'text-slate-400'
+                                      : 'text-amber-700'
+                                }`}
+                              >
+                                {app.status === 'approved'
+                                  ? '已入驻'
+                                  : app.status === 'rejected'
+                                    ? '未通过'
+                                    : '待主理人审批'}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] text-slate-500">
+                              <span className="truncate">
+                                {app.applicantRole || '社区成员'}
+                                {app.aiAssessment ? ` · AI 匹配 ${app.aiAssessment.matchScore} 分` : ''}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                                {app.createdAt}
+                              </span>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+
+                  {/* Outgoing 3: My Submitted Product Cooperation Applications */}
+                  <section className="space-y-1.5">
+                    <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200/80 text-[11px]">
+                      <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
+                        <Package className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>我申请合作的产品</span>
+                      </span>
+                    </div>
+                    {myProductApps.length === 0 ? (
+                      <div className="py-4 text-center text-[11px] text-slate-400">
+                        暂未提交产品合作申请
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-slate-200/70">
+                        {myProductApps.map((app) => (
+                          <li key={app.id} className="py-2.5 px-1.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-slate-900 truncate">
+                                {app.productName}
+                              </span>
+                              <span
+                                className={`text-[11px] font-semibold shrink-0 ${
+                                  app.status === 'accepted'
+                                    ? 'text-emerald-700'
+                                    : app.status === 'declined'
+                                      ? 'text-slate-400'
+                                      : 'text-amber-700'
+                                }`}
+                              >
+                                {app.status === 'accepted'
+                                  ? '已确认合作'
+                                  : app.status === 'declined'
+                                    ? '已婉拒'
+                                    : '待主理人确认'}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] text-slate-500">
+                              <span className="truncate">
+                                {PRODUCT_MODE_LABELS[app.mode]} · {app.creatorName}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                                {app.timestamp}
+                              </span>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                </div>
               )}
             </div>
           ) : rightTab === 'settlement' ? (

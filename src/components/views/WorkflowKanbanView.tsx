@@ -845,7 +845,6 @@ export function WorkflowKanbanView({
             onClick={() => switchTab('my_projects')}
             icon={<LayoutGrid className="w-3.5 h-3.5" />}
             label="项目看板"
-            count={focusedProjectTasks.length}
           />
           <RailNavButton
             variant="primary"
@@ -853,7 +852,6 @@ export function WorkflowKanbanView({
             onClick={() => switchTab('orchestration')}
             icon={<GitBranch className="w-3.5 h-3.5" />}
             label="任务编排"
-            count={focusedAgentAssignments.length}
           />
         </div>
 
@@ -865,7 +863,6 @@ export function WorkflowKanbanView({
             onClick={() => switchTab('artifacts_all')}
             icon={<Shapes className="w-3.5 h-3.5" />}
             label="全部产物"
-            count={artifactScopeCounts.all}
           />
           <RailNavButton
             variant="primary"
@@ -873,7 +870,6 @@ export function WorkflowKanbanView({
             onClick={() => switchTab('artifacts_yours')}
             icon={<User className="w-3.5 h-3.5" />}
             label="我创建的"
-            count={artifactScopeCounts.yours}
           />
           <RailNavButton
             variant="primary"
@@ -881,7 +877,6 @@ export function WorkflowKanbanView({
             onClick={() => switchTab('artifacts_shared')}
             icon={<Users className="w-3.5 h-3.5" />}
             label="分享给我的"
-            count={artifactScopeCounts.shared}
           />
           <RailNavButton
             variant="primary"
@@ -895,7 +890,6 @@ export function WorkflowKanbanView({
               />
             }
             label="标星收藏"
-            count={artifactScopeCounts.starred}
           />
         </div>
       </WorkspacePrimaryRail>

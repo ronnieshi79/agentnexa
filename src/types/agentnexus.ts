@@ -860,6 +860,20 @@ export interface PublishCommunityProductInput {
   recruitSlots?: number;
 }
 
+export interface ProductCooperationApplication {
+  id: string;
+  productId: string;
+  productName: string;
+  creatorName: string;
+  applicantName: string;
+  applicantRole: string;
+  mode: ProductRecruitMode;
+  note: string;
+  timestamp: string;
+  status: 'pending' | 'accepted' | 'declined';
+  isFromCurrentUser?: boolean;
+}
+
 export type SponsoredSlotKind =
   | 'product'
   | 'service'

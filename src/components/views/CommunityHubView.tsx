@@ -323,7 +323,6 @@ export function CommunityHubView({
       : preferredMarketMode;
   const visibleMarketItems =
     activeMarketMode === 'services' ? serviceItems : opportunityItems;
-  const activeMarketTotalCount = visibleMarketItems.reduce((sum, item) => sum + item.count, 0);
 
   const bottomAiCardMeta = useMemo(() => {
     if (activeTab === 'market_opp_project') {
@@ -520,9 +519,6 @@ export function CommunityHubView({
               <span className="text-[11px] font-semibold text-slate-500 tracking-wide">
                 {activeMarketMode === 'opportunities' ? '市场 · 机会' : '市场 · 服务'}
               </span>
-              <span className="font-mono tabular-nums text-[10.5px] font-normal text-slate-400">
-                {activeMarketTotalCount}
-              </span>
             </div>
 
             <div className="relative group/tip shrink-0">
@@ -560,7 +556,6 @@ export function CommunityHubView({
                   active={active}
                   variant="primary"
                   label={item.label}
-                  count={item.count}
                   icon={
                     <Icon
                       className={`w-4 h-4 shrink-0 ${

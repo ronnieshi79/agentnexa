@@ -16,6 +16,7 @@ import type {
   MarketSkill,
   NegotiationThread,
   PlatformAuditLog,
+  ProductCooperationApplication,
   ProjectAgentAssignment,
   ProjectArtifact,
   ProjectLifecycleStatus,
@@ -74,6 +75,9 @@ interface UnifiedChatViewProps {
   assistantMessages: AssistantMessage[];
   settlements: SettlementRecord[];
   spaceApplications: SpaceJoinApplication[];
+  allSpaceApplications?: SpaceJoinApplication[];
+  productApplications?: ProductCooperationApplication[];
+  onResolveProductApplication?: (applicationId: string, decision: 'accepted' | 'declined') => void;
   auditLogs: PlatformAuditLog[];
   account: AgentNexusAccount | null;
   isGroupBusy: boolean;
@@ -237,6 +241,9 @@ export function UnifiedChatView({
   assistantMessages,
   settlements,
   spaceApplications,
+  allSpaceApplications,
+  productApplications,
+  onResolveProductApplication,
   auditLogs,
   account,
   isGroupBusy,
@@ -449,6 +456,7 @@ export function UnifiedChatView({
               onPublishAgent={onPublishAiGroupAgent}
               onToggleRegisterEvent={onToggleRegisterEvent}
               onClaimProject={onClaimZoneProject}
+              onJumpToMarket={onJumpToMarket}
               onSelectProjectChat={onSelectProjectChat}
               onStartNegotiation={onStartNegotiation}
               onOpenHumanDm={onOpenHumanDm}
@@ -525,6 +533,10 @@ export function UnifiedChatView({
           messages={assistantMessages}
           settlements={settlements}
           spaceApplications={spaceApplications}
+          allSpaceApplications={allSpaceApplications || spaceApplications}
+          projectApplications={projectApplications || {}}
+          workspaces={workspaces}
+          productApplications={productApplications || []}
           auditLogs={auditLogs}
           agents={agents}
           privateAgents={privateAgents}
@@ -534,6 +546,10 @@ export function UnifiedChatView({
           onSettleRecord={onSettleRecord}
           onSettleAll={onSettleAll}
           onResolveSpaceApplication={onResolveSpaceApplication}
+          onAcceptProjectApplication={onAcceptProjectApplication}
+          onDeclineProjectApplication={onDeclineProjectApplication}
+          onResolveProductApplication={onResolveProductApplication}
+          onOpenProjectChat={onSelectProjectChat}
           onOpenDm={(agentId) => onStartNegotiation(agentId)}
           onOpenKanban={onJumpToKanban}
           onOpenTeam={onJumpToTeam}
