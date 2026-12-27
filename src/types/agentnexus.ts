@@ -441,9 +441,19 @@ export interface HumanDirectThread {
   messages: HumanDirectMessage[];
 }
 
+export type AssistantMessageTopic =
+  | 'project'
+  | 'product'
+  | 'community'
+  | 'event'
+  | 'settlement'
+  | 'audit'
+  | 'general';
+
 export interface AssistantActionCard {
   id: string;
   category: PlatformServiceCategory;
+  topic?: AssistantMessageTopic;
   title: string;
   detail: string;
   metricLabel?: string;
@@ -453,7 +463,10 @@ export interface AssistantActionCard {
     | { type: 'open_dm'; agentId: string }
     | { type: 'open_kanban'; projectId?: string }
     | { type: 'open_team' }
-    | { type: 'space_application'; applicationId: string };
+    | { type: 'space_application'; applicationId: string }
+    | { type: 'project_application'; workspaceId: string; applicationId: string }
+    | { type: 'product_application'; applicationId: string }
+    | { type: 'open_project_chat'; projectId: string };
   resolved?: boolean;
   resolvedLabel?: string;
 }
@@ -464,6 +477,7 @@ export interface AssistantMessage {
   content: string;
   timestamp: string;
   category?: PlatformServiceCategory;
+  topic?: AssistantMessageTopic;
   cards?: AssistantActionCard[];
 }
 
@@ -778,6 +792,17 @@ export interface ProjectWorkspace {
   hiredExpertIds?: string[];
 }
 
+/**
+ * 统一可见范围模型（方案 A）：
+ * - public: 全网公开，所有人可见并可参与
+ * - community_only: 仅指定归属社区成员可见（在市场与社区中带私域锁标，对非成员隐藏）
+ * - public_preview_members_only: 公开展示预告，但仅归属社区成员可申请/报名（公域引流至私域社区）
+ */
+export type ContentVisibility =
+  | 'public'
+  | 'community_only'
+  | 'public_preview_members_only';
+
 export interface ZoneProjectOpportunity {
   id: string;
   zoneId: string;
@@ -793,6 +818,8 @@ export interface ZoneProjectOpportunity {
   status: 'open' | 'claimed';
   linkedWorkspaceId?: string;
   postedAt: string;
+  /** Visibility scope across public market & private community (defaults to 'public') */
+  visibility?: ContentVisibility;
   /** Curated by the community principal to be listed in the community Service Market -> Projects */
   featuredInMarket?: boolean;
   featuredBy?: string;
@@ -840,6 +867,8 @@ export interface CommunityProduct {
   recruitReward?: string;
   recruitSlots?: number;
   appliedByMe?: boolean;
+  /** Visibility scope across public market & private community (defaults to 'public') */
+  visibility?: ContentVisibility;
   upvotes: number;
   upvotedByMe?: boolean;
   createdAt: string;
@@ -858,6 +887,7 @@ export interface PublishCommunityProductInput {
   recruitModes?: ProductRecruitMode[];
   recruitReward?: string;
   recruitSlots?: number;
+  visibility?: ContentVisibility;
 }
 
 export interface ProductCooperationApplication {
@@ -947,6 +977,8 @@ export interface CommunityEvent {
   tags: string[];
   agenda: string[];
   createdAt: string;
+  /** Visibility scope across public market & private community (defaults to 'public') */
+  visibility?: ContentVisibility;
   /** Curated by the community principal to be listed in the community Service Market -> Events */
   featuredInMarket?: boolean;
   featuredBy?: string;
@@ -964,6 +996,7 @@ export interface PublishCommunityEventInput {
   capacity: number;
   agenda?: string[];
   tags?: string[];
+  visibility?: ContentVisibility;
 }
 
 export interface CommunityComment {

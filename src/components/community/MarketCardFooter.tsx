@@ -118,6 +118,83 @@ export function MarketCardPublisherRow({
   );
 }
 
+/**
+ * 市场卡片专用次级署名行（实体优先、发布人居次，与「交流」动态的作者优先布局形成清晰区隔）
+ */
+export function MarketCardByline({
+  label,
+  publisher,
+  communityName,
+  linkedPost,
+  onInspectPublisher,
+  onJumpToPost,
+  extraSlot,
+}: {
+  label: string;
+  publisher: PublisherMeta;
+  communityName?: string;
+  linkedPost?: CommunityPost;
+  onInspectPublisher: () => void;
+  onJumpToPost?: (postId: string) => void;
+  extraSlot?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span className="text-slate-400 shrink-0">{label}</span>
+        <button
+          type="button"
+          onClick={onInspectPublisher}
+          className="inline-flex items-center gap-1.5 min-w-0 text-left group cursor-pointer"
+        >
+          <span
+            className="w-4 h-4 rounded-full inline-flex items-center justify-center text-[9px] font-bold text-white shrink-0"
+            style={{ backgroundColor: publisher.avatarAccent }}
+          >
+            {publisher.avatarCode.slice(0, 2)}
+          </span>
+          <span className="font-medium text-slate-700 group-hover:text-blue-700 group-hover:underline truncate">
+            {publisher.name}
+          </span>
+        </button>
+        {publisher.role && (
+          <>
+            <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-slate-400 truncate hidden sm:inline">{publisher.role}</span>
+          </>
+        )}
+        {communityName && (
+          <>
+            <span className="text-slate-300" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-slate-500 truncate">{communityName}</span>
+          </>
+        )}
+        <span className="text-slate-300 shrink-0" aria-hidden="true">
+          ·
+        </span>
+        <span className="text-slate-400 shrink-0">{publisher.timestamp}</span>
+      </div>
+
+      <div className="flex items-center gap-2.5 shrink-0">
+        {extraSlot}
+        {linkedPost && onJumpToPost && (
+          <button
+            type="button"
+            onClick={() => onJumpToPost(linkedPost.id)}
+            className="text-[11px] font-medium text-slate-400 hover:text-blue-700 whitespace-nowrap cursor-pointer transition-colors"
+          >
+            原动态 →
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function MarketCardAiEvaluationBlock({
   aiEval,
 }: {

@@ -79,7 +79,9 @@ import type {
   AiGroupMessage,
   ArtifactKind,
   ArtifactSourceType,
+  AssistantActionCard,
   AssistantMessage,
+  AssistantMessageTopic,
   ChatMessage,
   CliAuthMode,
   CliToolType,
@@ -101,6 +103,7 @@ import type {
   CommunityTierEntitlementPolicy,
   CommunityZone,
   ComputeNode,
+  ContentVisibility,
   ConversationInteractionMode,
   CreateSponsoredBidInput,
   DirectMessage,
@@ -366,6 +369,29 @@ export function useAgentNexusStore() {
   const [humanDmThreads, setHumanDmThreads] = useState<HumanDirectThread[]>(INITIAL_HUMAN_DMS);
   const [assistantMessages, setAssistantMessages] = useState<AssistantMessage[]>(
     INITIAL_ASSISTANT_MESSAGES,
+  );
+  const appendAssistantNotice = useCallback(
+    (notice: {
+      category: PlatformServiceCategory;
+      topic: AssistantMessageTopic;
+      content: string;
+      cards?: AssistantActionCard[];
+      timestamp?: string;
+    }) => {
+      setAssistantMessages((prev) => [
+        ...prev,
+        {
+          id: `asst_evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          sender: 'assistant',
+          category: notice.category,
+          topic: notice.topic,
+          content: notice.content,
+          timestamp: notice.timestamp || nowTimeStr(),
+          cards: notice.cards,
+        },
+      ]);
+    },
+    [],
   );
   const [settlements, setSettlements] = useState<SettlementRecord[]>(INITIAL_SETTLEMENTS);
   const [spaceApplications, setSpaceApplications] = useState<SpaceJoinApplication[]>(
@@ -1084,8 +1110,24 @@ export function useAgentNexusStore() {
         },
         ...prev,
       ]);
+      appendAssistantNotice({
+        category: 'approval',
+        topic: 'community',
+        content: `已为你提交社区入驻申请：申请以「${resolvedRole}」身份加入「${target.name}」（AI 匹配 ${assessment.matchScore} 分 · ${assessment.verdictLabel}），后续主理人审批结果将第一时间同步至此会话。`,
+        timestamp: ts,
+        cards: [
+          {
+            id: `card_zone_apply_${Date.now().toString().slice(-5)}`,
+            category: 'approval',
+            topic: 'community',
+            title: `我的社区入驻申请：${target.name}`,
+            detail: `${resolvedRole} · ${cleanNote.slice(0, 72)}`,
+            metricLabel: `AI ${assessment.matchScore} 分 · 待主理人审批`,
+          },
+        ],
+      });
     },
-    [account?.avatarInitials, account?.name, agents, spaceApplications, zones],
+    [account?.avatarInitials, account?.name, agents, appendAssistantNotice, spaceApplications, zones],
   );
 
   const updateZoneInviteCode = useCallback(
@@ -1327,8 +1369,24 @@ export function useAgentNexusStore() {
         },
         ...prev,
       ]);
+      appendAssistantNotice({
+        category: 'general',
+        topic: 'community',
+        content: `社区「${target.name}」已上架至「市场 · 机会 → 社区」招募席位，后续所有外部入驻申请都将自动汇总至 @Nexa 助理审批队列。`,
+        timestamp: ts,
+        cards: [
+          {
+            id: `card_comm_mkt_${Date.now().toString().slice(-5)}`,
+            category: 'general',
+            topic: 'community',
+            title: `社区已开放招募：${target.name}`,
+            detail: `形态：${presenceLabel} · 面向 ${updatedRecruitment.targetRoles.join(' / ')}（拟招募 ${updatedRecruitment.openSlots} 席）`,
+            metricLabel: `${presenceLabel} · 招募中`,
+          },
+        ],
+      });
     },
-    [account?.name, zones],
+    [account?.name, appendAssistantNotice, zones],
   );
 
   const deleteCollabZone = useCallback(
@@ -1817,6 +1875,7 @@ export function useAgentNexusStore() {
         durationDays: number;
         requiredRoles: string[];
         serviceModePref?: 'any' | ServiceMode;
+        visibility?: ContentVisibility;
       },
       options?: { publishToPublicFeed?: boolean },
     ) => {
@@ -1867,6 +1926,12 @@ export function useAgentNexusStore() {
         hiredAgentIds: defaultRoster.length > 0 ? defaultRoster : ['agent_pm_lin'],
       };
 
+      const resolvedVisibility: ContentVisibility =
+        input.visibility ||
+        (options?.publishToPublicFeed === false && input.zoneId !== 'zone_public'
+          ? 'community_only'
+          : 'public');
+
       const newOpp: ZoneProjectOpportunity = {
         id: newOppId,
         zoneId: input.zoneId,
@@ -1882,7 +1947,8 @@ export function useAgentNexusStore() {
         status: 'open',
         linkedWorkspaceId: newWorkspaceId,
         postedAt: '刚刚',
-        featuredInMarket: false,
+        visibility: resolvedVisibility,
+        featuredInMarket: resolvedVisibility !== 'community_only',
       };
 
       setWorkspaces((prev) => [newWorkspace, ...prev]);
@@ -1899,7 +1965,7 @@ export function useAgentNexusStore() {
         [newWorkspaceId]: buildTaskTypesFromPack('engineering', initialAssignments),
       }));
       setZoneProjects((prev) => [newOpp, ...prev]);
-      if (options?.publishToPublicFeed !== false) {
+      if (options?.publishToPublicFeed !== false && resolvedVisibility !== 'community_only') {
         setCommunityPosts((prev) => [
           {
             id: `post_proj_${Date.now().toString().slice(-5)}`,
@@ -1948,10 +2014,34 @@ export function useAgentNexusStore() {
         },
         ...prev,
       ]);
+      const projVisLabel =
+        resolvedVisibility === 'public'
+          ? '全网公开'
+          : resolvedVisibility === 'public_preview_members_only'
+            ? '公开展示 · 仅社区成员参与'
+            : '仅指定社区可见';
+      appendAssistantNotice({
+        category: 'order',
+        topic: 'project',
+        content: `已为你发布招募项目「${cleanedTitle}」（${projVisLabel} · 预算 ${formatUsd(newOpp.budgetUsd)} · ${newOpp.durationDays} 天），并同步建立招募中项目群。后续所有承接申请与 AI 初筛结果将统一汇入本助理会话。`,
+        timestamp: ts,
+        cards: [
+          {
+            id: `card_proj_pub_${Date.now().toString().slice(-5)}`,
+            category: 'order',
+            topic: 'project',
+            title: `项目已发布：${cleanedTitle}`,
+            detail: `发布范围：${zoneName}（${projVisLabel}）· 需求角色：${newOpp.requiredRoles.join(' / ')}`,
+            metricLabel: `${formatUsd(newOpp.budgetUsd)} · ${newOpp.durationDays} 天`,
+            actionLabel: '进入项目群',
+            actionTarget: { type: 'open_project_chat', projectId: newWorkspaceId },
+          },
+        ],
+      });
 
       return newWorkspaceId;
     },
-    [account, agents, computeNodes, storageVolumes, zones],
+    [account, agents, appendAssistantNotice, computeNodes, storageVolumes, zones],
   );
 
   const claimZoneProject = useCallback(
@@ -2161,6 +2251,7 @@ export function useAgentNexusStore() {
       const id = `prod_${Date.now().toString().slice(-6)}`;
       const creatorName = account ? account.name : '林致远（我）';
       const creatorHandle = account ? `@${account.name}` : '@zhiyuan_opc';
+      const resolvedVisibility: ContentVisibility = input.visibility || 'public';
       const newProduct: CommunityProduct = {
         id,
         name: cleanedName,
@@ -2184,25 +2275,49 @@ export function useAgentNexusStore() {
             : ['co_builder', 'beta_tester'],
         recruitReward: input.recruitReward?.trim() || '共创署名 · 早期免费权益与分佣合作',
         recruitSlots: input.recruitSlots && input.recruitSlots > 0 ? input.recruitSlots : 10,
+        visibility: resolvedVisibility,
         upvotes: 1,
         upvotedByMe: true,
         createdAt: '刚刚',
       };
       setCommunityProducts((prev) => [newProduct, ...prev]);
-      createCommunityPost({
-        zoneId: input.sourceZoneId || 'zone_public',
-        type: 'product',
-        title: `【产品合作招募】${cleanedName}：${newProduct.tagline}`,
-        content: `${newProduct.summary}${
-          newProduct.recruitReward ? `\n合作回报：${newProduct.recruitReward}` : ''
-        }`,
-        tags: ['产品招募', input.pricingModel],
-        creatorTags: newProduct.creatorTags,
-        linkedProductId: id,
+      if (resolvedVisibility !== 'community_only') {
+        createCommunityPost({
+          zoneId: input.sourceZoneId || 'zone_public',
+          type: 'product',
+          title: `【产品合作招募】${cleanedName}：${newProduct.tagline}`,
+          content: `${newProduct.summary}${
+            newProduct.recruitReward ? `\n合作回报：${newProduct.recruitReward}` : ''
+          }`,
+          tags: ['产品招募', input.pricingModel],
+          creatorTags: newProduct.creatorTags,
+          linkedProductId: id,
+        });
+      }
+      const prodVisLabel =
+        resolvedVisibility === 'public'
+          ? '全网公开'
+          : resolvedVisibility === 'public_preview_members_only'
+            ? '公开展示 · 仅社区成员参与'
+            : '仅指定社区可见';
+      appendAssistantNotice({
+        category: 'order',
+        topic: 'product',
+        content: `已为你发布产品合作招募「${cleanedName}」（${prodVisLabel}），后续所有联创、分销、内测或众筹合作申请将统一汇总至 @Nexa 助理审批队列。`,
+        cards: [
+          {
+            id: `card_prod_pub_${Date.now().toString().slice(-5)}`,
+            category: 'order',
+            topic: 'product',
+            title: `产品合作已发布：${cleanedName}`,
+            detail: `${newProduct.tagline}｜合作回报：${newProduct.recruitReward}`,
+            metricLabel: `${prodVisLabel} · ${newProduct.recruitSlots} 席`,
+          },
+        ],
       });
       return id;
     },
-    [account, createCommunityPost],
+    [account, appendAssistantNotice, createCommunityPost],
   );
 
   const applyProductOpportunity = useCallback(
@@ -2244,8 +2359,24 @@ export function useAgentNexusStore() {
         },
         ...prev,
       ]);
+      appendAssistantNotice({
+        category: 'order',
+        topic: 'product',
+        content: `已为你向「${target.name}」主理人（${target.creatorName}）提交「${modeLabelMap[mode]}」合作申请，审批进展将统一汇总至本会话与右侧服务台。`,
+        timestamp: ts,
+        cards: [
+          {
+            id: `card_prod_apply_${Date.now().toString().slice(-5)}`,
+            category: 'order',
+            topic: 'product',
+            title: `产品合作申请已递交：${target.name}`,
+            detail: `${modeLabelMap[mode]} · ${note.trim().slice(0, 80) || '等待产品主理人确认合作意向'}`,
+            metricLabel: '待主理人确认',
+          },
+        ],
+      });
     },
-    [account?.name, communityProducts],
+    [account?.name, appendAssistantNotice, communityProducts],
   );
 
   const resolveProductApplication = useCallback(
@@ -2253,9 +2384,36 @@ export function useAgentNexusStore() {
       const target = productApplications.find((a) => a.id === applicationId);
       if (!target || target.status !== 'pending') return;
       const ts = nowTimeStr();
+      const resolvedLabel = decision === 'accepted' ? '已同意合作' : '已婉拒';
       setProductApplications((prev) =>
         prev.map((a) => (a.id === applicationId ? { ...a, status: decision } : a)),
       );
+      setAssistantMessages((prev) => [
+        ...prev.map((m) =>
+          m.cards
+            ? {
+                ...m,
+                cards: m.cards.map((c) =>
+                  c.actionTarget?.type === 'product_application' &&
+                  c.actionTarget.applicationId === applicationId
+                    ? { ...c, resolved: true, resolvedLabel }
+                    : c,
+                ),
+              }
+            : m,
+        ),
+        {
+          id: `asst_prod_res_${Date.now()}`,
+          sender: 'assistant',
+          category: 'approval',
+          topic: 'product',
+          content:
+            decision === 'accepted'
+              ? `已确认产品合作：同意「${target.applicantName}」（${target.applicantRole}）参与「${target.productName}」合作，状态已同步更新。`
+              : `已婉拒产品合作申请：已通知「${target.applicantName}」本次暂不推进「${target.productName}」合作。`,
+          timestamp: ts,
+        },
+      ]);
       setAuditLogs((prev) => [
         {
           id: `aud_prod_res_${Date.now()}`,
@@ -2401,7 +2559,13 @@ export function useAgentNexusStore() {
           : input.format === 'online_live'
             ? '线上直播分享'
             : '实战培训';
-      const publishToPublic = options?.publishToPublicFeed !== false;
+      const resolvedVisibility: ContentVisibility =
+        input.visibility ||
+        (options?.publishToPublicFeed === false && input.zoneId !== 'zone_public'
+          ? 'community_only'
+          : 'public');
+      const publishToPublic =
+        options?.publishToPublicFeed !== false && resolvedVisibility !== 'community_only';
 
       const newEvent: CommunityEvent = {
         id,
@@ -2429,6 +2593,7 @@ export function useAgentNexusStore() {
             : ['活动', formatLabel, priceCny <= 0 ? '免费活动' : '付费活动'],
         agenda: (input.agenda || []).map((s) => s.trim()).filter(Boolean),
         createdAt: '刚刚',
+        visibility: resolvedVisibility,
         featuredInMarket: publishToPublic,
       };
 
@@ -2455,15 +2620,92 @@ export function useAgentNexusStore() {
         },
         ...prev,
       ]);
+      const evVisLabel =
+        resolvedVisibility === 'public'
+          ? '全网公开'
+          : resolvedVisibility === 'public_preview_members_only'
+            ? '公开展示 · 仅社区成员参与'
+            : '仅指定社区可见';
+      appendAssistantNotice({
+        category: 'general',
+        topic: 'event',
+        content: `已为你发布活动「${cleanedTitle}」（${formatLabel} · ${evVisLabel}），时间：${newEvent.startTimeLabel}，地点：${newEvent.location}。报名动态与凭证将统一汇入本助理会话。`,
+        cards: [
+          {
+            id: `card_ev_pub_${Date.now().toString().slice(-5)}`,
+            category: 'general',
+            topic: 'event',
+            title: `活动已发布：${cleanedTitle}`,
+            detail: `${newEvent.startTimeLabel} · ${newEvent.location} · 限 ${capacity} 席`,
+            metricLabel: priceCny <= 0 ? '免费报名' : `¥${priceCny}/人`,
+          },
+        ],
+      });
       return id;
     },
-    [account, createCommunityPost],
+    [account, appendAssistantNotice, createCommunityPost],
+  );
+
+  const updateOpportunityVisibility = useCallback(
+    (kind: 'project' | 'event' | 'product', id: string, visibility: ContentVisibility) => {
+      const targetTitle =
+        kind === 'project'
+          ? zoneProjects.find((p) => p.id === id)?.title || id
+          : kind === 'event'
+            ? communityEvents.find((ev) => ev.id === id)?.title || id
+            : communityProducts.find((prod) => prod.id === id)?.name || id;
+      if (kind === 'project') {
+        setZoneProjects((prev) =>
+          prev.map((p) =>
+            p.id === id
+              ? { ...p, visibility, featuredInMarket: visibility !== 'community_only' }
+              : p,
+          ),
+        );
+      } else if (kind === 'event') {
+        setCommunityEvents((prev) =>
+          prev.map((ev) =>
+            ev.id === id
+              ? { ...ev, visibility, featuredInMarket: visibility !== 'community_only' }
+              : ev,
+          ),
+        );
+      } else {
+        setCommunityProducts((prev) =>
+          prev.map((prod) => (prod.id === id ? { ...prod, visibility } : prod)),
+        );
+      }
+      const visLabel =
+        visibility === 'public'
+          ? '全网公开'
+          : visibility === 'public_preview_members_only'
+            ? '公开展示 · 仅社区成员参与'
+            : '仅指定社区可见';
+      const kindLabel = kind === 'project' ? '项目招募' : kind === 'event' ? '社区活动' : '产品合作';
+      setAuditLogs((prev) => [
+        {
+          id: `aud_vis_${Date.now()}`,
+          category: 'general',
+          title: `已更新可见范围 → ${visLabel}`,
+          detail: `${kindLabel}「${targetTitle}」已切换为「${visLabel}」`,
+          severity: 'info',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+      appendAssistantNotice({
+        category: 'audit',
+        topic: kind,
+        content: `可见范围已更新：${kindLabel}「${targetTitle}」现已切换为「${visLabel}」，公私域展示与参与边界已同步生效。`,
+      });
+    },
+    [appendAssistantNotice, communityEvents, communityProducts, zoneProjects],
   );
 
   const publishAiGroupEvent = useCallback(
     (zoneId: string, input: Omit<PublishCommunityEventInput, 'zoneId'>, promoteToPublic: boolean) => {
       const eventId = publishCommunityEvent(
-        { ...input, zoneId },
+        { ...input, zoneId, visibility: promoteToPublic ? 'public' : 'community_only' },
         { publishToPublicFeed: promoteToPublic },
       );
       if (!eventId) return '';
@@ -2601,7 +2843,26 @@ export function useAgentNexusStore() {
       },
       ...prev,
     ]);
-  }, [communityEvents]);
+    appendAssistantNotice({
+      category: 'general',
+      topic: 'event',
+      content: nextRegistered
+        ? `活动报名成功：「${target.title}」（${target.startTimeLabel} · ${target.location}），你的入场凭证号为 ${ticketCode}。`
+        : `已为你取消活动「${target.title}」的报名并释放席位。`,
+      cards: nextRegistered
+        ? [
+            {
+              id: `card_ev_reg_${Date.now().toString().slice(-5)}`,
+              category: 'general',
+              topic: 'event',
+              title: `活动入场凭证：${target.title}`,
+              detail: `${target.startTimeLabel} · ${target.location}${note ? `｜备注：${note}` : ''}`,
+              metricLabel: ticketCode,
+            },
+          ]
+        : undefined,
+    });
+  }, [appendAssistantNotice, communityEvents]);
 
   const togglePinPost = useCallback(
     (postId: string, principalName?: string) => {
@@ -3578,6 +3839,7 @@ export function useAgentNexusStore() {
           id: `asst_stl_${Date.now()}`,
           sender: 'assistant',
           category: 'settlement',
+          topic: 'settlement',
           content: `已完成项目结算核销：账单 ${record.id}（${record.projectName} · ${record.agentHandle}）项目签约款 ${formatUsd(record.amountUsd)} 已划转归档。`,
           timestamp: ts,
         },
@@ -3620,6 +3882,7 @@ export function useAgentNexusStore() {
         id: `asst_stl_all_${Date.now()}`,
         sender: 'assistant',
         category: 'settlement',
+        topic: 'settlement',
         content: `已批量完成 ${pending.length} 笔项目签约结算核销，合计金额 ${formatUsd(total)}，各项目托管账本已全部对齐结清。`,
         timestamp: ts,
       },
@@ -3751,6 +4014,7 @@ export function useAgentNexusStore() {
           id: `asst_app_${Date.now()}`,
           sender: 'assistant',
           category: 'approval',
+          topic: 'community',
           content:
             decision === 'approved'
               ? `已通过入驻申请：${app.applicantName}（${app.applicantTitle}）已正式加入「${app.zoneName}」成员列表，并同步获得该空间的协作访问权限。`
@@ -3813,59 +4077,122 @@ export function useAgentNexusStore() {
           'audit',
           'general',
         ]);
-        const isApprovalIntent = /审批|申请|入驻|加入空间|成员/.test(cleaned);
+        const isApprovalIntent = /审批|申请|入驻|加入空间|成员|项目招募|产品合作/.test(cleaned);
         const category: PlatformServiceCategory = validCat.has(res.category)
           ? res.category
           : isApprovalIntent
             ? 'approval'
             : 'general';
 
+        const pendingProjectEntries: { wsName: string; wsId: string; app: ProjectRecruitmentApplication }[] = [];
+        const currentNames = new Set<string>(['Ronnie', '林致远', '林致远（我）', '我']);
+        if (account?.name) currentNames.add(account.name);
+        Object.entries(projectApplications).forEach(([wsId, list]) => {
+          const ws = workspaces.find((w) => w.id === wsId);
+          if (!ws) return;
+          list.forEach((app) => {
+            if (app.status === 'pending' && app.kind !== 'consult' && !currentNames.has(app.applicantName)) {
+              pendingProjectEntries.push({ wsName: ws.name, wsId, app });
+            }
+          });
+        });
+        const firstPendingProj = pendingProjectEntries[0];
+        const firstPendingProd = productApplications.find(
+          (a) => a.status === 'pending' && !a.isFromCurrentUser,
+        );
         const firstPendingApp = managedSpaceApplications.find((a) => a.status === 'pending');
         const firstUnsettled = settlements.find((s) => s.status === 'unsettled');
         const firstActiveNeg = negotiations.find((n) => n.status !== 'hired');
 
-        let actionLabel: string | undefined;
-        let actionTarget:
-          | { type: 'settle'; settlementId: string }
-          | { type: 'open_dm'; agentId: string }
-          | { type: 'open_kanban'; projectId?: string }
-          | { type: 'open_team' }
-          | { type: 'space_application'; applicationId: string }
-          | undefined;
+        let resolvedTopic: AssistantMessageTopic = 'general';
+        if (/项目|招募|承接/.test(cleaned)) resolvedTopic = 'project';
+        else if (/产品|分销|内测|众筹/.test(cleaned)) resolvedTopic = 'product';
+        else if (/活动|报名/.test(cleaned)) resolvedTopic = 'event';
+        else if (/社区|入驻|空间/.test(cleaned)) resolvedTopic = 'community';
+        else if (category === 'settlement') resolvedTopic = 'settlement';
+        else if (category === 'audit') resolvedTopic = 'audit';
 
-        if ((category === 'approval' || isApprovalIntent) && firstPendingApp) {
-          actionLabel = '同意加入';
-          actionTarget = { type: 'space_application', applicationId: firstPendingApp.id };
-        } else if (category === 'settlement' && firstUnsettled) {
-          actionLabel = `确认结算 ${formatUsd(firstUnsettled.amountUsd)}`;
-          actionTarget = { type: 'settle', settlementId: firstUnsettled.id };
-        } else if (category === 'order' && firstActiveNeg) {
-          actionLabel = '打开私聊协商';
-          actionTarget = { type: 'open_dm', agentId: firstActiveNeg.agentId };
-        } else if (category === 'audit') {
-          actionLabel = '去项目看板复核';
-          actionTarget = { type: 'open_kanban' };
+        const generatedCards: AssistantActionCard[] = [];
+        if (category === 'approval' || isApprovalIntent) {
+          if (firstPendingProj) {
+            generatedCards.push({
+              id: `acard_proj_${Date.now()}`,
+              category: 'approval',
+              topic: 'project',
+              title: `项目招募待审批：${firstPendingProj.app.applicantName} → ${firstPendingProj.wsName}`,
+              detail: `${firstPendingProj.app.applicantRole} · ${firstPendingProj.app.note.slice(0, 80)}`,
+              metricLabel: firstPendingProj.app.aiAssessment
+                ? `AI ${firstPendingProj.app.aiAssessment.matchScore} 分`
+                : '待审批',
+              actionLabel: '录用进群',
+              actionTarget: {
+                type: 'project_application',
+                workspaceId: firstPendingProj.wsId,
+                applicationId: firstPendingProj.app.id,
+              },
+            });
+          }
+          if (firstPendingProd) {
+            generatedCards.push({
+              id: `acard_prod_${Date.now() + 1}`,
+              category: 'approval',
+              topic: 'product',
+              title: `产品合作待审批：${firstPendingProd.applicantName} → ${firstPendingProd.productName}`,
+              detail: `${firstPendingProd.applicantRole} · ${firstPendingProd.note.slice(0, 80)}`,
+              metricLabel: '待审批',
+              actionLabel: '同意合作',
+              actionTarget: { type: 'product_application', applicationId: firstPendingProd.id },
+            });
+          }
+          if (firstPendingApp) {
+            generatedCards.push({
+              id: `acard_space_${Date.now() + 2}`,
+              category: 'approval',
+              topic: 'community',
+              title: `社区入驻待审批：${firstPendingApp.applicantName} → ${firstPendingApp.zoneName}`,
+              detail: `${firstPendingApp.applicantTitle} · ${firstPendingApp.note.slice(0, 80)}`,
+              metricLabel: firstPendingApp.aiAssessment
+                ? `AI ${firstPendingApp.aiAssessment.matchScore} 分`
+                : '待审批',
+              actionLabel: '同意加入',
+              actionTarget: { type: 'space_application', applicationId: firstPendingApp.id },
+            });
+          }
+        } else {
+          let actionLabel: string | undefined;
+          let actionTarget: AssistantActionCard['actionTarget'];
+          if (category === 'settlement' && firstUnsettled) {
+            actionLabel = `确认结算 ${formatUsd(firstUnsettled.amountUsd)}`;
+            actionTarget = { type: 'settle', settlementId: firstUnsettled.id };
+          } else if (category === 'order' && firstActiveNeg) {
+            actionLabel = '打开私聊协商';
+            actionTarget = { type: 'open_dm', agentId: firstActiveNeg.agentId };
+          } else if (category === 'audit') {
+            actionLabel = '去项目看板复核';
+            actionTarget = { type: 'open_kanban' };
+          }
+          if (res.cardTitle) {
+            generatedCards.push({
+              id: `acard_${Date.now()}`,
+              category,
+              topic: resolvedTopic,
+              title: res.cardTitle,
+              detail: res.cardDetail,
+              metricLabel: res.metricLabel,
+              actionLabel,
+              actionTarget,
+            });
+          }
         }
 
         const replyMsg: AssistantMessage = {
           id: `asst_a_${Date.now()}`,
           sender: 'assistant',
           category,
+          topic: resolvedTopic,
           content: res.reply,
           timestamp: nowTimeStr(),
-          cards: res.cardTitle
-            ? [
-                {
-                  id: `acard_${Date.now()}`,
-                  category,
-                  title: res.cardTitle,
-                  detail: res.cardDetail,
-                  metricLabel: res.metricLabel,
-                  actionLabel,
-                  actionTarget,
-                },
-              ]
-            : undefined,
+          cards: generatedCards.length > 0 ? generatedCards : undefined,
         };
 
         setAssistantMessages((prev) => [...prev, replyMsg]);
@@ -3876,11 +4203,14 @@ export function useAgentNexusStore() {
       }
     },
     [
+      account?.name,
       allTasks,
       assistantMessages,
       managedSpaceApplications,
       negotiations,
       privateAgents,
+      productApplications,
+      projectApplications,
       settlements,
       workspaces,
     ],
@@ -6547,9 +6877,70 @@ export function useAgentNexusStore() {
         ...prev,
       ]);
 
+      const currentUserNameSet = new Set<string>(['Ronnie', '林致远', '林致远（我）', '我']);
+      if (account?.name) currentUserNameSet.add(account.name);
+      const isSubmittedByMe = currentUserNameSet.has(cleanName);
+      const projectTitle = opp?.title || input.projectId;
+      const quoteBadge =
+        input.quoteUsd && input.deliveryDays
+          ? `${formatUsd(input.quoteUsd)} / ${input.deliveryDays} 天`
+          : undefined;
+      if (isSubmittedByMe) {
+        appendAssistantNotice({
+          category: 'order',
+          topic: 'project',
+          content:
+            input.kind === 'consult'
+              ? `已记录你对项目「${projectTitle}」的需求咨询，对方回复后将第一时间汇总至此会话。`
+              : `已为你递交项目「${projectTitle}」的${cleanRole}申请${computedAssessment ? `（AI 匹配 ${computedAssessment.matchScore} 分 · ${computedAssessment.verdictLabel}）` : ''}，录用进展将同步追踪。`,
+          timestamp: ts,
+          cards: [
+            {
+              id: `card_papp_out_${Date.now().toString().slice(-5)}`,
+              category: 'order',
+              topic: 'project',
+              title: `${input.kind === 'consult' ? '项目咨询已发送' : '我的项目申请'}：${projectTitle}`,
+              detail: `${cleanRole}${quoteBadge ? ` · ${quoteBadge}` : ''}｜${input.note.trim().slice(0, 72)}`,
+              metricLabel: computedAssessment
+                ? `AI ${computedAssessment.matchScore} 分 · 待发起人确认`
+                : '待发起人回复',
+              actionLabel: opp?.linkedWorkspaceId ? '查看项目群' : undefined,
+              actionTarget: opp?.linkedWorkspaceId
+                ? { type: 'open_project_chat', projectId: opp.linkedWorkspaceId }
+                : undefined,
+            },
+          ],
+        });
+      } else if (input.kind !== 'consult') {
+        appendAssistantNotice({
+          category: 'approval',
+          topic: 'project',
+          content: `收到新的项目承接申请：「${cleanName}」（${cleanRole}）申请承接「${projectTitle}」${computedAssessment ? `，AI 匹配 ${computedAssessment.matchScore} 分（${computedAssessment.verdictLabel}）` : ''}，可直接点击下方卡片审批。`,
+          timestamp: ts,
+          cards: [
+            {
+              id: `card_papp_in_${Date.now().toString().slice(-5)}`,
+              category: 'approval',
+              topic: 'project',
+              title: `项目招募待审批：${cleanName} → ${projectTitle}`,
+              detail: `${cleanRole}${quoteBadge ? ` · ${quoteBadge}` : ''}｜${input.note.trim().slice(0, 80)}`,
+              metricLabel: computedAssessment
+                ? `AI ${computedAssessment.matchScore} 分`
+                : quoteBadge || '待审批',
+              actionLabel: '录用进群',
+              actionTarget: {
+                type: 'project_application',
+                workspaceId: targetWorkspaceId,
+                applicationId: newApp.id,
+              },
+            },
+          ],
+        });
+      }
+
       return newApp.id;
     },
-    [account, agents, zoneProjects],
+    [account, agents, appendAssistantNotice, zoneProjects],
   );
 
   const acceptProjectApplication = useCallback(
@@ -6683,6 +7074,42 @@ export function useAgentNexusStore() {
         },
       ]);
 
+      setAssistantMessages((prev) => [
+        ...prev.map((m) =>
+          m.cards
+            ? {
+                ...m,
+                cards: m.cards.map((c) =>
+                  c.actionTarget?.type === 'project_application' &&
+                  c.actionTarget.applicationId === applicationId
+                    ? { ...c, resolved: true, resolvedLabel: '已录用进群' }
+                    : c,
+                ),
+              }
+            : m,
+        ),
+        {
+          id: `asst_papp_acc_${Date.now()}`,
+          sender: 'assistant',
+          category: 'approval',
+          topic: 'project',
+          content: `已确认录用「${target.applicantName}」承接「${proj?.name || workspaceId}」${quoteInfo}，公域招募已关闭并自动同步至「空间 → 合伙人」。`,
+          timestamp: ts,
+          cards: [
+            {
+              id: `card_papp_open_${Date.now().toString().slice(-5)}`,
+              category: 'order',
+              topic: 'project',
+              title: `项目已转入实施中：${proj?.name || workspaceId}`,
+              detail: `合作方：${target.applicantName}${target.agentHandle ? `（${target.agentHandle}）` : ''}，已入群就绪。`,
+              metricLabel: '实施中',
+              actionLabel: '进入项目群',
+              actionTarget: { type: 'open_project_chat', projectId: workspaceId },
+            },
+          ],
+        },
+      ]);
+
       setAuditLogs((prev) => [
         {
           id: `aud_acc_${Date.now()}`,
@@ -6704,6 +7131,7 @@ export function useAgentNexusStore() {
       const target = list.find((a) => a.id === applicationId);
       if (!target || target.status !== 'pending') return;
       const ts = nowTimeStr();
+      const proj = workspaces.find((w) => w.id === workspaceId);
 
       setProjectApplications((prev) => ({
         ...prev,
@@ -6711,6 +7139,30 @@ export function useAgentNexusStore() {
           a.id === applicationId ? { ...a, status: 'declined' } : a,
         ),
       }));
+
+      setAssistantMessages((prev) => [
+        ...prev.map((m) =>
+          m.cards
+            ? {
+                ...m,
+                cards: m.cards.map((c) =>
+                  c.actionTarget?.type === 'project_application' &&
+                  c.actionTarget.applicationId === applicationId
+                    ? { ...c, resolved: true, resolvedLabel: '已婉拒' }
+                    : c,
+                ),
+              }
+            : m,
+        ),
+        {
+          id: `asst_papp_dec_${Date.now()}`,
+          sender: 'assistant',
+          category: 'approval',
+          topic: 'project',
+          content: `已婉拒「${target.applicantName}」对项目「${proj?.name || workspaceId}」的承接申请，其余候选人与公域招募保持开放。`,
+          timestamp: ts,
+        },
+      ]);
 
       setAllMessages((prev) => [
         ...prev,
@@ -6726,7 +7178,7 @@ export function useAgentNexusStore() {
         },
       ]);
     },
-    [projectApplications],
+    [projectApplications, workspaces],
   );
 
   const updateProjectSettings = useCallback(
@@ -7859,6 +8311,7 @@ export function useAgentNexusStore() {
     runAutonomousTask,
     communityEvents,
     publishCommunityEvent,
+    updateOpportunityVisibility,
     publishCommunityToMarket,
     toggleRegisterCommunityEvent,
     jumpToChatWithMention,

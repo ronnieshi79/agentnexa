@@ -10,6 +10,7 @@ import {
   Globe,
   HardDrive,
   KeyRound,
+  Lock,
   LogOut,
   MessageSquare,
   Pin,
@@ -30,6 +31,7 @@ import type {
   CommunityResourceGrant,
   CommunityZone,
   ComputeNode,
+  ContentVisibility,
   ExpertAgent,
   HumanExpert,
   MarketSkill,
@@ -60,6 +62,11 @@ interface SpaceGroupsPanelProps {
   onClaimZoneProject?: (oppId: string) => string;
   onEnterProjectChat?: (projectId: string) => void;
   onOpenMarket?: () => void;
+  onUpdateOpportunityVisibility?: (
+    kind: 'project' | 'event' | 'product',
+    id: string,
+    visibility: ContentVisibility,
+  ) => void;
   onToggleRegisterEvent?: (eventId: string, note?: string) => void;
   // Inline role-based operations (Admin / Member)
   onToggleJoinZone?: (zoneId: string) => void;
@@ -132,6 +139,7 @@ export function SpaceGroupsPanel({
   onOpenHumanDm,
   onEnterProjectChat,
   onOpenMarket,
+  onUpdateOpportunityVisibility,
   onToggleRegisterEvent,
   onToggleJoinZone,
   onUpdateZoneInviteCode,
@@ -631,7 +639,7 @@ export function SpaceGroupsPanel({
             <section className="space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                 <Rocket className="w-3.5 h-3.5 text-slate-500" />
-                <span>社区项目 ({zoneProjectList.length})</span>
+                <span>社区项目</span>
               </div>
               {zoneProjectList.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-8 text-center text-xs text-slate-400">
@@ -639,38 +647,81 @@ export function SpaceGroupsPanel({
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/90 bg-white">
-                  {zoneProjectList.map((proj) => (
-                    <div key={proj.id} className="p-4 flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1">
-                        <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                          {formatUsd(proj.budgetUsd)} · {proj.durationDays} 天 ·{' '}
-                          {proj.status === 'claimed' ? '实施中' : '招募中'}
+                  {zoneProjectList.map((proj) => {
+                    const vis: ContentVisibility = proj.visibility || 'public';
+                    const canSwitchVis =
+                      (isManager || proj.direction === 'published_by_me') &&
+                      Boolean(onUpdateOpportunityVisibility);
+                    return (
+                      <div key={proj.id} className="p-4 flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 font-mono tabular-nums">
+                            <span>{formatUsd(proj.budgetUsd)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{proj.durationDays} 天</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{proj.status === 'claimed' ? '实施中' : '招募中'}</span>
+                            <span aria-hidden="true">·</span>
+                            {vis === 'community_only' ? (
+                              <span className="inline-flex items-center gap-1 font-sans font-semibold text-amber-700">
+                                <Lock className="w-3 h-3" />
+                                <span>仅本社区可见</span>
+                              </span>
+                            ) : vis === 'public_preview_members_only' ? (
+                              <span className="inline-flex items-center gap-1 font-sans font-semibold text-indigo-700">
+                                <KeyRound className="w-3 h-3" />
+                                <span>公开展示 · 仅成员可申请</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 font-sans text-emerald-700">
+                                <Globe className="w-3 h-3" />
+                                <span>全网公开</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-bold text-slate-950">{proj.title}</div>
+                          <p className="text-xs text-slate-600 line-clamp-2">{proj.summary}</p>
                         </div>
-                        <div className="text-xs font-bold text-slate-950">{proj.title}</div>
-                        <p className="text-xs text-slate-600 line-clamp-2">{proj.summary}</p>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {canSwitchVis && onUpdateOpportunityVisibility && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateOpportunityVisibility(
+                                  'project',
+                                  proj.id,
+                                  vis === 'public' ? 'community_only' : 'public',
+                                )
+                              }
+                              className="text-[11px] font-medium text-slate-500 hover:text-slate-900 whitespace-nowrap cursor-pointer"
+                            >
+                              {vis === 'public' ? '设为仅本社区' : '转为全网公开'}
+                            </button>
+                          )}
+                          {proj.linkedWorkspaceId &&
+                          (proj.direction === 'published_by_me' || proj.status === 'claimed') &&
+                          onEnterProjectChat ? (
+                            <button
+                              type="button"
+                              onClick={() => onEnterProjectChat(proj.linkedWorkspaceId!)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <span>{proj.status === 'claimed' ? '进入项目群' : '进入招募项目群'}</span>
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onOpenMarket?.()}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <span>去市场申请</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      {proj.linkedWorkspaceId &&
-                      (proj.direction === 'published_by_me' || proj.status === 'claimed') &&
-                      onEnterProjectChat ? (
-                        <button
-                          type="button"
-                          onClick={() => onEnterProjectChat(proj.linkedWorkspaceId!)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <span>{proj.status === 'claimed' ? '进入项目群' : '进入招募项目群'}</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onOpenMarket?.()}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
-                        >
-                          <span>去市场申请</span>
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -678,7 +729,7 @@ export function SpaceGroupsPanel({
             <section className="space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
                 <CalendarDays className="w-3.5 h-3.5 text-slate-500" />
-                <span>社区活动 ({zoneEventList.length})</span>
+                <span>社区活动</span>
               </div>
               {zoneEventList.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-8 text-center text-xs text-slate-400">
@@ -686,30 +737,71 @@ export function SpaceGroupsPanel({
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/90 bg-white">
-                  {zoneEventList.map((ev) => (
-                    <div key={ev.id} className="p-4 flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1">
-                        <div className="text-[11px] text-slate-500">
-                          {EVENT_FORMAT_LABELS[ev.format]} · {ev.startTimeLabel} · {ev.location}
+                  {zoneEventList.map((ev) => {
+                    const vis: ContentVisibility = ev.visibility || 'public';
+                    return (
+                      <div key={ev.id} className="p-4 flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                            <span>{EVENT_FORMAT_LABELS[ev.format]}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{ev.startTimeLabel}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{ev.location}</span>
+                            <span aria-hidden="true">·</span>
+                            {vis === 'community_only' ? (
+                              <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                                <Lock className="w-3 h-3" />
+                                <span>仅本社区可见</span>
+                              </span>
+                            ) : vis === 'public_preview_members_only' ? (
+                              <span className="inline-flex items-center gap-1 font-semibold text-indigo-700">
+                                <KeyRound className="w-3 h-3" />
+                                <span>公开展示 · 仅成员可报名</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-emerald-700">
+                                <Globe className="w-3 h-3" />
+                                <span>全网公开</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs font-bold text-slate-950">{ev.title}</div>
+                          <p className="text-xs text-slate-600 line-clamp-2">{ev.summary}</p>
                         </div>
-                        <div className="text-xs font-bold text-slate-950">{ev.title}</div>
-                        <p className="text-xs text-slate-600 line-clamp-2">{ev.summary}</p>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isManager && onUpdateOpportunityVisibility && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateOpportunityVisibility(
+                                  'event',
+                                  ev.id,
+                                  vis === 'public' ? 'community_only' : 'public',
+                                )
+                              }
+                              className="text-[11px] font-medium text-slate-500 hover:text-slate-900 whitespace-nowrap cursor-pointer"
+                            >
+                              {vis === 'public' ? '设为仅本社区' : '转为全网公开'}
+                            </button>
+                          )}
+                          {onToggleRegisterEvent && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleRegisterEvent(ev.id)}
+                              className={`px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                                ev.registeredByMe
+                                  ? 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                              }`}
+                            >
+                              {ev.registeredByMe ? '已报名' : '报名参加'}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      {onToggleRegisterEvent && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleRegisterEvent(ev.id)}
-                          className={`px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
-                            ev.registeredByMe
-                              ? 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                              : 'bg-slate-900 hover:bg-slate-800 text-white'
-                          }`}
-                        >
-                          {ev.registeredByMe ? '已报名' : '报名参加'}
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

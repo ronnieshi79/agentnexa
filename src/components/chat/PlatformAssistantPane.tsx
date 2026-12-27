@@ -17,6 +17,7 @@ import type {
   AgentNexusAccount,
   AssistantActionCard,
   AssistantMessage,
+  AssistantMessageTopic,
   ExpertAgent,
   PlatformAuditLog,
   PlatformServiceCategory,
@@ -63,18 +64,61 @@ interface PlatformAssistantPaneProps {
   onOpenTeam: () => void;
 }
 
+type AssistantTopicFilter =
+  | 'all'
+  | 'project'
+  | 'product'
+  | 'community'
+  | 'event'
+  | 'finance_audit';
+
+const TOPIC_FILTERS: { id: AssistantTopicFilter; label: string }[] = [
+  { id: 'all', label: '全部消息' },
+  { id: 'project', label: '项目' },
+  { id: 'product', label: '产品' },
+  { id: 'community', label: '社区' },
+  { id: 'event', label: '活动' },
+  { id: 'finance_audit', label: '结算与审计' },
+];
+
+const TOPIC_LABELS: Record<AssistantMessageTopic, { label: string; cls: string }> = {
+  project: { label: '项目', cls: 'text-blue-700' },
+  product: { label: '产品', cls: 'text-emerald-700' },
+  community: { label: '社区', cls: 'text-indigo-700' },
+  event: { label: '活动', cls: 'text-violet-700' },
+  settlement: { label: '结算', cls: 'text-emerald-700' },
+  audit: { label: '审计', cls: 'text-amber-700' },
+  general: { label: '汇总', cls: 'text-slate-600' },
+};
+
+function matchesAssistantTopic(
+  filter: AssistantTopicFilter,
+  topic?: AssistantMessageTopic,
+  category?: PlatformServiceCategory,
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'finance_audit') {
+    return (
+      topic === 'settlement' ||
+      topic === 'audit' ||
+      (!topic && (category === 'settlement' || category === 'audit'))
+    );
+  }
+  return topic === filter;
+}
+
 const CATEGORY_LABELS: Record<PlatformServiceCategory, { label: string; cls: string }> = {
-  approval: { label: '成员审批', cls: 'text-indigo-700' },
+  approval: { label: '待办审批', cls: 'text-indigo-700' },
   settlement: { label: '结算服务', cls: 'text-emerald-700' },
-  order: { label: '接单与协商', cls: 'text-blue-700' },
+  order: { label: '合作与招募', cls: 'text-blue-700' },
   audit: { label: '审计提醒', cls: 'text-amber-700' },
-  general: { label: '平台助理', cls: 'text-slate-600' },
+  general: { label: '助理汇总', cls: 'text-slate-600' },
 };
 
 const QUICK_COMMANDS = [
-  '帮我汇总私有社区的待审批成员入驻申请',
+  '帮我汇总待审批的项目招募、产品合作与社区入驻申请',
   '帮我核对当前所有项目的待结算项目款明细',
-  '巡检有没有待验收交付物或项目预算超支风险',
+  '整理近期项目、产品与活动的动态消息与风控提醒',
 ];
 
 export function PlatformAssistantPane({
@@ -104,9 +148,28 @@ export function PlatformAssistantPane({
 }: PlatformAssistantPaneProps) {
   const [draft, setDraft] = useState('');
   const [panelOpen, setPanelOpen] = useState(true);
+  const [topicFilter, setTopicFilter] = useState<AssistantTopicFilter>('all');
   const [rightTab, setRightTab] = useState<'approvals' | 'settlement' | 'audit'>('approvals');
   const [approvalScope, setApprovalScope] = useState<'incoming' | 'outgoing'>('incoming');
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const visibleMessages = useMemo(() => {
+    if (topicFilter === 'all') return messages;
+    return messages.reduce<AssistantMessage[]>((acc, msg) => {
+      if (msg.sender === 'user') return acc;
+      const matchingCards = msg.cards?.filter((c) =>
+        matchesAssistantTopic(topicFilter, c.topic ?? msg.topic, c.category),
+      );
+      const msgMatches = matchesAssistantTopic(topicFilter, msg.topic, msg.category);
+      if (msgMatches || (matchingCards && matchingCards.length > 0)) {
+        acc.push({
+          ...msg,
+          cards: msg.cards ? matchingCards : undefined,
+        });
+      }
+      return acc;
+    }, []);
+  }, [messages, topicFilter]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -203,6 +266,18 @@ export function PlatformAssistantPane({
       case 'space_application':
         onResolveSpaceApplication(card.actionTarget.applicationId, 'approved');
         break;
+      case 'project_application':
+        onAcceptProjectApplication?.(
+          card.actionTarget.workspaceId,
+          card.actionTarget.applicationId,
+        );
+        break;
+      case 'product_application':
+        onResolveProductApplication?.(card.actionTarget.applicationId, 'accepted');
+        break;
+      case 'open_project_chat':
+        onOpenProjectChat?.(card.actionTarget.projectId);
+        break;
     }
   };
 
@@ -218,20 +293,49 @@ export function PlatformAssistantPane({
             </div>
           }
           title="Nexa 平台助理"
-          tag="Nexa · 官方助理 Agent"
+          tag="Nexa · 统一消息与审批中枢"
           tagClassName="text-blue-700"
-          subtitle="统一处理项目招募、社区入驻、产品合作双边进度与签约结算风控"
+          subtitle="统一汇聚项目、产品、社区、活动与结算审计消息，支持直接审批与后续自动收集"
           panelOpen={panelOpen}
           panelToggleLabel="平台服务台"
           onTogglePanel={() => setPanelOpen((v) => !v)}
         />
 
+        {/* Unified Message Domain Filter Strip */}
+        <div className="shrink-0 px-5 sm:px-8 py-2 border-b border-slate-100 bg-white">
+          <div className="max-w-3xl mx-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {TOPIC_FILTERS.map((item) => {
+              const active = topicFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTopicFilter(item.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Messages Stream */}
         <div className="flex-1 overflow-y-auto clean-scroll px-5 sm:px-8 py-6 bg-white">
           <div className="max-w-3xl mx-auto space-y-6">
-            {messages.map((msg) => {
+            {visibleMessages.length === 0 && (
+              <div className="py-12 text-center text-xs text-slate-400">
+                当前分类暂无消息记录，相关动态与待审批事项发生后会自动汇入此处。
+              </div>
+            )}
+            {visibleMessages.map((msg) => {
               const isUser = msg.sender === 'user';
               const catMeta = msg.category ? CATEGORY_LABELS[msg.category] : CATEGORY_LABELS.general;
+              const topicMeta = msg.topic && msg.topic !== 'general' ? TOPIC_LABELS[msg.topic] : null;
 
               return (
                 <div
@@ -244,6 +348,14 @@ export function PlatformAssistantPane({
                     </span>
                     {!isUser && (
                       <>
+                        {topicMeta && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className={`font-semibold ${topicMeta.cls}`}>
+                              {topicMeta.label}
+                            </span>
+                          </>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span className={`font-semibold ${catMeta.cls}`}>{catMeta.label}</span>
                       </>
@@ -264,6 +376,11 @@ export function PlatformAssistantPane({
                       <div className="mt-3 space-y-2">
                         {msg.cards.map((card) => {
                           const cardCat = CATEGORY_LABELS[card.category] || CATEGORY_LABELS.general;
+                          const cardTopic =
+                            card.topic && card.topic !== 'general'
+                              ? TOPIC_LABELS[card.topic]
+                              : null;
+                          const target = card.actionTarget;
                           return (
                             <div
                               key={card.id}
@@ -271,6 +388,14 @@ export function PlatformAssistantPane({
                             >
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+                                  {cardTopic && (
+                                    <>
+                                      <span className={`font-semibold ${cardTopic.cls}`}>
+                                        {cardTopic.label}
+                                      </span>
+                                      <span className="text-slate-300" aria-hidden="true">·</span>
+                                    </>
+                                  )}
                                   <span className={`font-semibold ${cardCat.cls}`}>
                                     {cardCat.label}
                                   </span>
@@ -293,16 +418,11 @@ export function PlatformAssistantPane({
 
                               {card.actionLabel && (
                                 <div className="flex items-center gap-1.5 shrink-0">
-                                  {card.actionTarget?.type === 'space_application' && !card.resolved && (
+                                  {target?.type === 'space_application' && !card.resolved && (
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        onResolveSpaceApplication(
-                                          card.actionTarget!.type === 'space_application'
-                                            ? card.actionTarget!.applicationId
-                                            : '',
-                                          'rejected',
-                                        )
+                                        onResolveSpaceApplication(target.applicationId, 'rejected')
                                       }
                                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-600 whitespace-nowrap cursor-pointer"
                                     >
@@ -310,6 +430,40 @@ export function PlatformAssistantPane({
                                       <span>拒绝</span>
                                     </button>
                                   )}
+                                  {target?.type === 'project_application' &&
+                                    !card.resolved &&
+                                    onDeclineProjectApplication && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onDeclineProjectApplication(
+                                            target.workspaceId,
+                                            target.applicationId,
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-600 whitespace-nowrap cursor-pointer"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                        <span>婉拒</span>
+                                      </button>
+                                    )}
+                                  {target?.type === 'product_application' &&
+                                    !card.resolved &&
+                                    onResolveProductApplication && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          onResolveProductApplication(
+                                            target.applicationId,
+                                            'declined',
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-600 whitespace-nowrap cursor-pointer"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                        <span>婉拒</span>
+                                      </button>
+                                    )}
                                   <button
                                     type="button"
                                     disabled={card.resolved}
@@ -378,7 +532,7 @@ export function PlatformAssistantPane({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 disabled={isBusy}
-                placeholder="向 Nexa 平台助理下达指令：如“核对各项目结算账单”或“检查高危审批项”..."
+                placeholder="向 Nexa 平台助理下达指令：如“汇总项目与产品待审批事项”或“核对各项目结算账单”..."
                 className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600/20"
               />
               <button

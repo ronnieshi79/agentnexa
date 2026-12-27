@@ -1382,6 +1382,7 @@ export const INITIAL_ZONE_PROJECTS: ZoneProjectOpportunity[] = [
     direction: 'recruiting',
     status: 'open',
     postedAt: '2 小时前',
+    visibility: 'community_only',
   },
   {
     id: 'zproj_zj_01',
@@ -1393,6 +1394,7 @@ export const INITIAL_ZONE_PROJECTS: ZoneProjectOpportunity[] = [
     durationDays: 10,
     requiredRoles: ['端云硬件架构', '弱网稳定性压测'],
     serviceModePref: 'human-agent',
+    visibility: 'public_preview_members_only',
     direction: 'recruiting',
     status: 'open',
     postedAt: '1 小时前',
@@ -2973,6 +2975,7 @@ export const INITIAL_COMMUNITY_EVENTS: CommunityEvent[] = [
       '17:15 - 18:00｜真实商业项目定价复盘 & 1v1 主理人诊断',
     ],
     createdAt: '25 分钟前',
+    visibility: 'community_only',
     featuredInMarket: true,
     featuredBy: '唐星河',
   },
@@ -3021,6 +3024,7 @@ export const INITIAL_COMMUNITY_EVENTS: CommunityEvent[] = [
     capacity: 25,
     registeredCount: 19,
     registeredByMe: false,
+    visibility: 'public_preview_members_only',
     tags: ['线下交流', '独立开发者', '圆桌夜谈'],
     agenda: [
       '19:00 - 19:30｜签到破冰与 60 秒项目名片速配',
@@ -5772,23 +5776,63 @@ export const INITIAL_ASSISTANT_MESSAGES: AssistantMessage[] = [
   {
     id: 'asst_1',
     sender: 'assistant',
-    category: 'general',
+    category: 'approval',
+    topic: 'general',
     content:
-      '你好，我是 Nexa 平台助理。已为你聚合私有社区成员申请审批、跨项目签约结算、外部报价协商及交付验收审计提醒，你可以直接点下方卡片处理，或在输入框直接向我下达对账与巡检指令。',
+      '你好，我是 Nexa 平台助理。所有项目招募、产品合作、社区入驻、活动报名与结算审计消息已统一汇总至本会话；你可以直接在下方卡片内完成审批或跳转，后续也可交由我做自动初筛与消息聚合。',
     timestamp: '10:42',
     cards: [
       {
+        id: 'card_proj_app_1',
+        category: 'approval',
+        topic: 'project',
+        title: '项目招募待审批：沈知行 · 独立出海全栈引擎 申请承接「企业级 CRM 工单流转 MCP 接入」',
+        detail:
+          '派驻 @IndieShip（AI 匹配 94 分 · 强烈推荐），报价 $2,400 / 5 天，含 OpenAPI → MCP Schema 映射表与 Playwright 回归套件。',
+        metricLabel: 'AI 94 分 · $2,400',
+        actionLabel: '录用进群',
+        actionTarget: {
+          type: 'project_application',
+          workspaceId: 'ses_mcp_ticket_recruit',
+          applicationId: 'app_mcp_01',
+        },
+      },
+      {
+        id: 'card_prod_app_1',
+        category: 'approval',
+        topic: 'product',
+        title: '产品合作待审批：陈思远 申请「FlowCanvas AI 2.0」渠道分销合作',
+        detail:
+          'OPC · 开发者生态分销，运营 3 个 500 人 AI 工程社群，计划首月组织 2 场实操分享带量。',
+        metricLabel: '渠道分销',
+        actionLabel: '同意合作',
+        actionTarget: { type: 'product_application', applicationId: 'prodapp_in_1' },
+      },
+      {
         id: 'card_app_1',
         category: 'approval',
-        title: '私有社区入驻申请：苏晚晴 申请加入「星帆智造私有社区」',
+        topic: 'community',
+        title: '私有社区入驻审批：苏晚晴 申请加入「星帆智造私有社区」',
         detail: '产品体验与 B2B 交互设计专家，申请加入参与跨境结算后台与移动端体验联调。',
-        metricLabel: '待审批 · 2 项',
+        metricLabel: '待审批',
         actionLabel: '同意加入',
         actionTarget: { type: 'space_application', applicationId: 'app_space_01' },
       },
+    ],
+  },
+  {
+    id: 'asst_2',
+    sender: 'assistant',
+    category: 'settlement',
+    topic: 'settlement',
+    content:
+      '同步为你汇总当前签约结算、专家报价与交付验收提醒，可一键核销或跳转对应项目看板复核。',
+    timestamp: '10:45',
+    cards: [
       {
         id: 'card_stl_1',
         category: 'settlement',
+        topic: 'settlement',
         title: '项目签约结算提醒（2 笔）',
         detail: '跨境电商智能结算引擎 ($2,600) 与 SaaS 计费重构 ($1,500) 已进入项目里程碑待核销阶段。',
         metricLabel: '待结 $4,100',
@@ -5798,6 +5842,7 @@ export const INITIAL_ASSISTANT_MESSAGES: AssistantMessage[] = [
       {
         id: 'card_ord_1',
         category: 'order',
+        topic: 'project',
         title: 'S 级稀缺专家项目报价待确认',
         detail: '@架构审查员（信誉 99 · 仅余 1 档期）已就结算引擎项目报价 $3,900/项目，确认即可入群。',
         metricLabel: '已报价 $3,900',
@@ -5807,9 +5852,10 @@ export const INITIAL_ASSISTANT_MESSAGES: AssistantMessage[] = [
       {
         id: 'card_aud_1',
         category: 'audit',
+        topic: 'audit',
         title: '支付网关交付物待验收',
         detail: '「开发 A 功能：幂等支付回调网关与分布式锁」产物已就绪，触发了关键支付链路审批门禁。',
-        metricLabel: '1 项待验收',
+        metricLabel: '待验收',
         actionLabel: '前往工作看板验收',
         actionTarget: { type: 'open_kanban', projectId: 'ses_settlement_mvp' },
       },
@@ -7357,6 +7403,7 @@ export const INITIAL_COMMUNITY_PRODUCTS: CommunityProduct[] = [
     recruitModes: ['co_builder', 'beta_tester'],
     recruitReward: '核心贡献者共享商业版授权分成 · 优先接入出海项目单',
     recruitSlots: 8,
+    visibility: 'community_only',
     upvotes: 142,
     createdAt: '昨天 19:20',
   },

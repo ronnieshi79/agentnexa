@@ -13,7 +13,9 @@ import {
   ExternalLink,
   FileText,
   Globe,
+  KeyRound,
   Loader2,
+  Lock,
   MapPin,
   MessageSquare,
   Package,
@@ -46,6 +48,7 @@ import type {
   CommunityRecruitmentConfig,
   CommunityResourceProfile,
   CommunityZone,
+  ContentVisibility,
   ExpertAgent,
   HumanExpert,
   PrincipalRoleType,
@@ -76,7 +79,7 @@ import { PRINCIPAL_ROLE_META } from '../shared/EntityIdentity';
 import { ModalShell } from '../shared/UiPrimitives';
 import type { CreatorPreviewTarget } from './CreatorGroupPreviewModal';
 import {
-  MarketCardPublisherRow,
+  MarketCardByline,
   MarketCardSocialFooter,
   StarRatingRow,
   type PublisherMeta,
@@ -114,6 +117,7 @@ interface PlazaMarketViewProps {
     durationDays: number;
     requiredRoles: string[];
     serviceModePref?: 'any' | ServiceMode;
+    visibility?: ContentVisibility;
   }) => string;
   onClaimZoneProject: (oppId: string) => string;
   onSubmitProjectApplication?: (input: {
@@ -130,6 +134,11 @@ interface PlazaMarketViewProps {
   }) => string;
   onOpenProjectChat?: (projectId: string) => void;
   onPublishEvent: (input: PublishCommunityEventInput) => string;
+  onUpdateOpportunityVisibility?: (
+    kind: 'project' | 'event' | 'product',
+    id: string,
+    visibility: ContentVisibility,
+  ) => void;
   onPublishCommunityToMarket?: (input: {
     zoneId: string;
     presenceMode: CommunityPresenceMode;
@@ -712,6 +721,7 @@ export function PlazaMarketView({
   onSubmitProjectApplication,
   onOpenProjectChat,
   onPublishEvent,
+  onUpdateOpportunityVisibility,
   onPublishCommunityToMarket,
   onApplyToJoinZone,
   onEnterAiGroupChat,
@@ -732,6 +742,11 @@ export function PlazaMarketView({
   const [searchKeyword, setSearchKeyword] = useState('');
   const [sortMode, setSortMode] = useState<MarketSortMode>('ai_score');
   const [presenceFilter, setPresenceFilter] = useState<'all' | CommunityPresenceMode>('all');
+  const [visibilityFilter, setVisibilityFilter] = useState<'all' | 'public' | 'community_only'>(
+    'all',
+  );
+  const [publishVisibility, setPublishVisibility] = useState<ContentVisibility>('public');
+  const [publishTargetZoneId, setPublishTargetZoneId] = useState('');
   const [matching, setMatching] = useState(false);
   const [matchResult, setMatchResult] = useState<PlazaMarketMatchResult | null>(null);
 
@@ -896,7 +911,10 @@ export function PlazaMarketView({
     if (!managedPrivateZones.some((z) => z.id === commZoneId) && managedPrivateZones[0]) {
       setCommZoneId(managedPrivateZones[0].id);
     }
-  }, [commZoneId, managedPrivateZones]);
+    if (!managedPrivateZones.some((z) => z.id === publishTargetZoneId) && managedPrivateZones[0]) {
+      setPublishTargetZoneId(managedPrivateZones[0].id);
+    }
+  }, [commZoneId, publishTargetZoneId, managedPrivateZones]);
 
   // Keep selectedAgentId valid when candidate list changes
   useEffect(() => {
@@ -910,6 +928,32 @@ export function PlazaMarketView({
     setMatchResult(null);
   }, [activeSection]);
 
+  const myMemberZoneIds = useMemo(() => {
+    const set = new Set<string>(joinedZoneIds);
+    zones.forEach((z) => {
+      if (z.isCurrentUserPrincipal || z.createdByMe) set.add(z.id);
+    });
+    return set;
+  }, [joinedZoneIds, zones]);
+
+  const canViewWithVisibility = (
+    zoneId: string | undefined,
+    visibility: ContentVisibility | undefined,
+    isOwner?: boolean,
+  ): boolean => {
+    const vis = visibility || 'public';
+    if (vis === 'public' || vis === 'public_preview_members_only' || isOwner) return true;
+    if (!zoneId || zoneId === 'zone_public') return true;
+    return myMemberZoneIds.has(zoneId);
+  };
+
+  const matchesVisibilityFilter = (visibility: ContentVisibility | undefined): boolean => {
+    const vis = visibility || 'public';
+    if (visibilityFilter === 'all') return true;
+    if (visibilityFilter === 'public') return vis === 'public';
+    return vis === 'community_only' || vis === 'public_preview_members_only';
+  };
+
   const listedAgents = useMemo(() => agents.filter((a) => a.isListedInMarket), [agents]);
   const fdeExperts = useMemo(
     () => humanExperts.filter((h) => !h.isCurrentUser || Boolean(h.listedInMarket)),
@@ -919,13 +963,17 @@ export function PlazaMarketView({
   const normalizedQuery = searchKeyword.trim().toLowerCase();
 
   const filteredProjects = useMemo(() => {
-    if (!normalizedQuery) return projects;
-    return projects.filter((p) =>
-      `${p.title} ${p.summary} ${(p.requiredRoles || []).join(' ')}`
+    return projects.filter((p) => {
+      if (!canViewWithVisibility(p.zoneId, p.visibility, p.direction === 'published_by_me')) {
+        return false;
+      }
+      if (!matchesVisibilityFilter(p.visibility)) return false;
+      if (!normalizedQuery) return true;
+      return `${p.title} ${p.summary} ${(p.requiredRoles || []).join(' ')}`
         .toLowerCase()
-        .includes(normalizedQuery),
-    );
-  }, [projects, normalizedQuery]);
+        .includes(normalizedQuery);
+    });
+  }, [projects, normalizedQuery, visibilityFilter, myMemberZoneIds]);
 
   const filteredAgents = useMemo(() => {
     if (!normalizedQuery) return listedAgents;
@@ -937,13 +985,17 @@ export function PlazaMarketView({
   }, [listedAgents, normalizedQuery]);
 
   const filteredProducts = useMemo(() => {
-    if (!normalizedQuery) return products;
-    return products.filter((p) =>
-      `${p.name} ${p.tagline} ${p.summary} ${PRODUCT_CATEGORY_LABELS[p.category]} ${p.highlights.join(' ')}`
+    return products.filter((p) => {
+      if (!canViewWithVisibility(p.sourceZoneId, p.visibility, p.creatorExpertId === 'human_me')) {
+        return false;
+      }
+      if (!matchesVisibilityFilter(p.visibility)) return false;
+      if (!normalizedQuery) return true;
+      return `${p.name} ${p.tagline} ${p.summary} ${PRODUCT_CATEGORY_LABELS[p.category]} ${p.highlights.join(' ')}`
         .toLowerCase()
-        .includes(normalizedQuery),
-    );
-  }, [products, normalizedQuery]);
+        .includes(normalizedQuery);
+    });
+  }, [products, normalizedQuery, visibilityFilter, myMemberZoneIds]);
 
   const filteredExperts = useMemo(() => {
     if (!normalizedQuery) return fdeExperts;
@@ -955,13 +1007,17 @@ export function PlazaMarketView({
   }, [fdeExperts, normalizedQuery]);
 
   const filteredEvents = useMemo(() => {
-    if (!normalizedQuery) return events;
-    return events.filter((ev) =>
-      `${ev.title} ${ev.summary} ${ev.location} ${ev.hostName} ${ev.tags.join(' ')} ${ev.agenda.join(' ')}`
+    return events.filter((ev) => {
+      if (!canViewWithVisibility(ev.zoneId, ev.visibility, ev.registeredByMe)) {
+        return false;
+      }
+      if (!matchesVisibilityFilter(ev.visibility)) return false;
+      if (!normalizedQuery) return true;
+      return `${ev.title} ${ev.summary} ${ev.location} ${ev.hostName} ${ev.tags.join(' ')} ${ev.agenda.join(' ')}`
         .toLowerCase()
-        .includes(normalizedQuery),
-    );
-  }, [events, normalizedQuery]);
+        .includes(normalizedQuery);
+    });
+  }, [events, normalizedQuery, visibilityFilter, myMemberZoneIds]);
 
   const listedCommunities = useMemo(
     () =>
@@ -1468,6 +1524,11 @@ export function PlazaMarketView({
     if (!result.approved) return;
 
     // Approved by AI Agent Gatekeeper -> Auto-publish immediately without human moderation
+    const resolvedTargetZoneId =
+      publishVisibility === 'public'
+        ? 'zone_public'
+        : publishTargetZoneId || managedPrivateZones[0]?.id || 'zone_public';
+
     let createdId = '';
     if (listingType === 'project') {
       const roles = projRoles
@@ -1475,13 +1536,14 @@ export function PlazaMarketView({
         .map((r) => r.trim())
         .filter(Boolean);
       createdId = onPublishZoneProject({
-        zoneId: 'zone_public',
+        zoneId: resolvedTargetZoneId,
         title: projTitle.trim(),
         summary: projSummary.trim(),
         budgetUsd: Math.max(100, Number(projBudget) || 1000),
         durationDays: Math.max(1, Number(projDays) || 7),
         requiredRoles: roles.length > 0 ? roles : ['AIBuilder'],
         serviceModePref: projServiceMode,
+        visibility: publishVisibility,
       });
       onChangeSection('project');
     } else if (listingType === 'agent') {
@@ -1519,11 +1581,12 @@ export function PlazaMarketView({
         category: prodCategory,
         pricingModel: prodPricing,
         websiteUrl: prodUrl.trim() || undefined,
-        sourceZoneId: 'zone_public',
+        sourceZoneId: resolvedTargetZoneId,
         highlights: highlights.length > 0 ? highlights : undefined,
         recruitModes: prodRecruitModes.length > 0 ? prodRecruitModes : ['co_builder'],
         recruitReward: prodRecruitReward.trim() || undefined,
         recruitSlots: Math.max(1, Number(prodRecruitSlots) || 10),
+        visibility: publishVisibility,
       });
       onChangeSection('product');
     } else if (listingType === 'community') {
@@ -1558,7 +1621,7 @@ export function PlazaMarketView({
         .filter(Boolean);
       const priceNum = Math.max(0, Number(evPriceCny) || 0);
       createdId = onPublishEvent({
-        zoneId: 'zone_public',
+        zoneId: resolvedTargetZoneId,
         title: evTitle.trim(),
         summary: evSummary.trim(),
         format: evFormat,
@@ -1569,6 +1632,7 @@ export function PlazaMarketView({
         capacity: Math.max(5, Number(evCapacity) || 50),
         agenda: agendaList.length > 0 ? agendaList : undefined,
         tags: [EVENT_FORMAT_LABELS[evFormat], 'AI准入已通过'],
+        visibility: publishVisibility,
       });
       onChangeSection('event');
     }
@@ -1994,10 +2058,10 @@ export function PlazaMarketView({
             </button>
           </form>
 
-          {/* Objective AI & User-Rating Sort Bar (Zero Human Intervention) */}
+          {/* Objective AI & User-Rating Sort Bar + Visibility Scope Filter (Plan A) */}
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/75 text-xs">
             <div className="flex flex-wrap items-center gap-1">
-              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 mr-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 mr-1">
                 <ArrowDownWideNarrow className="w-3.5 h-3.5" />
                 <span>排序</span>
               </span>
@@ -2009,7 +2073,7 @@ export function PlazaMarketView({
                     type="button"
                     onClick={() => setSortMode(opt.id)}
                     title={opt.hint}
-                    className={`px-2.5 py-1 rounded-md text-[11.5px] cursor-pointer transition-colors ${
+                    className={`px-2.5 py-1 rounded-md text-[11.5px] whitespace-nowrap cursor-pointer transition-colors ${
                       active
                         ? 'bg-slate-900 text-white font-semibold'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
@@ -2019,24 +2083,51 @@ export function PlazaMarketView({
                   </button>
                 );
               })}
+
+              {(activeSection === 'project' ||
+                activeSection === 'product' ||
+                activeSection === 'event') && (
+                <>
+                  <span className="text-slate-200 mx-1" aria-hidden="true">
+                    |
+                  </span>
+                  {(
+                    [
+                      { id: 'all', label: '全部可见' },
+                      { id: 'public', label: '全网公开' },
+                      { id: 'community_only', label: '社区专属' },
+                    ] as const
+                  ).map((scope) => {
+                    const active = visibilityFilter === scope.id;
+                    return (
+                      <button
+                        key={scope.id}
+                        type="button"
+                        onClick={() => setVisibilityFilter(scope.id)}
+                        className={`px-2 py-1 rounded-md text-[11.5px] whitespace-nowrap cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-slate-100 text-slate-950 font-semibold'
+                            : 'text-slate-500 hover:text-slate-900 font-medium'
+                        }`}
+                      >
+                        {scope.label}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
             </div>
 
             <div className="flex items-center gap-2 text-[11px] text-slate-400">
               <button
                 type="button"
                 onClick={() => setRubricOpen(true)}
-                className="inline-flex items-center gap-1 hover:text-emerald-700 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 hover:text-emerald-700 whitespace-nowrap cursor-pointer transition-colors"
                 title="查看 AI 准入标准与评审记录"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>AI 评审与用户评价驱动 · 准入标准</span>
+                <span>AI 准入标准</span>
               </button>
-              <span className="text-slate-300" aria-hidden="true">
-                ·
-              </span>
-              <span className="font-mono tabular-nums text-slate-500">
-                共 {activeSectionCount} 项
-              </span>
             </div>
           </div>
 
@@ -2301,6 +2392,13 @@ export function PlazaMarketView({
                     const intentMeta = getProjectIntentMeta(proj.serviceModePref);
                     const isMine = proj.direction === 'published_by_me';
                     const myLogs = projectEngagementLog[proj.id] || [];
+                    const sourceZone = proj.zoneId !== 'zone_public' ? zoneMap.get(proj.zoneId) : undefined;
+                    const vis: ContentVisibility = proj.visibility || 'public';
+                    const requiresJoinFirst =
+                      vis === 'public_preview_members_only' &&
+                      !isMine &&
+                      Boolean(sourceZone) &&
+                      !myMemberZoneIds.has(proj.zoneId);
                     const publisher = buildPublisherFromPost(linkedPost, {
                       name: proj.publisher,
                       role: '项目发起方',
@@ -2319,8 +2417,60 @@ export function PlazaMarketView({
                         key={proj.id}
                         className="rounded-xl border border-slate-200/90 bg-white p-4 hover:border-slate-300 transition-colors space-y-2.5"
                       >
-                        <MarketCardPublisherRow
+                        {/* Entity-First Deal Header: Project Title & Budget Lead */}
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                              <span className={`font-semibold ${intentMeta.accentCls}`}>
+                                {intentMeta.label}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                周期 {proj.durationDays} 天
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                招募：{(proj.requiredRoles || []).join(' / ') || '全栈 AIBuilder'}
+                              </span>
+                              {vis === 'community_only' && sourceZone && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                                    <Lock className="w-3 h-3 shrink-0" />
+                                    <span>仅「{sourceZone.name}」内部可见</span>
+                                  </span>
+                                </>
+                              )}
+                              {vis === 'public_preview_members_only' && sourceZone && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-indigo-700">
+                                    <KeyRound className="w-3 h-3 shrink-0" />
+                                    <span>公开展示 · 仅「{sourceZone.name}」成员可申请</span>
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                            <h3 className="text-[15px] font-bold text-slate-950 leading-snug">
+                              {proj.title}
+                            </h3>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <div className="font-mono tabular-nums text-base font-bold text-slate-950 leading-tight">
+                              {formatUsd(proj.budgetUsd)}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">预算参考</div>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-slate-600 leading-relaxed">{proj.summary}</p>
+
+                        {/* Secondary Publisher Attribution Strip (项目优先 · 发布人居次) */}
+                        <MarketCardByline
+                          label="发布方"
                           publisher={publisher}
+                          communityName={sourceZone?.name}
                           linkedPost={linkedPost}
                           onInspectPublisher={() =>
                             onInspectCreatorGroup({
@@ -2328,38 +2478,24 @@ export function PlazaMarketView({
                               creatorHandle: publisher.handle,
                               creatorRole: publisher.role,
                               expertId: publisher.expertId,
+                              zoneId: sourceZone?.id,
                             })
                           }
                           onJumpToPost={onJumpToPost}
+                          extraSlot={
+                            isMine && vis !== 'public' && onUpdateOpportunityVisibility ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateOpportunityVisibility('project', proj.id, 'public')
+                                }
+                                className="text-[11px] font-semibold text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                              >
+                                转为全网公开
+                              </button>
+                            ) : undefined
+                          }
                         />
-
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
-                              <span className={`font-semibold ${intentMeta.accentCls}`}>
-                                {intentMeta.label}
-                              </span>
-                              <span>·</span>
-                              <span className="font-mono tabular-nums">
-                                周期 {proj.durationDays} 天
-                              </span>
-                              <span>·</span>
-                              <span>
-                                招募角色：{(proj.requiredRoles || []).join(' / ') || '全栈 AIBuilder'}
-                              </span>
-                            </div>
-                            <h3 className="text-sm font-bold text-slate-950">{proj.title}</h3>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <div className="font-mono tabular-nums text-sm font-bold text-slate-950">
-                              {formatUsd(proj.budgetUsd)}
-                            </div>
-                            <div className="text-[11px] text-slate-400">预算参考</div>
-                          </div>
-                        </div>
-
-                        <p className="text-xs text-slate-600 leading-relaxed">{proj.summary}</p>
 
                         {myLogs.length > 0 && (
                           <div className="rounded-lg bg-blue-50/70 border border-blue-200/70 px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] text-blue-800">
@@ -2390,17 +2526,26 @@ export function PlazaMarketView({
                                     ? onOpenProjectChat(proj.linkedWorkspaceId!)
                                     : onJumpToKanban(proj.linkedWorkspaceId)
                                 }
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-xs font-semibold text-blue-700 cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-xs font-semibold text-blue-700 whitespace-nowrap cursor-pointer"
                               >
                                 <span>进入招募项目群</span>
                                 <ArrowUpRight className="w-3.5 h-3.5" />
+                              </button>
+                            ) : requiresJoinFirst && sourceZone ? (
+                              <button
+                                type="button"
+                                onClick={() => openCommunityAction(sourceZone, 'apply')}
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-indigo-700 hover:bg-indigo-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                              >
+                                <KeyRound className="w-3 h-3" />
+                                <span>先申请入驻「{sourceZone.name}」</span>
                               </button>
                             ) : (
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => openProjectAction(proj, 'consult')}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap cursor-pointer"
                                 >
                                   <MessageSquare className="w-3 h-3" />
                                   <span>咨询发起人</span>
@@ -2408,7 +2553,7 @@ export function PlazaMarketView({
                                 <button
                                   type="button"
                                   onClick={() => openProjectAction(proj, 'apply')}
-                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
                                 >
                                   <Sparkles className="w-3 h-3" />
                                   <span>{intentMeta.applyBtnLabel}</span>
@@ -2466,7 +2611,45 @@ export function PlazaMarketView({
                         key={agent.id}
                         className="rounded-xl border border-slate-200/90 bg-white p-4 hover:border-slate-300 transition-colors space-y-2.5"
                       >
-                        <MarketCardPublisherRow
+                        {/* Entity-First Service Header: Agent Capability & Pricing Lead */}
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-xs font-bold text-white shrink-0"
+                              style={{ backgroundColor: agent.avatarAccent }}
+                            >
+                              {agent.avatarCode}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-[15px] font-bold text-slate-950 truncate leading-snug">
+                                {agent.handle} · {agent.name}
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate mt-0.5 font-mono tabular-nums">
+                                {agent.runtimeAgent} · {agent.defaultModel} · 信誉{' '}
+                                {agent.performance.reputationScore} · 交付{' '}
+                                {agent.performance.completedProjects} 单
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="font-mono tabular-nums text-base font-bold text-slate-950 leading-tight">
+                              {formatUsd(agent.projectPriceUsd)}
+                            </div>
+                            <div className="text-[10.5px] text-slate-400 mt-0.5">
+                              按项目签约
+                              {agent.monthlyLeaseUsd
+                                ? ` · 月租 ${formatUsd(agent.monthlyLeaseUsd)}`
+                                : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          {agent.title} — {agent.skills.slice(0, 5).join(' · ')}
+                        </p>
+
+                        <MarketCardByline
+                          label="开发者"
                           publisher={publisher}
                           linkedPost={linkedPost}
                           onInspectPublisher={() =>
@@ -2479,42 +2662,6 @@ export function PlazaMarketView({
                           }
                           onJumpToPost={onJumpToPost}
                         />
-
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span
-                              className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-xs font-bold text-white shrink-0"
-                              style={{ backgroundColor: agent.avatarAccent }}
-                            >
-                              {agent.avatarCode}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="text-sm font-bold text-slate-950 truncate">
-                                {agent.handle} · {agent.name}
-                              </div>
-                              <div className="text-[11px] text-slate-500 truncate mt-0.5 font-mono tabular-nums">
-                                {agent.runtimeAgent} · {agent.defaultModel} · 信誉{' '}
-                                {agent.performance.reputationScore} · 交付{' '}
-                                {agent.performance.completedProjects} 单
-                              </div>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="font-mono tabular-nums text-sm font-bold text-slate-950">
-                              {formatUsd(agent.projectPriceUsd)}
-                            </div>
-                            <div className="text-[10.5px] text-slate-400">
-                              按项目签约
-                              {agent.monthlyLeaseUsd
-                                ? ` · 月租 ${formatUsd(agent.monthlyLeaseUsd)}`
-                                : ''}
-                            </div>
-                          </div>
-                        </div>
-
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          {agent.title} — {agent.skills.slice(0, 5).join(' · ')}
-                        </p>
 
                         <MarketCardSocialFooter
                           aiEval={aiEval}
@@ -2585,46 +2732,61 @@ export function PlazaMarketView({
                       prod.recruitModes && prod.recruitModes.length > 0
                         ? prod.recruitModes
                         : (['co_builder', 'beta_tester'] as ProductRecruitMode[]);
+                    const sourceZone =
+                      prod.sourceZoneId && prod.sourceZoneId !== 'zone_public'
+                        ? zoneMap.get(prod.sourceZoneId)
+                        : undefined;
+                    const vis: ContentVisibility = prod.visibility || 'public';
+                    const isMine = prod.creatorExpertId === 'human_me';
+                    const requiresJoinFirst =
+                      vis === 'public_preview_members_only' &&
+                      !isMine &&
+                      Boolean(sourceZone) &&
+                      !myMemberZoneIds.has(prod.sourceZoneId!);
                     return (
                       <article
                         key={prod.id}
                         className="rounded-xl border border-slate-200/90 bg-white p-4 hover:border-slate-300 transition-colors space-y-2.5"
                       >
-                        <MarketCardPublisherRow
-                          publisher={publisher}
-                          linkedPost={linkedPost}
-                          onInspectPublisher={() =>
-                            onInspectCreatorGroup({
-                              creatorName: prod.creatorName,
-                              creatorHandle: prod.creatorHandle,
-                              creatorTags: prod.creatorTags,
-                              expertId: prod.creatorExpertId,
-                              zoneId: prod.sourceZoneId,
-                            })
-                          }
-                          onJumpToPost={onJumpToPost}
-                        />
-
+                        {/* Entity-First Product Opportunity Header */}
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
                               <span className="font-semibold text-blue-700">
                                 {recruitModes.map((m) => PRODUCT_RECRUIT_MODE_LABELS[m]).join(' / ')}
                               </span>
-                              <span>·</span>
+                              <span aria-hidden="true">·</span>
                               <span>
                                 {PRODUCT_CATEGORY_LABELS[prod.category]} · {prod.pricingModel}
                               </span>
                               {typeof prod.recruitSlots === 'number' && prod.recruitSlots > 0 && (
                                 <>
-                                  <span>·</span>
+                                  <span aria-hidden="true">·</span>
                                   <span className="font-mono tabular-nums text-slate-600">
                                     开放 {prod.recruitSlots} 席
                                   </span>
                                 </>
                               )}
+                              {vis === 'community_only' && sourceZone && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                                    <Lock className="w-3 h-3 shrink-0" />
+                                    <span>仅「{sourceZone.name}」内部可见</span>
+                                  </span>
+                                </>
+                              )}
+                              {vis === 'public_preview_members_only' && sourceZone && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-indigo-700">
+                                    <KeyRound className="w-3 h-3 shrink-0" />
+                                    <span>公开展示 · 仅「{sourceZone.name}」成员可合作</span>
+                                  </span>
+                                </>
+                              )}
                             </div>
-                            <h3 className="text-sm font-bold text-slate-950 truncate mt-0.5">
+                            <h3 className="text-[15px] font-bold text-slate-950 truncate leading-snug">
                               {prod.name}
                             </h3>
                           </div>
@@ -2658,6 +2820,36 @@ export function PlazaMarketView({
                           </div>
                         )}
 
+                        <MarketCardByline
+                          label="出品方"
+                          publisher={publisher}
+                          communityName={sourceZone?.name}
+                          linkedPost={linkedPost}
+                          onInspectPublisher={() =>
+                            onInspectCreatorGroup({
+                              creatorName: prod.creatorName,
+                              creatorHandle: prod.creatorHandle,
+                              creatorTags: prod.creatorTags,
+                              expertId: prod.creatorExpertId,
+                              zoneId: prod.sourceZoneId,
+                            })
+                          }
+                          onJumpToPost={onJumpToPost}
+                          extraSlot={
+                            isMine && vis !== 'public' && onUpdateOpportunityVisibility ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateOpportunityVisibility('product', prod.id, 'public')
+                                }
+                                className="text-[11px] font-semibold text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                              >
+                                转为全网公开
+                              </button>
+                            ) : undefined
+                          }
+                        />
+
                         <MarketCardSocialFooter
                           aiEval={aiEval}
                           seedReviews={seedReviews}
@@ -2670,39 +2862,50 @@ export function PlazaMarketView({
                           }
                           onJumpToPost={onJumpToPost}
                           primaryAction={
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {prod.websiteUrl && (
-                                <a
-                                  href={prod.websiteUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-blue-700 hover:bg-slate-100 whitespace-nowrap"
+                            requiresJoinFirst && sourceZone ? (
+                              <button
+                                type="button"
+                                onClick={() => openCommunityAction(sourceZone, 'apply')}
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-indigo-700 hover:bg-indigo-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                              >
+                                <KeyRound className="w-3 h-3" />
+                                <span>先申请入驻「{sourceZone.name}」</span>
+                              </button>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {prod.websiteUrl && (
+                                  <a
+                                    href={prod.websiteUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-blue-700 hover:bg-slate-100 whitespace-nowrap"
+                                  >
+                                    <span>体验</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => openProductAction(prod, 'consult')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap cursor-pointer"
                                 >
-                                  <span>体验</span>
-                                  <ExternalLink className="w-3 h-3" />
-                                </a>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => openProductAction(prod, 'consult')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap cursor-pointer"
-                              >
-                                <MessageSquare className="w-3 h-3" />
-                                <span>咨询主理人</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openProductAction(prod, 'apply')}
-                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                                  prod.appliedByMe
-                                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                    : 'bg-slate-900 hover:bg-slate-800 text-white'
-                                }`}
-                              >
-                                <Sparkles className="w-3 h-3" />
-                                <span>{prod.appliedByMe ? '已申请合作' : '申请合作 / 参与'}</span>
-                              </button>
-                            </div>
+                                  <MessageSquare className="w-3 h-3" />
+                                  <span>咨询主理人</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openProductAction(prod, 'apply')}
+                                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                                    prod.appliedByMe
+                                      ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                      : 'bg-slate-900 hover:bg-slate-800 text-white'
+                                  }`}
+                                >
+                                  <Sparkles className="w-3 h-3" />
+                                  <span>{prod.appliedByMe ? '已申请合作' : '申请合作 / 参与'}</span>
+                                </button>
+                              </div>
+                            )
                           }
                         />
                       </article>
@@ -2902,6 +3105,14 @@ export function PlazaMarketView({
                       avatarAccent: ev.hostAccent,
                       timestamp: ev.createdAt,
                     });
+                    const sourceZone = ev.zoneId !== 'zone_public' ? zoneMap.get(ev.zoneId) : undefined;
+                    const vis: ContentVisibility = ev.visibility || 'public';
+                    const isMine = ev.hostName.includes('我') || ev.hostName === '林致远' || ev.hostName === 'Ronnie';
+                    const requiresJoinFirst =
+                      vis === 'public_preview_members_only' &&
+                      !isMine &&
+                      Boolean(sourceZone) &&
+                      !myMemberZoneIds.has(ev.zoneId);
                     const target: MarketPostInteractionTarget = {
                       kind: 'event',
                       entityId: ev.id,
@@ -2913,44 +3124,52 @@ export function PlazaMarketView({
                         key={ev.id}
                         className="rounded-xl border border-slate-200/90 bg-white p-4 hover:border-slate-300 transition-colors space-y-2.5"
                       >
-                        <MarketCardPublisherRow
-                          publisher={publisher}
-                          linkedPost={linkedPost}
-                          onInspectPublisher={() =>
-                            onInspectCreatorGroup({
-                              creatorName: publisher.name,
-                              creatorRole: publisher.role,
-                              expertId: publisher.expertId,
-                            })
-                          }
-                          onJumpToPost={onJumpToPost}
-                        />
-
-                        <div className="flex flex-wrap items-start justify-between gap-3">
+                        {/* Entity-First Event Header: Event Title & Ticket/Capacity Lead */}
+                        <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
                               <span className="font-semibold text-slate-800">
                                 {EVENT_FORMAT_LABELS[ev.format]}
                               </span>
-                              <span>·</span>
+                              <span aria-hidden="true">·</span>
                               <span className="inline-flex items-center gap-1">
                                 <CalendarDays className="w-3 h-3 text-slate-400" />
                                 <span>{ev.startTimeLabel}</span>
                               </span>
-                              <span>·</span>
+                              <span aria-hidden="true">·</span>
                               <span className="inline-flex items-center gap-1">
                                 <MapPin className="w-3 h-3 text-slate-400" />
                                 <span>{ev.location}</span>
                               </span>
+                              {vis === 'community_only' && sourceZone && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                                    <Lock className="w-3 h-3 shrink-0" />
+                                    <span>仅「{sourceZone.name}」内部可见</span>
+                                  </span>
+                                </>
+                              )}
+                              {vis === 'public_preview_members_only' && sourceZone && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="inline-flex items-center gap-1 font-semibold text-indigo-700">
+                                    <KeyRound className="w-3 h-3 shrink-0" />
+                                    <span>公开展示 · 仅「{sourceZone.name}」成员可报名</span>
+                                  </span>
+                                </>
+                              )}
                             </div>
-                            <h3 className="text-sm font-bold text-slate-950">{ev.title}</h3>
+                            <h3 className="text-[15px] font-bold text-slate-950 leading-snug">
+                              {ev.title}
+                            </h3>
                           </div>
 
                           <div className="text-right shrink-0">
-                            <div className="font-mono tabular-nums text-sm font-bold text-slate-950">
+                            <div className="font-mono tabular-nums text-base font-bold text-slate-950 leading-tight">
                               {ev.isFree ? '免费' : `¥${ev.priceCny}`}
                             </div>
-                            <div className="font-mono tabular-nums text-[11px] text-slate-400">
+                            <div className="font-mono tabular-nums text-[11px] text-slate-400 mt-0.5">
                               已报 {ev.registeredCount}/{ev.capacity}
                             </div>
                           </div>
@@ -2965,6 +3184,35 @@ export function PlazaMarketView({
                           </div>
                         )}
 
+                        <MarketCardByline
+                          label="主办方"
+                          publisher={publisher}
+                          communityName={sourceZone?.name}
+                          linkedPost={linkedPost}
+                          onInspectPublisher={() =>
+                            onInspectCreatorGroup({
+                              creatorName: publisher.name,
+                              creatorRole: publisher.role,
+                              expertId: publisher.expertId,
+                              zoneId: sourceZone?.id,
+                            })
+                          }
+                          onJumpToPost={onJumpToPost}
+                          extraSlot={
+                            isMine && vis !== 'public' && onUpdateOpportunityVisibility ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateOpportunityVisibility('event', ev.id, 'public')
+                                }
+                                className="text-[11px] font-semibold text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                              >
+                                转为全网公开
+                              </button>
+                            ) : undefined
+                          }
+                        />
+
                         <MarketCardSocialFooter
                           aiEval={aiEval}
                           linkedPost={linkedPost}
@@ -2975,21 +3223,36 @@ export function PlazaMarketView({
                           }
                           onJumpToPost={onJumpToPost}
                           primaryAction={
-                            <button
-                              type="button"
-                              disabled={isFull}
-                              onClick={() => onToggleRegisterEvent(ev.id)}
-                              className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-40 ${
-                                ev.registeredByMe
-                                  ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                                  : 'bg-slate-900 hover:bg-slate-800 text-white'
-                              }`}
-                            >
-                              <UserCheck className="w-3.5 h-3.5" />
-                              <span>
-                                {ev.registeredByMe ? '已报名（取消）' : isFull ? '名额已满' : '立即报名'}
-                              </span>
-                            </button>
+                            requiresJoinFirst && sourceZone ? (
+                              <button
+                                type="button"
+                                onClick={() => openCommunityAction(sourceZone, 'apply')}
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-indigo-700 hover:bg-indigo-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                                <span>先申请入驻「{sourceZone.name}」</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isFull}
+                                onClick={() => onToggleRegisterEvent(ev.id)}
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-40 ${
+                                  ev.registeredByMe
+                                    ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                    : 'bg-slate-900 hover:bg-slate-800 text-white'
+                                }`}
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                <span>
+                                  {ev.registeredByMe
+                                    ? '已报名（取消）'
+                                    : isFull
+                                      ? '名额已满'
+                                      : '立即报名'}
+                                </span>
+                              </button>
+                            )
                           }
                         />
                       </article>
@@ -3080,20 +3343,8 @@ export function PlazaMarketView({
                         key={zone.id}
                         className="rounded-xl border border-slate-200/90 bg-white p-4 hover:border-slate-300 transition-colors space-y-2.5"
                       >
-                        <MarketCardPublisherRow
-                          publisher={publisher}
-                          linkedPost={linkedPost}
-                          onInspectPublisher={() =>
-                            onInspectCreatorGroup({
-                              creatorName: zone.principalName,
-                              creatorRole: `${zone.name} · 主理人`,
-                              zoneId: zone.id,
-                            })
-                          }
-                          onJumpToPost={onJumpToPost}
-                        />
-
-                        <div className="flex flex-wrap items-start justify-between gap-3">
+                        {/* Entity-First Community Header */}
+                        <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
                               <span
@@ -3112,15 +3363,17 @@ export function PlazaMarketView({
                                 )}
                                 <span>{PRESENCE_MODE_LABELS[mode]}</span>
                               </span>
-                              <span>·</span>
+                              <span aria-hidden="true">·</span>
                               <span className="inline-flex items-center gap-1">
                                 <MapPin className="w-3 h-3 text-slate-400" />
                                 <span>{zone.resourceProfile?.city || zone.regionCulture}</span>
                               </span>
-                              <span>·</span>
+                              <span aria-hidden="true">·</span>
                               <span>{zone.focusDomains.slice(0, 3).join(' / ')}</span>
                             </div>
-                            <h3 className="text-sm font-bold text-slate-950">{zone.name}</h3>
+                            <h3 className="text-[15px] font-bold text-slate-950 leading-snug">
+                              {zone.name}
+                            </h3>
                           </div>
 
                           <div className="text-right shrink-0">
@@ -3185,6 +3438,20 @@ export function PlazaMarketView({
                             )}
                           </div>
                         )}
+
+                        <MarketCardByline
+                          label="主理人"
+                          publisher={publisher}
+                          linkedPost={linkedPost}
+                          onInspectPublisher={() =>
+                            onInspectCreatorGroup({
+                              creatorName: zone.principalName,
+                              creatorRole: `${zone.name} · 主理人`,
+                              zoneId: zone.id,
+                            })
+                          }
+                          onJumpToPost={onJumpToPost}
+                        />
 
                         <MarketCardSocialFooter
                           aiEval={aiEval}
@@ -3331,6 +3598,71 @@ export function PlazaMarketView({
                 })}
               </div>
             </div>
+
+            {/* Unified Visibility Scope Picker (Plan A: 公域 / 仅指定社区 / 公开引流·成员专享) */}
+            {(listingType === 'project' ||
+              listingType === 'product' ||
+              listingType === 'event') && (
+              <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-800">可见范围与归属社区</span>
+                  <span className="text-[11px] text-slate-400">
+                    发布后支持一键转为全网公开
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'public', label: '全网公开', icon: Globe },
+                      { id: 'community_only', label: '仅指定社区可见', icon: Lock },
+                      {
+                        id: 'public_preview_members_only',
+                        label: '公开展示 · 仅成员参与',
+                        icon: KeyRound,
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const Icon = opt.icon;
+                    const active = publishVisibility === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setPublishVisibility(opt.id)}
+                        className={`inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg border text-[11.5px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                          active
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Icon className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {publishVisibility !== 'public' && (
+                  <div className="space-y-1.5">
+                    <select
+                      value={publishTargetZoneId}
+                      onChange={(e) => setPublishTargetZoneId(e.target.value)}
+                      className="w-full h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                    >
+                      {managedPrivateZones.map((z) => (
+                        <option key={z.id} value={z.id}>
+                          归属社区：{z.name}（{z.memberCount} 人）
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-slate-500">
+                      {publishVisibility === 'community_only'
+                        ? '仅该社区成员可在「市场 · 机会」与「空间 · 社区」看到（带私域锁标），对非成员完全隐藏，不推送公域交流动态。'
+                        : '全网均可在「市场 · 机会」预览，非成员点击申请/报名时将自动引导先申请入驻该社区。'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Supply Boundary Notice for Agents & Personal Services vs Quick-Import from 交流动态 */}
             {listingType === 'agent' || listingType === 'expert' ? (

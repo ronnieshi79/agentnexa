@@ -77,6 +77,7 @@ import type {
   CommunityTierEntitlementPolicy,
   CommunityZone,
   ComputeNode,
+  ContentVisibility,
   ExpertAgent,
   ExpertRelationType,
   HumanExpert,
@@ -318,6 +319,11 @@ interface MyTeamViewProps {
   onRemoveExpertFromSpaceMarket: (zoneId: string, expertId: string) => void;
   onToggleFeatureProject: (projectId: string) => void;
   onToggleFeatureEvent: (eventId: string) => void;
+  onUpdateOpportunityVisibility?: (
+    kind: 'project' | 'event' | 'product',
+    id: string,
+    visibility: ContentVisibility,
+  ) => void;
   onTogglePinPost: (postId: string, principalName?: string) => void;
   onDeleteCommunityPost?: (postId: string) => void;
   onCreatePost: (input: {
@@ -458,6 +464,7 @@ export function MyTeamView({
   onRemoveExpertFromSpaceMarket,
   onToggleFeatureProject,
   onToggleFeatureEvent,
+  onUpdateOpportunityVisibility,
   onTogglePinPost,
   onDeleteCommunityPost,
   onCreatePost,
@@ -1704,6 +1711,7 @@ export function MyTeamView({
                 onClaimZoneProject={onClaimZoneProject}
                 onEnterProjectChat={onEnterProjectChat}
                 onOpenMarket={onJumpToMarket}
+                onUpdateOpportunityVisibility={onUpdateOpportunityVisibility}
                 onToggleRegisterEvent={onToggleRegisterEvent}
                 onToggleJoinZone={onToggleJoinZone}
                 onUpdateZoneInviteCode={onUpdateZoneInviteCode}

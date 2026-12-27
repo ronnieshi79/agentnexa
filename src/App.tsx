@@ -529,6 +529,7 @@ export default function App() {
               onRemoveExpertFromSpaceMarket={store.removeExpertFromSpaceMarket}
               onToggleFeatureProject={store.toggleFeatureProjectInMarket}
               onToggleFeatureEvent={store.toggleFeatureEventInMarket}
+              onUpdateOpportunityVisibility={store.updateOpportunityVisibility}
               onTogglePinPost={store.togglePinPost}
               onDeleteCommunityPost={store.deleteCommunityPost}
               onCreatePost={store.createCommunityPost}
@@ -584,6 +585,7 @@ export default function App() {
               onSubmitProjectApplication={store.submitProjectApplication}
               onOpenProjectChat={store.selectSession}
               onPublishEvent={store.publishCommunityEvent}
+              onUpdateOpportunityVisibility={store.updateOpportunityVisibility}
               onPublishCommunityToMarket={store.publishCommunityToMarket}
               onToggleRegisterEvent={store.toggleRegisterCommunityEvent}
               onToggleFeatureProject={store.toggleFeatureProjectInMarket}

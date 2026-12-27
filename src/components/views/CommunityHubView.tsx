@@ -27,6 +27,7 @@ import type {
   CommunityRecruitmentConfig,
   CommunityResourceProfile,
   CommunityZone,
+  ContentVisibility,
   ExpertAgent,
   HumanExpert,
   ProductRecruitMode,
@@ -131,6 +132,7 @@ interface CommunityHubViewProps {
     durationDays: number;
     requiredRoles: string[];
     serviceModePref?: 'any' | ServiceMode;
+    visibility?: ContentVisibility;
   }) => string;
   onClaimZoneProject: (oppId: string) => string;
   onSubmitProjectApplication?: (input: {
@@ -147,6 +149,11 @@ interface CommunityHubViewProps {
   }) => string;
   onOpenProjectChat?: (projectId: string) => void;
   onPublishEvent: (input: PublishCommunityEventInput) => string;
+  onUpdateOpportunityVisibility?: (
+    kind: 'project' | 'event' | 'product',
+    id: string,
+    visibility: ContentVisibility,
+  ) => void;
   onPublishCommunityToMarket?: (input: {
     zoneId: string;
     presenceMode: CommunityPresenceMode;
@@ -225,6 +232,7 @@ export function CommunityHubView({
   onSubmitProjectApplication,
   onOpenProjectChat,
   onPublishEvent,
+  onUpdateOpportunityVisibility,
   onPublishCommunityToMarket,
   onToggleRegisterEvent,
   onToggleFeatureProject,
@@ -685,6 +693,7 @@ export function CommunityHubView({
               onSubmitProjectApplication={onSubmitProjectApplication}
               onOpenProjectChat={onOpenProjectChat}
               onPublishEvent={onPublishEvent}
+              onUpdateOpportunityVisibility={onUpdateOpportunityVisibility}
               onPublishCommunityToMarket={onPublishCommunityToMarket}
               onApplyToJoinZone={onApplyToJoinZone}
               onEnterAiGroupChat={onEnterAiGroupChat}
