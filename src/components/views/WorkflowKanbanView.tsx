@@ -193,9 +193,10 @@ const ROLE_META: Record<ProjectRole, { label: string; cls: string }> = {
 };
 
 const LIFECYCLE_META: Record<ProjectLifecycleStatus, { label: string; cls: string; dotCls: string }> = {
-  active: { label: '进行中', cls: 'text-blue-700', dotCls: 'bg-blue-600' },
-  completed: { label: '已完成', cls: 'text-emerald-700', dotCls: 'bg-emerald-500' },
-  archived: { label: '已归档', cls: 'text-slate-500', dotCls: 'bg-slate-400' },
+  recruiting: { label: '招募中', cls: 'text-blue-700', dotCls: 'bg-blue-600' },
+  active: { label: '实施中', cls: 'text-emerald-700', dotCls: 'bg-emerald-600' },
+  completed: { label: '已完结', cls: 'text-slate-600', dotCls: 'bg-slate-500' },
+  archived: { label: '已归档', cls: 'text-slate-400', dotCls: 'bg-slate-400' },
 };
 
 type AgentLiveAvailability = 'busy' | 'idle' | 'offline';

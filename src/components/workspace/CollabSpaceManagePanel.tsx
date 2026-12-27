@@ -1388,11 +1388,41 @@ export function CollabSpaceManagePanel({
                           <span className="text-xs font-bold text-slate-900">
                             {app.applicantName}
                           </span>
+                          {app.applicantRole && (
+                            <span className="text-[11px] font-semibold text-indigo-700">
+                              {app.applicantRole}
+                            </span>
+                          )}
+                          {app.needsOfficeSpace && (
+                            <span className="text-[11px] font-medium text-emerald-700">
+                              需线下工位
+                            </span>
+                          )}
                           <span className="text-[11px] text-slate-500">{app.applicantTitle}</span>
                           <span className="text-[10px] font-mono text-slate-400">
                             {app.createdAt}
                           </span>
                         </div>
+                        {app.aiAssessment && (
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
+                            <span
+                              className={`font-mono tabular-nums font-bold ${
+                                app.aiAssessment.verdict === 'recommended'
+                                  ? 'text-emerald-700'
+                                  : app.aiAssessment.verdict === 'filtered'
+                                    ? 'text-amber-700'
+                                    : 'text-blue-700'
+                              }`}
+                            >
+                              AI 匹配 {app.aiAssessment.matchScore} 分 · {app.aiAssessment.verdictLabel}
+                            </span>
+                            {app.aiAssessment.strengths[0] && (
+                              <span className="text-slate-600">
+                                {app.aiAssessment.strengths[0]}
+                              </span>
+                            )}
+                          </div>
+                        )}
                         <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{app.note}</p>
                       </div>
                     </div>

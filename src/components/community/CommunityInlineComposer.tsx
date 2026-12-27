@@ -1,13 +1,11 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
-  Briefcase,
   CalendarDays,
   Hash,
   Heading2,
   Package,
   Pin,
   Rocket,
-  Sparkles,
 } from 'lucide-react';
 import type { CommunityPostType } from '../../types/agentnexus';
 
@@ -115,10 +113,8 @@ export function CommunityInlineComposer({
     label: string;
     icon: typeof Rocket;
   }[] = [
-    { mode: 'product', label: '产品推广', icon: Package },
-    { mode: 'service_promo', label: 'FDE/服务', icon: Briefcase },
-    { mode: 'agn_recommend', label: 'Agents', icon: Sparkles },
     { mode: 'project', label: '项目招募', icon: Rocket },
+    { mode: 'product', label: '产品推广', icon: Package },
     { mode: 'event', label: '活动', icon: CalendarDays },
   ];
 
@@ -151,7 +147,7 @@ export function CommunityInlineComposer({
         }}
         onChange={(e) => setContent(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder={`在「${communityName}」分享 AI 实战、发布产品推广、推介 Agents 或 FDE 服务...`}
+        placeholder={`在「${communityName}」分享 AI 实战、发布项目招募、产品推广或社区活动...`}
         className="w-full bg-transparent text-[14px] leading-[1.65] text-slate-900 placeholder:text-slate-400 focus:outline-none resize-none"
       />
 

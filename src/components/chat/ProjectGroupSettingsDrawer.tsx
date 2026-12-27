@@ -613,15 +613,46 @@ export function ProjectGroupSettingsDrawer({
 
           {/* 4. Project Lifecycle Actions */}
           <section className="rounded-xl border border-slate-200/80 bg-white divide-y divide-slate-100 overflow-hidden">
-            {isReadOnly ? (
-              <button
-                type="button"
-                onClick={() => onUpdateProjectLifecycle(workspace.id, 'active')}
-                className="w-full px-3.5 py-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50/70 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>重新激活项目群</span>
-              </button>
+            {workspace.lifecycleStatus === 'recruiting' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onUpdateProjectLifecycle(workspace.id, 'active')}
+                  className="w-full px-3.5 py-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50/70 transition-colors cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>结束招募 · 转入实施中</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateProjectLifecycle(workspace.id, 'archived')}
+                  className="w-full px-3.5 py-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>终止招募并归档</span>
+                </button>
+              </>
+            ) : isReadOnly ? (
+              <>
+                {workspace.lifecycleStatus === 'completed' && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateProjectLifecycle(workspace.id, 'archived')}
+                    className="w-full px-3.5 py-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>归档项目（长期留存）</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onUpdateProjectLifecycle(workspace.id, 'active')}
+                  className="w-full px-3.5 py-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50/70 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>重新激活为实施中</span>
+                </button>
+              </>
             ) : (
               <>
                 <button
@@ -630,7 +661,7 @@ export function ProjectGroupSettingsDrawer({
                   className="w-full px-3.5 py-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50/60 transition-colors cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>标记项目已完成</span>
+                  <span>验收完结（标记已完成）</span>
                 </button>
                 <button
                   type="button"

@@ -130,7 +130,13 @@ export function fetchPlazaMarketMatches(payload: {
   return postJson<PlazaMarketMatchResult>('/api/plaza/match', payload);
 }
 
-export type MarketListingReviewType = 'project' | 'agent' | 'product' | 'event';
+export type MarketListingReviewType =
+  | 'project'
+  | 'agent'
+  | 'product'
+  | 'event'
+  | 'community'
+  | 'expert';
 
 export interface MarketListingRubricCheck {
   criterion: string;

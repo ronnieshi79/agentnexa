@@ -16,6 +16,7 @@ import {
   INITIAL_MESSAGES,
   INITIAL_NEGOTIATIONS,
   INITIAL_PROJECT_AGENT_ASSIGNMENTS,
+  INITIAL_PROJECT_APPLICATIONS,
   INITIAL_PROJECT_ARTIFACTS,
   INITIAL_PROJECT_PIPELINES,
   INITIAL_SETTLEMENTS,
@@ -64,6 +65,10 @@ import {
   getTaskCurrentStage,
   resolveTaskWorkflowTeam,
 } from '../utils/taskWorkflow';
+import {
+  evaluateCommunityJoinApplication,
+  evaluateProjectApplication,
+} from '../utils/marketEvaluation';
 import type {
   ActiveChatChannel,
   ActiveWorkflowStage,
@@ -84,10 +89,14 @@ import type {
   CommunityOverlayMode,
   CommunityPost,
   CommunityPostType,
+  CommunityPresenceMode,
   CommunityProduct,
+  CommunityRecruitRole,
+  CommunityRecruitmentConfig,
   CommunityResourceAccessLevel,
   CommunityResourceGrant,
   CommunityResourceKind,
+  CommunityResourceProfile,
   CommunitySponsoredSlot,
   CommunityTierEntitlementPolicy,
   CommunityZone,
@@ -98,6 +107,7 @@ import type {
   ExpertAgent,
   ExpertRelationType,
   HumanDirectThread,
+  HumanExpert,
   LeasePeriod,
   MarketSkill,
   NavViewId,
@@ -109,14 +119,19 @@ import type {
   PipelineHandoffMode,
   PlatformAuditLog,
   PlatformServiceCategory,
+  ProductRecruitMode,
   ProjectAgentAssignment,
+  ProjectApplicationAiAssessment,
+  ProjectApplicationKind,
   ProjectArtifact,
   ProjectLifecycleStatus,
+  ProjectRecruitmentApplication,
   ProjectStageSlot,
   ProjectTaskType,
   ProjectWorkspace,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
+  PublishExpertServiceInput,
   ServiceMode,
   SettlementRecord,
   SkillKind,
@@ -316,7 +331,9 @@ export function useAgentNexusStore() {
     'agent:全栈创客极速手',
     'agent:架构审查员',
   ]);
-  const [activeSessionId, setActiveSessionId] = useState<string>(INITIAL_WORKSPACES[0].id);
+  const defaultActiveWorkspaceId =
+    INITIAL_WORKSPACES.find((w) => w.lifecycleStatus === 'active')?.id || INITIAL_WORKSPACES[0].id;
+  const [activeSessionId, setActiveSessionId] = useState<string>(defaultActiveWorkspaceId);
 
   // Unified Chat Channel: New Session Launcher | Platform Assistant | Project Group | Human DM | Agent DM | Task Session
   const [activeChatChannel, setActiveChatChannel] = useState<ActiveChatChannel>({
@@ -324,7 +341,7 @@ export function useAgentNexusStore() {
   });
   const [lastChatChannel, setLastChatChannel] = useState<ActiveChatChannel>({
     type: 'group',
-    projectId: INITIAL_WORKSPACES[0].id,
+    projectId: defaultActiveWorkspaceId,
   });
   const [lastTaskSessionId, setLastTaskSessionId] = useState<string>(
     INITIAL_TASKS[1]?.id || INITIAL_TASKS[0]?.id || '',
@@ -353,6 +370,9 @@ export function useAgentNexusStore() {
   const [spaceApplications, setSpaceApplications] = useState<SpaceJoinApplication[]>(
     INITIAL_SPACE_APPLICATIONS,
   );
+  const [projectApplications, setProjectApplications] = useState<
+    Record<string, ProjectRecruitmentApplication[]>
+  >(INITIAL_PROJECT_APPLICATIONS);
   const [auditLogs, setAuditLogs] = useState<PlatformAuditLog[]>(INITIAL_AUDIT_LOGS);
   const [agentLeases, setAgentLeases] =
     useState<Record<string, AgentLeaseRecord>>(INITIAL_AGENT_LEASES);
@@ -640,16 +660,16 @@ export function useAgentNexusStore() {
       if (zoneId) setActiveZoneId(zoneId);
       const nextTab: CommunityHubTab =
         topic === 'project'
-          ? 'market_projects'
+          ? 'market_opp_project'
           : topic === 'agn_recommend'
-            ? 'market_agents'
+            ? 'market_srv_agents'
             : topic === 'service_promo'
-              ? 'market_fde'
+              ? 'market_srv_fde'
               : topic === 'event'
-                ? 'market_events'
+                ? 'market_opp_event'
                 : topic === 'product'
-                  ? 'market_products'
-                  : 'market_projects';
+                  ? 'market_opp_product'
+                  : 'market_opp_project';
       setActiveCommunityTab(nextTab);
       setCommunityOverlayMode(null);
       setActiveView('community');
@@ -695,7 +715,7 @@ export function useAgentNexusStore() {
 
   const openMarketForZone = useCallback((zoneId: string) => {
     setActiveZoneId(zoneId);
-    setActiveCommunityTab('market_agents');
+    setActiveCommunityTab('market_srv_agents');
     setCommunityOverlayMode(null);
     setActiveView('community');
   }, []);
@@ -968,7 +988,16 @@ export function useAgentNexusStore() {
   );
 
   const applyToJoinZone = useCallback(
-    (zoneId: string, note: string) => {
+    (
+      zoneId: string,
+      note: string,
+      options?: {
+        applicantRole?: CommunityRecruitRole;
+        needsOfficeSpace?: boolean;
+        agentId?: string;
+        aiAssessment?: ProjectApplicationAiAssessment;
+      },
+    ) => {
       const target = zones.find((z) => z.id === zoneId);
       if (!target || target.kind !== 'private' || target.comingSoon) return;
       const applicantName = account?.name || '林致远（我）';
@@ -977,34 +1006,52 @@ export function useAgentNexusStore() {
       );
       if (alreadyPending) return;
       const ts = nowTimeStr();
+      const resolvedRole: CommunityRecruitRole = options?.applicantRole || 'OPC';
+      const cleanNote =
+        note.trim() || `以 ${resolvedRole} 身份申请入驻「${target.name}」，参与长期共创与项目协作。`;
+      const attachedAgent = options?.agentId
+        ? agents.find((a) => a.id === options.agentId)
+        : undefined;
+      const assessment =
+        options?.aiAssessment ||
+        evaluateCommunityJoinApplication({
+          zone: target,
+          applicantRole: resolvedRole,
+          note: cleanNote,
+          needsOfficeSpace: options?.needsOfficeSpace,
+          agent: attachedAgent,
+        });
       const newApp: SpaceJoinApplication = {
         id: `app_self_${Date.now().toString().slice(-5)}`,
         zoneId: target.id,
         zoneName: target.name,
         applicantName,
-        applicantTitle: 'OPC 成员 / 全栈工程负责人',
+        applicantTitle: `${resolvedRole} · 全栈工程与 Agent 协作负责人`,
+        applicantRole: resolvedRole,
+        needsOfficeSpace: Boolean(options?.needsOfficeSpace),
         humanExpertId: 'human_me',
         avatarInitials: account?.avatarInitials || '致远',
         avatarAccent: '#0284c7',
         requestedRole: 'member',
-        note: note.trim() || `申请加入私有社区「${target.name}」，参与项目共创与专家协作。`,
+        note: cleanNote,
         createdAt: ts,
         status: 'pending',
+        aiAssessment: assessment,
       };
       setSpaceApplications((prev) => [newApp, ...prev]);
       setAuditLogs((prev) => [
         {
           id: `aud_zone_apply_${Date.now()}`,
           category: 'approval',
-          title: `已提交私有社区加入申请：${target.name}`,
-          detail: `等待主理人 ${target.principalName} 审批；若持有邀请码也可直接验证加入。`,
-          severity: 'info',
+          title: `已向 @Nexa 助理提交社区入驻申请：${target.name}`,
+          detail: `申请角色：${resolvedRole} · AI 匹配 ${assessment.matchScore} 分（${assessment.verdictLabel}），已推入主理人 ${target.principalName} 审批队列。`,
+          severity: assessment.verdict === 'filtered' ? 'warning' : 'info',
           timestamp: ts,
         },
         ...prev,
       ]);
     },
-    [account?.avatarInitials, account?.name, spaceApplications, zones],
+    [account?.avatarInitials, account?.name, agents, spaceApplications, zones],
   );
 
   const updateZoneInviteCode = useCallback(
@@ -1043,6 +1090,9 @@ export function useAgentNexusStore() {
       focusDomains: string[];
       accentColor: string;
       inviteCode?: string;
+      presenceMode?: CommunityPresenceMode;
+      resourceProfile?: CommunityResourceProfile;
+      recruitment?: CommunityRecruitmentConfig;
     }) => {
       const newId = `zone_custom_${Date.now().toString().slice(-5)}`;
       const isPublic = input.visibility === 'public';
@@ -1053,6 +1103,12 @@ export function useAgentNexusStore() {
       const resolvedCode = isPublic
         ? undefined
         : input.inviteCode?.trim().toUpperCase() || `AGN-${Date.now().toString().slice(-4)}`;
+      const resolvedPresence: CommunityPresenceMode = input.presenceMode || 'online';
+      const resolvedResource: CommunityResourceProfile = input.resourceProfile || {
+        city: input.regionCulture.trim() || '线上分布式',
+        hasOfficeSpace: resolvedPresence !== 'online',
+        supportsCompanyRegistration: false,
+      };
       const newZone: CommunityZone = {
         id: newId,
         name: input.name.trim(),
@@ -1070,6 +1126,9 @@ export function useAgentNexusStore() {
         allowApplication: !isPublic,
         createdByMe: true,
         inviteCode: resolvedCode,
+        presenceMode: resolvedPresence,
+        resourceProfile: resolvedResource,
+        recruitment: input.recruitment,
         members: [
           {
             id: `mem_owner_${newId}`,
@@ -1086,9 +1145,10 @@ export function useAgentNexusStore() {
         tierEntitlements: buildDefaultTierEntitlements(resolvedCategory),
         resourceGrants: [],
       };
+      const ts = nowTimeStr();
       setZones((prev) => [newZone, ...prev]);
       setJoinedZoneIds((prev) => (prev.includes(newId) ? prev : [...prev, newId]));
-      setCommunityPosts((prev) => [
+      const initPosts: CommunityPost[] = [
         {
           id: `post_init_${newId}`,
           zoneId: newId,
@@ -1103,28 +1163,138 @@ export function useAgentNexusStore() {
           title: `【社区公告】欢迎加入「${newZone.name}」`,
           content: isPublic
             ? `${newZone.tagline}（公开社区，所有成员可自由加入交流与对接专家 Agent）`
-            : `${newZone.tagline}（私有社区，凭邀请链接或提交加入申请由主理人审批入驻）`,
+            : `${newZone.tagline}（私有社区，凭邀请码或通过 AI 入驻评估由主理人审批加入）`,
           tags: newZone.focusDomains.slice(0, 3),
-          createdAt: nowTimeStr(),
+          createdAt: ts,
           likes: 1,
           comments: [],
         },
-        ...prev,
-      ]);
+      ];
+      if (input.recruitment?.listedInMarket && input.recruitment.isRecruiting) {
+        const presenceLabel =
+          resolvedPresence === 'offline'
+            ? '线下实体'
+            : resolvedPresence === 'hybrid'
+              ? '线上线下混合'
+              : '纯线上';
+        initPosts.push({
+          id: `post_comm_recruit_${newId}`,
+          zoneId: 'zone_public',
+          type: 'discussion',
+          linkedCommunityId: newId,
+          authorName: newZone.principalName,
+          authorHandle: '@zhiyuan_opc',
+          authorRole: `${newZone.name} · 社区主理人`,
+          authorAccent: newZone.accentColor,
+          authorCode: newZone.shortCode,
+          title: `【社区招募】${newZone.name}（${presenceLabel} · ${resolvedResource.city || '分布式'}）开放入驻`,
+          content: `${input.recruitment.recruitmentPitch || newZone.tagline}${
+            resolvedResource.hasOfficeSpace
+              ? `｜线下空间：${resolvedResource.officeNote || '提供固定工位与路演协作区'}`
+              : ''
+          }｜面向角色：${input.recruitment.targetRoles.join(' / ')}（拟招募 ${input.recruitment.openSlots} 席）`,
+          tags: [presenceLabel, ...input.recruitment.targetRoles.slice(0, 2), ...newZone.focusDomains.slice(0, 1)],
+          createdAt: ts,
+          likes: 1,
+          comments: [],
+        });
+      }
+      setCommunityPosts((prev) => [...initPosts, ...prev]);
       setAuditLogs((prev) => [
         {
           id: `aud_zone_new_${Date.now()}`,
           category: 'general',
           title: `已创建${isPublic ? '公开' : '私有'}社区：${newZone.name}`,
-          detail: `${newZone.typeLabel} · ${newZone.regionCulture || '主理人自治'}；已自动加入并同步至社区切换器。`,
+          detail: `${newZone.typeLabel} · ${resolvedResource.city || newZone.regionCulture}${
+            input.recruitment?.listedInMarket ? '；已同步上架服务市场「社区」板块并发布招募动态。' : '；已自动加入私有工作区。'
+          }`,
           severity: 'success',
-          timestamp: nowTimeStr(),
+          timestamp: ts,
         },
         ...prev,
       ]);
       return newId;
     },
     [account?.avatarInitials, account?.name],
+  );
+
+  const publishCommunityToMarket = useCallback(
+    (input: {
+      zoneId: string;
+      presenceMode: CommunityPresenceMode;
+      resourceProfile: CommunityResourceProfile;
+      recruitment: CommunityRecruitmentConfig;
+      tagline?: string;
+    }) => {
+      const target = zones.find((z) => z.id === input.zoneId);
+      if (!target) return;
+      const ts = nowTimeStr();
+      const updatedRecruitment: CommunityRecruitmentConfig = {
+        ...input.recruitment,
+        isRecruiting: true,
+        listedInMarket: true,
+      };
+      setZones((prev) =>
+        prev.map((z) =>
+          z.id === input.zoneId
+            ? {
+                ...z,
+                tagline: input.tagline?.trim() || z.tagline,
+                presenceMode: input.presenceMode,
+                resourceProfile: input.resourceProfile,
+                recruitment: updatedRecruitment,
+                allowApplication: true,
+              }
+            : z,
+        ),
+      );
+      const presenceLabel =
+        input.presenceMode === 'offline'
+          ? '线下实体'
+          : input.presenceMode === 'hybrid'
+            ? '线上线下混合'
+            : '纯线上';
+      setCommunityPosts((prev) => {
+        const exists = prev.some((p) => p.linkedCommunityId === target.id && p.zoneId === 'zone_public');
+        if (exists) return prev;
+        return [
+          {
+            id: `post_comm_market_${Date.now().toString().slice(-5)}`,
+            zoneId: 'zone_public',
+            type: 'discussion',
+            linkedCommunityId: target.id,
+            authorName: account?.name || target.principalName,
+            authorHandle: '@zhiyuan_opc',
+            authorRole: `${target.name} · 社区主理人`,
+            authorAccent: target.accentColor,
+            authorCode: target.shortCode,
+            title: `【社区上架招募】${target.name}（${presenceLabel}）面向 ${updatedRecruitment.targetRoles.join(' / ')} 开放入驻`,
+            content: `${updatedRecruitment.recruitmentPitch || target.tagline}${
+              input.resourceProfile.hasOfficeSpace
+                ? `｜提供线下工位：${input.resourceProfile.officeNote || input.resourceProfile.city || '本地实体空间'}`
+                : ''
+            }${input.resourceProfile.tokenComputeSupport ? `｜资源支持：${input.resourceProfile.tokenComputeSupport}` : ''}`,
+            tags: [presenceLabel, ...updatedRecruitment.targetRoles.slice(0, 2), ...target.focusDomains.slice(0, 1)],
+            createdAt: ts,
+            likes: 1,
+            comments: [],
+          },
+          ...prev,
+        ];
+      });
+      setAuditLogs((prev) => [
+        {
+          id: `aud_comm_market_${Date.now()}`,
+          category: 'general',
+          title: `社区已通过 AI 审核并上架服务市场：${target.name}`,
+          detail: `形态：${presenceLabel} · 招募 ${updatedRecruitment.targetRoles.join('/')}（${updatedRecruitment.openSlots} 席），已同步交流动态。`,
+          severity: 'success',
+          timestamp: ts,
+        },
+        ...prev,
+      ]);
+    },
+    [account?.name, zones],
   );
 
   const deleteCollabZone = useCallback(
@@ -1650,9 +1820,10 @@ export function useAgentNexusStore() {
         name: cleanedTitle,
         goal: input.summary.trim() || `已发布至「${zoneName}」招募社区专家团队协同交付`,
         role: 'leading',
-        lifecycleStatus: 'active',
+        lifecycleStatus: 'recruiting',
         backupArchiveEnabled: false,
         sourceZoneId: input.zoneId,
+        linkedOpportunityId: newOppId,
         workspaceTier: '加密持久化工作区 (50GB)',
         budgetCapUsd: Math.max(1000, Math.round(input.budgetUsd)),
         spentUsd: 0,
@@ -1723,7 +1894,7 @@ export function useAgentNexusStore() {
           senderId: 'butler',
           senderName: 'Nexa 助理',
           senderHandle: '@Nexa',
-          content: `已将项目「${cleanedTitle}」发布至「${zoneName}」项目大厅（预算 ${formatUsd(newOpp.budgetUsd)} · 周期 ${newOpp.durationDays} 天），并已初始化项目看板、任务编排与默认工作流模板。`,
+          content: `已创建项目群「${cleanedTitle}」，当前状态为「招募中」。需求已同步发布至「${zoneName}」交流动态与服务市场（预算 ${formatUsd(newOpp.budgetUsd)} · 周期 ${newOpp.durationDays} 天），后续申请与咨询将直接汇入本群，录用后即可切入「实施中」。`,
           timestamp: ts,
         },
       ]);
@@ -1869,6 +2040,7 @@ export function useAgentNexusStore() {
       linkedAgentId?: string;
       linkedProductId?: string;
       linkedExpertId?: string;
+      linkedCommunityId?: string;
     }) => {
       const cleanedContent = input.content.trim();
       const cleanedTitle = input.title.trim() || cleanedContent.slice(0, 32);
@@ -1934,6 +2106,7 @@ export function useAgentNexusStore() {
         linkedAgentId: input.linkedAgentId,
         linkedProductId: input.linkedProductId,
         linkedExpertId: input.linkedExpertId,
+        linkedCommunityId: input.linkedCommunityId,
         comments: [],
       };
       setCommunityPosts((prev) => [newPost, ...prev]);
@@ -1966,6 +2139,12 @@ export function useAgentNexusStore() {
             : ['AIBuilder', '社区主理人'],
         sourceZoneId: input.sourceZoneId,
         highlights: (input.highlights || []).map((h) => h.trim()).filter(Boolean),
+        recruitModes:
+          input.recruitModes && input.recruitModes.length > 0
+            ? input.recruitModes
+            : ['co_builder', 'beta_tester'],
+        recruitReward: input.recruitReward?.trim() || '共创署名 · 早期免费权益与分佣合作',
+        recruitSlots: input.recruitSlots && input.recruitSlots > 0 ? input.recruitSlots : 10,
         upvotes: 1,
         upvotedByMe: true,
         createdAt: '刚刚',
@@ -1974,15 +2153,104 @@ export function useAgentNexusStore() {
       createCommunityPost({
         zoneId: input.sourceZoneId || 'zone_public',
         type: 'product',
-        title: `【产品推广】${cleanedName}：${newProduct.tagline}`,
-        content: newProduct.summary,
-        tags: ['产品推广', input.pricingModel],
+        title: `【产品合作招募】${cleanedName}：${newProduct.tagline}`,
+        content: `${newProduct.summary}${
+          newProduct.recruitReward ? `\n合作回报：${newProduct.recruitReward}` : ''
+        }`,
+        tags: ['产品招募', input.pricingModel],
         creatorTags: newProduct.creatorTags,
         linkedProductId: id,
       });
       return id;
     },
     [account, createCommunityPost],
+  );
+
+  const applyProductOpportunity = useCallback(
+    (productId: string, mode: ProductRecruitMode, note: string) => {
+      const target = communityProducts.find((p) => p.id === productId);
+      if (!target) return;
+      const modeLabelMap: Record<ProductRecruitMode, string> = {
+        co_builder: '共创合作',
+        distributor: '分销推广',
+        beta_tester: '种子体验',
+        crowdfunding: '早期众筹',
+      };
+      setCommunityProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, appliedByMe: true } : p)),
+      );
+      setAuditLogs((prev) => [
+        {
+          id: `aud_prod_apply_${Date.now()}`,
+          category: 'general',
+          title: `已提交产品合作申请：${target.name}`,
+          detail: `意向：${modeLabelMap[mode]} · ${note.slice(0, 80)}`,
+          severity: 'success',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+    },
+    [communityProducts],
+  );
+
+  const publishExpertService = useCallback(
+    (input: PublishExpertServiceInput) => {
+      const displayName = account?.name || '林致远（我）';
+      const id = `human_srv_${Date.now().toString().slice(-5)}`;
+      const roleTagMap: Record<PublishExpertServiceInput['principalType'], string> = {
+        aibuilder: 'AIBuilder',
+        opc: 'OPC',
+        fde: 'FDE 专家',
+      };
+      const newExpert: HumanExpert = {
+        id,
+        name: displayName,
+        title: input.title.trim() || `${roleTagMap[input.principalType]} 服务供给`,
+        principalType: input.principalType,
+        category:
+          input.principalType === 'fde'
+            ? 'architecture'
+            : input.principalType === 'opc'
+              ? 'product'
+              : 'engineering',
+        bio: input.bio.trim(),
+        outsourcingDomain: input.outsourcingDomain.trim() || input.bio.trim(),
+        ratingTier: 'A+',
+        primaryZoneId: 'zone_my_company',
+        zoneIds: ['zone_my_company'],
+        avatarInitials: account?.avatarInitials || displayName.slice(0, 2),
+        avatarAccent:
+          input.principalType === 'fde'
+            ? '#059669'
+            : input.principalType === 'opc'
+              ? '#7c3aed'
+              : '#0284c7',
+        reputationScore: 93,
+        completedProjects: 6,
+        specialties:
+          input.specialties.length > 0 ? input.specialties : ['多 Agent 编排', '全栈交付'],
+        creatorTags: [roleTagMap[input.principalType], 'AI 评审通过'],
+        referenceRateLabel: input.referenceRateLabel?.trim() || undefined,
+        availabilityLabel: input.availabilityLabel?.trim() || '本周可接单',
+        listedInMarket: true,
+        isCurrentUser: false,
+      };
+      setHumanExperts((prev) => [newExpert, ...prev]);
+      setAuditLogs((prev) => [
+        {
+          id: `aud_expert_srv_${Date.now()}`,
+          category: 'general',
+          title: `个人服务已通过 AI 评审并上架：${newExpert.title}`,
+          detail: `角色：${roleTagMap[input.principalType]} · 仅在「市场 · 服务」展示，不向交流区发供给帖。`,
+          severity: 'success',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+      return id;
+    },
+    [account],
   );
 
   const toggleUpvoteProduct = useCallback((productId: string) => {
@@ -4868,7 +5136,7 @@ export function useAgentNexusStore() {
 
   const jumpToMarketWithCategory = useCallback((category: 'all' | AgentCategory) => {
     setMarketCategorySeed(category);
-    setActiveCommunityTab('market_agents');
+    setActiveCommunityTab('market_srv_agents');
     setActiveView('community');
   }, []);
 
@@ -6001,21 +6269,70 @@ export function useAgentNexusStore() {
   const updateProjectLifecycle = useCallback(
     (workspaceId: string, status: ProjectLifecycleStatus) => {
       const today = new Date().toISOString().slice(0, 10);
+      const ts = nowTimeStr();
+      const proj = workspaces.find((w) => w.id === workspaceId);
+
       setWorkspaces((prev) =>
         prev.map((w) =>
           w.id === workspaceId
             ? {
                 ...w,
                 lifecycleStatus: status,
-                completedAt: status === 'active' ? undefined : w.completedAt || today,
+                completedAt:
+                  status === 'active' || status === 'recruiting'
+                    ? undefined
+                    : w.completedAt || today,
               }
             : w,
         ),
       );
-      const proj = workspaces.find((w) => w.id === workspaceId);
+
+      if (proj?.linkedOpportunityId) {
+        setZoneProjects((prev) =>
+          prev.map((p) =>
+            p.id === proj.linkedOpportunityId
+              ? {
+                  ...p,
+                  status: status === 'recruiting' ? 'open' : 'claimed',
+                }
+              : p,
+          ),
+        );
+      }
+
       if (proj) {
-        const label =
-          status === 'completed' ? '标记已完成' : status === 'archived' ? '已归档' : '重新激活为开发中';
+        const labelMap: Record<ProjectLifecycleStatus, string> = {
+          recruiting: '招募中',
+          active: '实施中',
+          completed: '已完结',
+          archived: '已归档',
+        };
+        const label = labelMap[status];
+        const msgText =
+          status === 'active'
+            ? proj.lifecycleStatus === 'recruiting'
+              ? '项目已结束招募并正式进入「实施中」，公域招募入口已关闭，可开始拆解工作卡片与协作交付。'
+              : '项目群已重新激活为「实施中」，恢复群聊派单与任务协作。'
+            : status === 'recruiting'
+              ? '项目状态已切换为「招募中」，公域承接申请与咨询入口重新开放。'
+              : status === 'completed'
+                ? '项目已验收并标记为「已完结」，任务与对话已锁定只读，可随时执行归档或重新激活。'
+                : '项目已转为「已归档」，完整对话与 Artifacts 产物已留存备查。';
+
+        setAllMessages((prev) => [
+          ...prev,
+          {
+            id: `msg_life_${Date.now()}`,
+            sessionId: workspaceId,
+            senderType: 'system',
+            senderId: 'system_lifecycle',
+            senderName: '项目生命周期同步',
+            senderHandle: '@System',
+            content: msgText,
+            timestamp: ts,
+          },
+        ]);
+
         setAuditLogs((prev) => [
           {
             id: `aud_life_${Date.now()}`,
@@ -6023,13 +6340,245 @@ export function useAgentNexusStore() {
             title: `项目状态变更：${proj.name}`,
             detail: `生命周期已更新为「${label}」。`,
             severity: 'info',
-            timestamp: nowTimeStr(),
+            timestamp: ts,
           },
           ...prev,
         ]);
       }
     },
     [workspaces],
+  );
+
+  const submitProjectApplication = useCallback(
+    (input: {
+      projectId: string;
+      kind: ProjectApplicationKind;
+      applicantName?: string;
+      applicantRole?: string;
+      agentId?: string;
+      agentHandle?: string;
+      quoteUsd?: number;
+      deliveryDays?: number;
+      note: string;
+      aiAssessment?: ProjectApplicationAiAssessment;
+    }) => {
+      const opp = zoneProjects.find((p) => p.id === input.projectId);
+      const ts = nowTimeStr();
+      const targetWorkspaceId = opp?.linkedWorkspaceId || input.projectId;
+      const cleanName = input.applicantName?.trim() || account?.name || 'Ronnie';
+      const cleanRole =
+        input.applicantRole?.trim() ||
+        (input.kind === 'agent_service'
+          ? '派驻 Agent 服务'
+          : input.kind === 'fde_outsourcing'
+            ? 'FDE 外包承接'
+            : '需求咨询');
+
+      const matchedAgent = input.agentId ? agents.find((a) => a.id === input.agentId) : undefined;
+      const computedAssessment: ProjectApplicationAiAssessment | undefined =
+        input.aiAssessment ||
+        (opp && input.kind !== 'consult'
+          ? evaluateProjectApplication({
+              project: opp,
+              kind: input.kind,
+              agent: matchedAgent,
+              quoteUsd: input.quoteUsd,
+              deliveryDays: input.deliveryDays,
+              note: input.note,
+            })
+          : undefined);
+
+      const newApp: ProjectRecruitmentApplication = {
+        id: `papp_${Date.now().toString().slice(-6)}`,
+        projectId: input.projectId,
+        workspaceId: targetWorkspaceId,
+        applicantName: cleanName,
+        applicantRole: cleanRole,
+        kind: input.kind,
+        agentId: input.agentId,
+        agentHandle: input.agentHandle,
+        quoteUsd: input.quoteUsd,
+        deliveryDays: input.deliveryDays,
+        note: input.note.trim(),
+        timestamp: ts,
+        status: 'pending',
+        aiAssessment: computedAssessment,
+      };
+
+      setProjectApplications((prev) => ({
+        ...prev,
+        [targetWorkspaceId]: [newApp, ...(prev[targetWorkspaceId] || [])],
+      }));
+
+      // Only AI-screened candidates (not raw consultations or AI-filtered noise) are reported to the private recruiting Project Channel by @Nexa
+      if (opp?.linkedWorkspaceId && input.kind !== 'consult' && computedAssessment?.verdict !== 'filtered') {
+        const modeLabel =
+          input.kind === 'agent_service'
+            ? `派驻 Agent${input.agentHandle ? `（${input.agentHandle}）` : ''}`
+            : 'FDE 外包承接';
+        const quoteStr =
+          input.quoteUsd && input.deliveryDays
+            ? ` · 报价 ${formatUsd(input.quoteUsd)} / ${input.deliveryDays} 天`
+            : '';
+        const scoreTag = computedAssessment
+          ? `【AI 匹配 ${computedAssessment.matchScore} 分 · ${computedAssessment.verdictLabel}】`
+          : '';
+        setAllMessages((prev) => [
+          ...prev,
+          {
+            id: `msg_papp_${Date.now()}`,
+            sessionId: opp.linkedWorkspaceId!,
+            senderType: 'butler',
+            senderId: 'butler',
+            senderName: 'Nexa 撮合助理',
+            senderHandle: '@Nexa',
+            content: `${scoreTag}已完成「${cleanName}」的${modeLabel}初筛${quoteStr}，已推入上方 AI 候选队列。${computedAssessment?.summary || input.note.trim()}`,
+            timestamp: ts,
+          },
+        ]);
+      }
+
+      setAuditLogs((prev) => [
+        {
+          id: `aud_papp_${Date.now()}`,
+          category: 'order',
+          title: `AI 撮合评估：${opp?.title || input.projectId}`,
+          detail: `${cleanName}（${cleanRole}）· ${computedAssessment ? `AI 匹配 ${computedAssessment.matchScore} 分（${computedAssessment.verdictLabel}）` : '已记录'}`,
+          severity: computedAssessment?.verdict === 'filtered' ? 'info' : 'success',
+          timestamp: ts,
+        },
+        ...prev,
+      ]);
+
+      return newApp.id;
+    },
+    [account, agents, zoneProjects],
+  );
+
+  const acceptProjectApplication = useCallback(
+    (workspaceId: string, applicationId: string) => {
+      const list = projectApplications[workspaceId] || [];
+      const target = list.find((a) => a.id === applicationId);
+      if (!target || target.status !== 'pending') return;
+      const ts = nowTimeStr();
+      const proj = workspaces.find((w) => w.id === workspaceId);
+
+      setProjectApplications((prev) => ({
+        ...prev,
+        [workspaceId]: (prev[workspaceId] || []).map((a) =>
+          a.id === applicationId ? { ...a, status: 'accepted' } : a,
+        ),
+      }));
+
+      setWorkspaces((prev) =>
+        prev.map((w) => {
+          if (w.id !== workspaceId) return w;
+          const nextAgentIds =
+            target.agentId && !w.hiredAgentIds.includes(target.agentId)
+              ? [...w.hiredAgentIds, target.agentId]
+              : w.hiredAgentIds;
+          return {
+            ...w,
+            lifecycleStatus: 'active',
+            hiredAgentIds: nextAgentIds,
+            spentUsd: target.quoteUsd ? Math.max(w.spentUsd, target.quoteUsd) : w.spentUsd,
+          };
+        }),
+      );
+
+      if (target.agentId) {
+        const hiredAg = agents.find((a) => a.id === target.agentId);
+        if (hiredAg) {
+          setProjectAgentAssignments((prev) => {
+            const cur = prev[workspaceId] || [];
+            if (cur.some((item) => item.agentId === hiredAg.id)) return prev;
+            const stages = getDefaultStagesForAgentCategory(hiredAg.category);
+            return {
+              ...prev,
+              [workspaceId]: [
+                ...cur,
+                {
+                  agentId: hiredAg.id,
+                  stages,
+                  roleNote: hiredAg.title,
+                  handoffMode: stages.includes('development') ? 'auto' : 'manual',
+                },
+              ],
+            };
+          });
+        }
+      }
+
+      if (proj?.linkedOpportunityId) {
+        setZoneProjects((prev) =>
+          prev.map((p) =>
+            p.id === proj.linkedOpportunityId ? { ...p, status: 'claimed' } : p,
+          ),
+        );
+      }
+
+      const quoteInfo =
+        target.quoteUsd && target.deliveryDays
+          ? `（签约报价 ${formatUsd(target.quoteUsd)} · 周期 ${target.deliveryDays} 天）`
+          : '';
+      setAllMessages((prev) => [
+        ...prev,
+        {
+          id: `msg_acc_${Date.now()}`,
+          sessionId: workspaceId,
+          senderType: 'butler',
+          senderId: 'butler',
+          senderName: 'Nexa 助理',
+          senderHandle: '@Nexa',
+          content: `已确认录用「${target.applicantName}」${target.agentHandle ? `（${target.agentHandle}）` : ''}${quoteInfo}！公域招募已自动关闭，项目群状态切换为「实施中」，现在可以直接在群里派发工作卡片开始协同交付。`,
+          timestamp: ts,
+        },
+      ]);
+
+      setAuditLogs((prev) => [
+        {
+          id: `aud_acc_${Date.now()}`,
+          category: 'order',
+          title: `确认录用并立项实施：${proj?.name || workspaceId}`,
+          detail: `已录用「${target.applicantName}」${quoteInfo}，项目从招募中转入实施中。`,
+          severity: 'success',
+          timestamp: ts,
+        },
+        ...prev,
+      ]);
+    },
+    [agents, projectApplications, workspaces],
+  );
+
+  const declineProjectApplication = useCallback(
+    (workspaceId: string, applicationId: string) => {
+      const list = projectApplications[workspaceId] || [];
+      const target = list.find((a) => a.id === applicationId);
+      if (!target || target.status !== 'pending') return;
+      const ts = nowTimeStr();
+
+      setProjectApplications((prev) => ({
+        ...prev,
+        [workspaceId]: (prev[workspaceId] || []).map((a) =>
+          a.id === applicationId ? { ...a, status: 'declined' } : a,
+        ),
+      }));
+
+      setAllMessages((prev) => [
+        ...prev,
+        {
+          id: `msg_dec_${Date.now()}`,
+          sessionId: workspaceId,
+          senderType: 'system',
+          senderId: 'system_market',
+          senderName: '招募队列记录',
+          senderHandle: '@MarketSync',
+          content: `已婉拒「${target.applicantName}」的申请，其余候选与公域招募保持开放。`,
+          timestamp: ts,
+        },
+      ]);
+    },
+    [projectApplications],
   );
 
   const updateProjectSettings = useCallback(
@@ -6969,6 +7518,8 @@ export function useAgentNexusStore() {
     clearCommunityTopicSeed: () => setCommunityTopicSeed(null),
     aiGroupMessages,
     publishCommunityProduct,
+    applyProductOpportunity,
+    publishExpertService,
     toggleUpvoteProduct,
     openAiGroupChat,
     sendAiGroupMessage,
@@ -7066,6 +7617,10 @@ export function useAgentNexusStore() {
     assignAgentHostNode,
     updateAgentCliConfig,
     updateProjectLifecycle,
+    projectApplications,
+    submitProjectApplication,
+    acceptProjectApplication,
+    declineProjectApplication,
     updateProjectSettings,
     updateProjectBackupArchive,
     updateProjectStageSlot,
@@ -7154,6 +7709,7 @@ export function useAgentNexusStore() {
     runAutonomousTask,
     communityEvents,
     publishCommunityEvent,
+    publishCommunityToMarket,
     toggleRegisterCommunityEvent,
     jumpToChatWithMention,
     jumpToMarketWithCategory,

@@ -30,6 +30,10 @@ import type {
   AssistantMessage,
   ChatMessage,
   CommunityOrgCategory,
+  CommunityPresenceMode,
+  CommunityRecruitRole,
+  CommunityRecruitmentConfig,
+  CommunityResourceProfile,
   CommunityZone,
   ConversationInteractionMode,
   ExpertAgent,
@@ -37,6 +41,8 @@ import type {
   HumanExpert,
   NavViewId,
   NegotiationThread,
+  ProjectLifecycleStatus,
+  ProjectRecruitmentApplication,
   ProjectWorkspace,
   TaskSessionMessage,
   TaskStatus,
@@ -72,6 +78,7 @@ interface SidebarProps {
   negotiations: NegotiationThread[];
   humanDmThreads: HumanDirectThread[];
   assistantMessages: AssistantMessage[];
+  projectApplications?: Record<string, ProjectRecruitmentApplication[]>;
   assistantPendingCount: number;
   awaitingTaskSessionCount: number;
   artifactCount: number;
@@ -101,6 +108,9 @@ interface SidebarProps {
     focusDomains: string[];
     accentColor: string;
     inviteCode?: string;
+    presenceMode?: CommunityPresenceMode;
+    resourceProfile?: CommunityResourceProfile;
+    recruitment?: CommunityRecruitmentConfig;
   }) => string;
   onOpenNewSessionLauncher: () => void;
   onSwitchConversationMode: (mode: ConversationInteractionMode) => void;
@@ -231,6 +241,7 @@ export function Sidebar({
   negotiations,
   humanDmThreads,
   assistantMessages,
+  projectApplications,
   assistantPendingCount,
   awaitingTaskSessionCount,
   artifactCount,
@@ -270,6 +281,15 @@ export function Sidebar({
   const [commVisibility, setCommVisibility] = useState<'private' | 'public'>('private');
   const [commTagline, setCommTagline] = useState('');
   const [commInviteCode, setCommInviteCode] = useState('');
+  const [commPresence, setCommPresence] = useState<CommunityPresenceMode>('hybrid');
+  const [commCity, setCommCity] = useState('上海 · 张江 / 线上协同');
+  const [commHasOffice, setCommHasOffice] = useState(true);
+  const [commTargetRoles, setCommTargetRoles] = useState<CommunityRecruitRole[]>([
+    'OPC',
+    'FDE',
+    'AIBuilder',
+  ]);
+  const [commListInMarket, setCommListInMarket] = useState(true);
 
   // Task mode (Codex / Antigravity style) filter, group, sort & new task state
   const [taskGroupBy, setTaskGroupBy] = useState<TaskGroupBy>('project');
@@ -1250,16 +1270,37 @@ export function Sidebar({
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
               if (!onCreateCollabZone || !commName.trim()) return;
+              const resolvedCity =
+                commCity.trim() || (commPresence === 'online' ? '线上分布式' : '待补充城市');
               const createdId = onCreateCollabZone({
                 name: commName.trim(),
                 shortCode: (commShortCode.trim() || commName.trim().slice(0, 2)).toUpperCase(),
                 visibility: commVisibility,
                 orgCategory: commCategory,
-                regionCulture: '中文 · 实战协同',
-                tagline: commTagline.trim() || '面向 AI 原住民的私域协作与资源共享社区。',
+                regionCulture: resolvedCity,
+                tagline: commTagline.trim() || '面向 AI 原住民的长期协作与资源共享社区。',
                 focusDomains: ['AI 协作', 'Agent 交付'],
                 accentColor: '#2563eb',
                 inviteCode: commInviteCode.trim() || undefined,
+                presenceMode: commPresence,
+                resourceProfile: {
+                  city: resolvedCity,
+                  hasOfficeSpace: commPresence !== 'online' && commHasOffice,
+                  officeNote:
+                    commPresence !== 'online' && commHasOffice
+                      ? `${resolvedCity} 固定工位与协作空间`
+                      : undefined,
+                  supportsCompanyRegistration: false,
+                },
+                recruitment: {
+                  isRecruiting: true,
+                  listedInMarket: commListInMarket,
+                  targetRoles: commTargetRoles.length > 0 ? commTargetRoles : ['OPC', 'AIBuilder'],
+                  openSlots: 8,
+                  recruitmentPitch:
+                    commTagline.trim() ||
+                    `欢迎 ${commTargetRoles.join(' / ')} 申请入驻长期共创。`,
+                },
               });
               setCommName('');
               setCommShortCode('');
@@ -1302,7 +1343,7 @@ export function Sidebar({
                     autoFocus
                     value={commName}
                     onChange={(e) => setCommName(e.target.value)}
-                    placeholder="例：出海 SaaS FDE 协作社"
+                    placeholder="例：上海张江 Agent 共创社"
                     className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600/20"
                   />
                 </div>
@@ -1313,14 +1354,45 @@ export function Sidebar({
                     maxLength={4}
                     value={commShortCode}
                     onChange={(e) => setCommShortCode(e.target.value)}
-                    placeholder="FDE"
+                    placeholder="张江"
                     className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs font-mono focus:outline-none focus:bg-white"
                   />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-700">组织形态</label>
+                  <label className="text-xs font-semibold text-slate-700">社区形态</label>
+                  <select
+                    value={commPresence}
+                    onChange={(e) => {
+                      const next = e.target.value as CommunityPresenceMode;
+                      setCommPresence(next);
+                      setCommHasOffice(next !== 'online');
+                      if (next === 'online' && commCity.includes('张江')) {
+                        setCommCity('线上分布式');
+                      }
+                    }}
+                    className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-700 focus:outline-none focus:bg-white"
+                  >
+                    <option value="online">纯线上协作</option>
+                    <option value="offline">线下实体空间</option>
+                    <option value="hybrid">线上线下混合</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">城市 / 位置</label>
+                  <input
+                    type="text"
+                    value={commCity}
+                    onChange={(e) => setCommCity(e.target.value)}
+                    placeholder="例：杭州 · 良渚 / 线上分布式"
+                    className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs focus:outline-none focus:bg-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-700">组织类型</label>
                   <select
                     value={commCategory}
                     onChange={(e) => setCommCategory(e.target.value as CommunityOrgCategory)}
@@ -1340,20 +1412,74 @@ export function Sidebar({
                     onChange={(e) => setCommVisibility(e.target.value as 'private' | 'public')}
                     className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-2.5 text-xs text-slate-700 focus:outline-none focus:bg-white"
                   >
-                    <option value="private">私域邀请 / 审批</option>
+                    <option value="private">私域邀请 / AI 评估审批</option>
                     <option value="public">公开可直接加入</option>
                   </select>
                 </div>
               </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">面向招募角色</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['OPC', 'FDE', 'AIBuilder', 'Agent 团队'] as CommunityRecruitRole[]).map(
+                    (role) => {
+                      const active = commTargetRoles.includes(role);
+                      return (
+                        <button
+                          key={role}
+                          type="button"
+                          onClick={() =>
+                            setCommTargetRoles((prev) =>
+                              prev.includes(role)
+                                ? prev.length > 1
+                                  ? prev.filter((r) => r !== role)
+                                  : prev
+                                : [...prev, role],
+                            )
+                          }
+                          className={`h-7 px-2.5 rounded-md border text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? 'border-slate-900 bg-slate-900 text-white'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {role}
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+              </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-700">社区定位（可选）</label>
+                <label className="text-xs font-semibold text-slate-700">社区定位与资源（可选）</label>
                 <input
                   type="text"
                   value={commTagline}
                   onChange={(e) => setCommTagline(e.target.value)}
-                  placeholder="一句话说明成员方向与协同主题"
+                  placeholder="一句话说明长期方向及提供的工位/算力/商机支持"
                   className="w-full h-9 bg-slate-50 border border-slate-200 rounded-lg px-3 text-xs focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600/20"
                 />
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+                {commPresence !== 'online' && (
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={commHasOffice}
+                      onChange={(e) => setCommHasOffice(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    <span>提供线下办公工位</span>
+                  </label>
+                )}
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={commListInMarket}
+                    onChange={(e) => setCommListInMarket(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  <span>同步上架服务市场「社区」</span>
+                </label>
               </div>
               {commVisibility === 'private' && (
                 <div className="space-y-1">
@@ -1622,6 +1748,21 @@ export function Sidebar({
                   activeChatChannel.type === 'group' &&
                   activeChatChannel.projectId === ws.id;
                 const wsZone = ws.sourceZoneId ? zoneMap.get(ws.sourceZoneId) : undefined;
+                const lifecycle: ProjectLifecycleStatus = ws.lifecycleStatus || 'active';
+                const pendingApps = (projectApplications?.[ws.id] || []).filter(
+                  (a) => a.status === 'pending' && a.aiAssessment?.verdict !== 'filtered',
+                ).length;
+                const statusMeta: Record<
+                  ProjectLifecycleStatus,
+                  { label: string; cls: string }
+                > = {
+                  recruiting: { label: '招募中', cls: 'text-blue-700 font-semibold' },
+                  active: { label: '实施中', cls: 'text-emerald-700 font-medium' },
+                  completed: { label: '已完结', cls: 'text-slate-500 font-medium' },
+                  archived: { label: '已归档', cls: 'text-slate-400 font-normal' },
+                };
+                const st = statusMeta[lifecycle];
+                const isMuted = lifecycle === 'archived';
                 return (
                   <button
                     key={item.key}
@@ -1635,12 +1776,16 @@ export function Sidebar({
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
-                      <div className="mt-0.5">
-                        <EntityAvatar kind="group" title="项目群" />
+                      <div className={`mt-0.5 ${isMuted ? 'opacity-60' : ''}`}>
+                        <EntityAvatar kind="group" title={`项目群 · ${st.label}`} />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-xs font-bold text-slate-900 truncate">
+                          <span
+                            className={`text-xs font-bold truncate ${
+                              isMuted ? 'text-slate-500' : 'text-slate-900'
+                            }`}
+                          >
                             {ws.name}
                           </span>
                           <span className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
@@ -1648,15 +1793,23 @@ export function Sidebar({
                           </span>
                         </div>
                         <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[11px]">
-                          <span className="text-slate-600 font-medium truncate">
-                            {wsZone ? `${wsZone.shortCode}·${wsZone.name}` : '个人项目'} ·{' '}
-                            {item.taskCount} 卡
+                          <span className="text-slate-500 truncate">
+                            <span className={st.cls}>{st.label}</span>
+                            <span className="text-slate-400">
+                              {' '}
+                              · {wsZone ? wsZone.name : '个人项目'}
+                              {lifecycle === 'recruiting' ? '' : ` · ${item.taskCount} 卡`}
+                            </span>
                           </span>
-                          {item.reviewCount > 0 && (
+                          {lifecycle === 'recruiting' && pendingApps > 0 ? (
+                            <span className="font-mono tabular-nums font-semibold text-blue-700 shrink-0">
+                              {pendingApps} 候选
+                            </span>
+                          ) : item.reviewCount > 0 && lifecycle === 'active' ? (
                             <span className="font-mono tabular-nums font-semibold text-amber-700 shrink-0">
                               {item.reviewCount} 待验证
                             </span>
-                          )}
+                          ) : null}
                         </div>
                         <p className="mt-1 text-[11px] text-slate-500 truncate">
                           {item.lastMsg

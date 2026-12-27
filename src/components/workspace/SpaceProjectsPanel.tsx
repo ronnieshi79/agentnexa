@@ -95,8 +95,9 @@ const ARTIFACT_KIND_LABEL: Record<ArtifactKind, string> = {
 };
 
 const LIFECYCLE_LABEL: Record<ProjectLifecycleStatus, string> = {
-  active: '进行中',
-  completed: '已结项',
+  recruiting: '招募中',
+  active: '实施中',
+  completed: '已完结',
   archived: '已归档',
 };
 
@@ -431,8 +432,9 @@ export function SpaceProjectsPanel({
                       aria-label="调整项目状态"
                       className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:bg-white focus:border-slate-400 focus:outline-none"
                     >
-                      <option value="active">进行中</option>
-                      <option value="completed">已结项</option>
+                      <option value="recruiting">招募中</option>
+                      <option value="active">实施中</option>
+                      <option value="completed">已完结</option>
                       <option value="archived">已归档</option>
                     </select>
                   </div>

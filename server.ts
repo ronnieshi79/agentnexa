@@ -392,7 +392,7 @@ ${events
   app.post('/api/market/review-listing', async (req, res) => {
     try {
       const { listingType = 'project', payload = {} } = req.body ?? {};
-      const validTypes = ['project', 'agent', 'product', 'event'] as const;
+      const validTypes = ['project', 'agent', 'product', 'event', 'community'] as const;
       const normalizedType = validTypes.includes(listingType) ? listingType : 'project';
 
       const ai = getGeminiClient();
@@ -401,20 +401,21 @@ ${events
         agent: '专业 Agent',
         product: 'AI 产品',
         event: '线上/线下活动',
+        community: '长期协作社区（线上/线下/混合）',
       };
 
       const prompt = `
 你是 AgentNexus 服务市场的自治 AI 审核 Agent「@市场准入评审官」。
-核心原则：服务市场不设人工运营团队，完全由你依据公开、客观、可复核的上架标准，决定每条提交是否达到上架标准。你的判断必须客观严谨，绝不迎合提交者：如果信息空洞、敷衍测试（如“测试”“123”“随便写写”）、缺少明确交付物/价值/时间地点、或存在夸大虚假引流嫌疑，必须坚决拒绝（approved=false）并给出明确修改项。
+核心原则：服务市场不设人工运营团队，完全由你依据公开、客观、可复核的上架标准，决定每条提交是否达到上架标准。你的判断必须客观严谨，绝不迎合提交者：如果信息空洞、敷衍测试（如“测试”“123”“随便写写”）、缺少明确交付物/价值/时间地点/社区资源与招募角色、或存在夸大虚假引流嫌疑，必须坚决拒绝（approved=false）并给出明确修改项。
 
 待评审提交类型：${typeLabelMap[normalizedType]} (${normalizedType})
 提交内容 JSON：
 ${JSON.stringify(payload, null, 2)}
 
 请严格按以下 4 项标准逐项打分（每项 0~25 分，满分 100 分；仅当总分 >= 75 且 4 项中无明显不达标硬伤时，approved 才为 true）：
-1. 信息完整度（名称、核心描述、关键参数如预算/周期/定价/时间地点/能力栈是否齐全具体）
-2. 价值与场景清晰度（是否说清解决什么真实问题、面向谁、预期交付物或收获是什么）
-3. 可验证与真实性（技术栈/链接/角色/能力/价格/容量是否合理可信，非占位符或敷衍文本）
+1. 信息完整度（名称、核心描述、关键参数如预算/周期/定价/时间地点/能力栈/社区形态与资源配置是否齐全具体）
+2. 价值与场景清晰度（是否说清解决什么真实问题、面向谁、预期交付物、招募角色或入驻收获是什么）
+3. 可验证与真实性（技术栈/链接/角色/能力/价格/办公地点与算力支持是否合理可信，非占位符或敷衍文本）
 4. 社区规范与反低质（无纯广告拉人、无夸大暴富话术、无明显灌水或竞价刷量行为）
 
 输出严格 JSON：

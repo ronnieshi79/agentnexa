@@ -19,6 +19,7 @@ import type {
   ProjectAgentAssignment,
   ProjectArtifact,
   ProjectLifecycleStatus,
+  ProjectRecruitmentApplication,
   ProjectStageSlot,
   ProjectTaskType,
   ProjectWorkspace,
@@ -51,6 +52,7 @@ interface UnifiedChatViewProps {
   projectPipelines: Record<string, ProjectStageSlot[]>;
   projectAgentAssignments: Record<string, ProjectAgentAssignment[]>;
   projectTaskTypes: Record<string, ProjectTaskType[]>;
+  projectApplications?: Record<string, ProjectRecruitmentApplication[]>;
   computeNodes: ComputeNode[];
   storageVolumes: StorageVolume[];
   teamExperts: TeamExpertMembership[];
@@ -149,6 +151,8 @@ interface UnifiedChatViewProps {
     options?: { prompt?: string; creatorAgentId?: string; autoSend?: boolean },
   ) => void;
   onUpdateProjectLifecycle: (projectId: string, status: ProjectLifecycleStatus) => void;
+  onAcceptProjectApplication?: (workspaceId: string, applicationId: string) => void;
+  onDeclineProjectApplication?: (workspaceId: string, applicationId: string) => void;
   onUpdateProjectBackupArchive?: (projectId: string, enabled: boolean, volumeId?: string) => void;
   onJumpToMarket: () => void;
   onJumpToCommunity?: () => void;
@@ -211,6 +215,7 @@ export function UnifiedChatView({
   projectPipelines,
   projectAgentAssignments,
   projectTaskTypes,
+  projectApplications,
   computeNodes,
   storageVolumes,
   teamExperts,
@@ -276,6 +281,8 @@ export function UnifiedChatView({
   onApplyTaskTypePresetPack,
   onStartTemplateConversation,
   onUpdateProjectLifecycle,
+  onAcceptProjectApplication,
+  onDeclineProjectApplication,
   onUpdateProjectBackupArchive,
   onJumpToMarket,
   onJumpToCommunity,
@@ -409,6 +416,9 @@ export function UnifiedChatView({
           onApplyTaskTypePresetPack={onApplyTaskTypePresetPack}
           onStartTemplateConversation={onStartTemplateConversation}
           onUpdateProjectLifecycle={onUpdateProjectLifecycle}
+          projectApplications={projectApplications?.[activeWorkspace.id] || []}
+          onAcceptProjectApplication={onAcceptProjectApplication}
+          onDeclineProjectApplication={onDeclineProjectApplication}
           onUpdateProjectBackupArchive={onUpdateProjectBackupArchive}
           onJumpToMarket={onJumpToMarket}
           onJumpToKanban={() => onJumpToKanban(activeWorkspace.id)}

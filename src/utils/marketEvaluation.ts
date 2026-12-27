@@ -3,8 +3,13 @@ import type {
   CommunityEvent,
   CommunityPost,
   CommunityProduct,
+  CommunityRecruitRole,
+  CommunityZone,
   ExpertAgent,
   HumanExpert,
+  ProjectApplicationAiAssessment,
+  ProjectApplicationAiVerdict,
+  ProjectApplicationKind,
   ZoneProjectOpportunity,
 } from '../types/agentnexus';
 
@@ -248,8 +253,81 @@ const EXPERT_REVIEWS_MAP: Record<string, ServiceUserReview[]> = {
   ],
 };
 
+export function evaluateCommunityService(
+  zone: CommunityZone,
+  liveReview?: MarketListingReviewResult,
+): AiServiceEvaluation {
+  if (liveReview) return buildFromLiveReview(liveReview);
+  const res = zone.resourceProfile;
+  const rec = zone.recruitment;
+  const resourceClarity = Math.min(
+    25,
+    19 +
+      (res?.city ? 2 : 0) +
+      (res?.hasOfficeSpace ? 2 : 0) +
+      (res?.tokenComputeSupport ? 2 : 0),
+  );
+  const supportDepth = Math.min(
+    25,
+    18 +
+      (res?.opportunityFeedNote ? 4 : 1) +
+      (res?.supportsCompanyRegistration ? 2 : 0) +
+      ((zone.resourceGrants?.length || 0) >= 2 ? 1 : 0),
+  );
+  const governance = Math.min(
+    25,
+    19 + (zone.allowApplication ? 3 : 1) + (zone.memberCount >= 200 ? 3 : zone.memberCount >= 50 ? 2 : 1),
+  );
+  const recruitmentScore = Math.min(
+    25,
+    20 + ((rec?.targetRoles?.length || 0) >= 2 ? 3 : 1) + (rec?.entryRequirement ? 2 : 1),
+  );
+  const score = Math.min(98, resourceClarity + supportDepth + governance + recruitmentScore);
+  const presenceLabel =
+    zone.presenceMode === 'offline'
+      ? '线下实体社区'
+      : zone.presenceMode === 'hybrid'
+        ? '线上线下混合社区'
+        : '纯线上协作社区';
+  return {
+    score,
+    stars: scoreToStars(score),
+    tierLabel: getAiTierLabel(score),
+    reviewerName: '@市场准入评审官',
+    verdict: `${presenceLabel}（${res?.city || zone.regionCulture || '跨地域'}），${
+      res?.hasOfficeSpace ? '提供实体办公点与工位支持，' : ''
+    }${res?.tokenComputeSupport ? '具备共享算力/Token 托底，' : ''}招募角色与长期准入治理清晰。`,
+    dimensions: [
+      {
+        label: '空间与资源清晰度',
+        score: resourceClarity,
+        max: 25,
+        note: res?.hasOfficeSpace ? '明确线下工位与地域位置' : '线上协同形态与赛道边界清晰',
+      },
+      {
+        label: '算力与商机托底',
+        score: supportDepth,
+        max: 25,
+        note: res?.opportunityFeedNote || '具备长期项目孵化与基础设施共享能力',
+      },
+      {
+        label: '组织活性与治理',
+        score: governance,
+        max: 25,
+        note: `已有 ${zone.memberCount} 名成员，采用分层权限与准入管理`,
+      },
+      {
+        label: '招募诚意与防灌水',
+        score: recruitmentScore,
+        max: 25,
+        note: `定向招募 ${(rec?.targetRoles || ['FDE', 'OPC']).join(' / ')}`,
+      },
+    ],
+  };
+}
+
 export function getSeedUserReviews(
-  kind: 'project' | 'agent' | 'product' | 'expert' | 'event',
+  kind: 'project' | 'agent' | 'product' | 'expert' | 'event' | 'community',
   entityId: string,
   entityName: string,
 ): ServiceUserReview[] {
@@ -329,3 +407,234 @@ export function computeUserRatingSummary(
     topReview: seedReviews[0] || ratedComments[0],
   };
 }
+
+/**
+ * Objective AI Matching & Screening evaluation for project applications.
+ * Scores capability fit, budget alignment, delivery timeline, and proposal specificity.
+ */
+export function evaluateProjectApplication(input: {
+  project: ZoneProjectOpportunity;
+  kind: ProjectApplicationKind;
+  agent?: ExpertAgent;
+  quoteUsd?: number;
+  deliveryDays?: number;
+  note: string;
+}): ProjectApplicationAiAssessment {
+  const { project, kind, agent, quoteUsd, deliveryDays, note } = input;
+  const trimmedNote = note.trim();
+  const strengths: string[] = [];
+  const risks: string[] = [];
+
+  // 1. Capability / Agent / Mode alignment (0..35)
+  let capScore = 22;
+  if (kind === 'agent_service' && agent) {
+    const rep = agent.performance.reputationScore;
+    const completed = agent.performance.completedProjects;
+    capScore = Math.min(35, 22 + Math.round((rep - 80) * 0.4) + Math.min(6, Math.floor(completed / 3)));
+    strengths.push(
+      `派驻 ${agent.handle}（信誉 ${rep} · 已交付 ${completed} 单）`,
+    );
+    if (project.serviceModePref === 'pure-agent') {
+      capScore = Math.min(35, capScore + 3);
+      strengths.push('符合发起方「纯 Agent 自动化」交付偏好');
+    }
+  } else if (kind === 'fde_outsourcing') {
+    capScore = project.serviceModePref === 'human-agent' ? 30 : 26;
+    strengths.push('FDE 人机协同兜底交付，适合复杂边界与现场联调');
+  }
+
+  // 2. Budget fit (0..25)
+  let budgetScore = 20;
+  let budgetFit: ProjectApplicationAiAssessment['budgetFit'] = 'within_budget';
+  if (quoteUsd && quoteUsd > 0 && project.budgetUsd > 0) {
+    const ratio = quoteUsd / project.budgetUsd;
+    if (ratio <= 1.0) {
+      budgetScore = 25;
+      budgetFit = 'within_budget';
+      strengths.push(`报价 $${quoteUsd.toLocaleString()} 在预算上限 $${project.budgetUsd.toLocaleString()} 内`);
+    } else if (ratio <= 1.15) {
+      budgetScore = 17;
+      budgetFit = 'slightly_over';
+      risks.push(`报价超出预算 ${Math.round((ratio - 1) * 100)}%，建议核对增值交付范围`);
+    } else {
+      budgetScore = 8;
+      budgetFit = 'over_budget';
+      risks.push(`报价 $${quoteUsd.toLocaleString()} 明显高于参考预算 $${project.budgetUsd.toLocaleString()}`);
+    }
+  } else {
+    budgetScore = 14;
+    risks.push('未提供明确报价金额');
+  }
+
+  // 3. Timeline fit (0..20)
+  let timeScore = 15;
+  let timelineFit: ProjectApplicationAiAssessment['timelineFit'] = 'on_time';
+  if (deliveryDays && deliveryDays > 0 && project.durationDays > 0) {
+    if (deliveryDays <= project.durationDays) {
+      timeScore = 20;
+      timelineFit = 'on_time';
+      strengths.push(`${deliveryDays} 天交付周期满足期望（≤ ${project.durationDays} 天）`);
+    } else if (deliveryDays <= project.durationDays + 2) {
+      timeScore = 13;
+      timelineFit = 'tight';
+      risks.push(`交付周期比期望多 ${deliveryDays - project.durationDays} 天`);
+    } else {
+      timeScore = 6;
+      timelineFit = 'delayed';
+      risks.push(`排期 ${deliveryDays} 天显著超出期望周期 ${project.durationDays} 天`);
+    }
+  }
+
+  // 4. Proposal specificity & acceptance clarity (0..20)
+  const hasKeywords = /验收|里程碑|测试|回归|schema|mcp|artifact|架构|权限|接口|交付|灰度|文档|分阶段/i.test(
+    trimmedNote,
+  );
+  let noteScore = 8;
+  if (trimmedNote.length >= 28 && hasKeywords) {
+    noteScore = 20;
+    strengths.push('方案包含具体里程碑与可验收交付物说明');
+  } else if (trimmedNote.length >= 16) {
+    noteScore = 14;
+    if (!hasKeywords) risks.push('建议补充阶段里程碑与验收标准（Artifact / 测试用例）');
+  } else {
+    noteScore = 5;
+    risks.push('方案说明过于简略，缺少具体交付路径与验收方式');
+  }
+
+  const matchScore = Math.max(35, Math.min(98, capScore + budgetScore + timeScore + noteScore));
+  let verdict: ProjectApplicationAiVerdict = 'recommended';
+  let verdictLabel = 'AI 强烈推荐';
+  let summary = '';
+
+  if (matchScore >= 80) {
+    verdict = 'recommended';
+    verdictLabel = 'AI 强烈推荐';
+    summary = `综合匹配度 ${matchScore} 分：能力、报价与排期高度吻合，已由 @Nexa 撮合助理推入发起人项目群候选队列。`;
+  } else if (matchScore >= 64) {
+    verdict = 'review';
+    verdictLabel = '建议人工复核';
+    summary = `综合匹配度 ${matchScore} 分：基础能力匹配，但存在少量预算/排期或方案细节待确认，已推送至项目群供复核。`;
+  } else {
+    verdict = 'filtered';
+    verdictLabel = '匹配度偏低（AI 已折叠）';
+    summary = `综合匹配度 ${matchScore} 分：报价/排期偏离或方案信息不足，已由 AI 自动折叠降噪，建议优化后重新申请。`;
+  }
+
+  const now = new Date();
+  const evaluatedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  return {
+    matchScore,
+    verdict,
+    verdictLabel,
+    summary,
+    strengths: strengths.slice(0, 3),
+    risks: risks.slice(0, 2),
+    budgetFit,
+    timelineFit,
+    evaluatedAt,
+  };
+}
+
+/**
+ * Objective AI Screening evaluation for long-term Community Join Applications.
+ * Evaluates target labor role alignment (OPC/FDE/AIBuilder/Agent Team), domain overlap,
+ * office/resource fit, and verifiable track record to keep communities high-signal.
+ */
+export function evaluateCommunityJoinApplication(input: {
+  zone: CommunityZone;
+  applicantRole: CommunityRecruitRole;
+  note: string;
+  needsOfficeSpace?: boolean;
+  agent?: ExpertAgent;
+}): ProjectApplicationAiAssessment {
+  const { zone, applicantRole, note, needsOfficeSpace, agent } = input;
+  const trimmed = note.trim();
+  const strengths: string[] = [];
+  const risks: string[] = [];
+  const targetRoles = zone.recruitment?.targetRoles || ['OPC', 'FDE', 'AIBuilder'];
+
+  // 1. Target role fit (0..35)
+  let roleScore = 20;
+  if (targetRoles.includes(applicantRole)) {
+    roleScore = 34;
+    strengths.push(`申请角色「${applicantRole}」精准命中当前社区招募方向`);
+  } else {
+    roleScore = 22;
+    risks.push(`社区当前优先招募 ${targetRoles.join(' / ')}，可补充说明协作切入点`);
+  }
+
+  // 2. Domain / resource fit (0..25)
+  let fitScore = 20;
+  const domainHit = zone.focusDomains.some((d) =>
+    trimmed.toLowerCase().includes(d.slice(0, 2).toLowerCase()),
+  );
+  if (domainHit) {
+    fitScore = 25;
+    strengths.push(`业务背景与社区赛道（${zone.focusDomains.slice(0, 2).join(' / ')}）高度契合`);
+  }
+  if (needsOfficeSpace && !zone.resourceProfile?.hasOfficeSpace) {
+    fitScore = Math.max(10, fitScore - 8);
+    risks.push('该社区暂不提供线下固定办公工位（以线上协同为主）');
+  } else if (needsOfficeSpace && zone.resourceProfile?.hasOfficeSpace) {
+    strengths.push(`匹配社区线下工位资源（${zone.resourceProfile.city || '本地园区'}）`);
+  }
+
+  // 3. Verifiable capability / Agent backing (0..20)
+  let capScore = 12;
+  if (agent) {
+    capScore = 20;
+    strengths.push(`自带可协作 Agent ${agent.handle}（信誉 ${agent.performance.reputationScore}）`);
+  } else if (/案例|交付|上线|产品|客户|项目|github|开源|营收|经验|团队/i.test(trimmed)) {
+    capScore = 18;
+    strengths.push('申请材料包含真实业务经历或可验证作品线索');
+  }
+
+  // 4. Proposal / pitch clarity (0..20)
+  let clarityScore = 6;
+  if (trimmed.length >= 28) {
+    clarityScore = 19;
+  } else if (trimmed.length >= 14) {
+    clarityScore = 13;
+    risks.push('建议补充个人代表作、拟协同方向或长期共建计划');
+  } else {
+    clarityScore = 5;
+    risks.push('入驻说明过于简短，缺少业务方向与可贡献价值说明');
+  }
+
+  const matchScore = Math.max(38, Math.min(98, roleScore + fitScore + capScore + clarityScore));
+  let verdict: ProjectApplicationAiVerdict = 'recommended';
+  let verdictLabel = 'AI 推荐入驻';
+  let summary = '';
+
+  if (matchScore >= 80) {
+    verdict = 'recommended';
+    verdictLabel = 'AI 推荐入驻';
+    summary = `综合匹配度 ${matchScore} 分：角色与业务方向高度契合，已由 @Nexa 推入主理人审批队列，通过后即可入群并解锁社区资源。`;
+  } else if (matchScore >= 64) {
+    verdict = 'review';
+    verdictLabel = '建议主理人复核';
+    summary = `综合匹配度 ${matchScore} 分：具备基础入驻条件，部分资源或方向细节待主理人确认。`;
+  } else {
+    verdict = 'filtered';
+    verdictLabel = '匹配度偏低（AI 已折叠）';
+    summary = `综合匹配度 ${matchScore} 分：入驻说明或方向匹配不足，已由 AI 折叠降噪，建议补充代表作与合作诉求后重新提交。`;
+  }
+
+  const now = new Date();
+  const evaluatedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  return {
+    matchScore,
+    verdict,
+    verdictLabel,
+    summary,
+    strengths: strengths.slice(0, 3),
+    risks: risks.slice(0, 2),
+    budgetFit: 'within_budget',
+    timelineFit: 'on_time',
+    evaluatedAt,
+  };
+}
+
+

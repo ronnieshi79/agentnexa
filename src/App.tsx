@@ -77,28 +77,50 @@ export default function App() {
     }
 
     if (store.activeView === 'community') {
-      const marketTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
-        market_projects: '项目',
-        market_agents: 'Agents',
-        market_products: '产品',
-        market_fde: 'FDE',
-        market_events: '活动',
+      const oppTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
+        market_opp_project: '项目',
+        market_opp_community: '社区',
+        market_opp_product: '产品',
+        market_opp_event: '活动',
       };
-      const marketLabel = marketTabLabels[store.activeCommunityTab];
-      if (marketLabel) {
+      const srvTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
+        market_srv_agents: 'Agents',
+        market_srv_aibuilder: 'AIBuilder',
+        market_srv_opc: 'OPC',
+        market_srv_fde: 'FDE',
+      };
+      const oppLabel = oppTabLabels[store.activeCommunityTab];
+      if (oppLabel) {
         return [
           {
             label: '发现',
             onClick: () => store.setActiveCommunityTab('social_all'),
           },
           {
-            label: '服务市场',
+            label: '市场 · 机会',
             onClick:
-              store.activeCommunityTab !== 'market_projects'
-                ? () => store.setActiveCommunityTab('market_projects')
+              store.activeCommunityTab !== 'market_opp_project'
+                ? () => store.setActiveCommunityTab('market_opp_project')
                 : undefined,
           },
-          { label: marketLabel },
+          { label: oppLabel },
+        ];
+      }
+      const srvLabel = srvTabLabels[store.activeCommunityTab];
+      if (srvLabel) {
+        return [
+          {
+            label: '发现',
+            onClick: () => store.setActiveCommunityTab('social_all'),
+          },
+          {
+            label: '市场 · 服务',
+            onClick:
+              store.activeCommunityTab !== 'market_srv_agents'
+                ? () => store.setActiveCommunityTab('market_srv_agents')
+                : undefined,
+          },
+          { label: srvLabel },
         ];
       }
 
@@ -149,15 +171,17 @@ export default function App() {
       store.workspaces.map((w) => {
         const taskCnt = store.allTasks.filter((t) => t.sessionId === w.id).length;
         const statusLabel =
-          w.lifecycleStatus === 'completed'
-            ? '已完结'
-            : w.lifecycleStatus === 'archived'
-              ? '已归档'
-              : '进行中';
+          w.lifecycleStatus === 'recruiting'
+            ? '招募中'
+            : w.lifecycleStatus === 'completed'
+              ? '已完结'
+              : w.lifecycleStatus === 'archived'
+                ? '已归档'
+                : '实施中';
         return {
           id: w.id,
           label: w.name,
-          hint: `${taskCnt} 卡`,
+          hint: w.lifecycleStatus === 'recruiting' ? '招募中' : `${taskCnt} 卡`,
           statusLabel,
         };
       }),
@@ -213,6 +237,7 @@ export default function App() {
         negotiations={store.negotiations}
         humanDmThreads={store.humanDmThreads}
         assistantMessages={store.assistantMessages}
+        projectApplications={store.projectApplications}
         assistantPendingCount={store.assistantPendingCount}
         awaitingTaskSessionCount={store.awaitingTaskSessionCount}
         artifactCount={totalArtifactCount}
@@ -255,7 +280,9 @@ export default function App() {
                 className="inline-flex items-center gap-1 h-7 px-3 rounded-md bg-slate-900 hover:bg-slate-800 text-[11.5px] font-semibold text-white whitespace-nowrap cursor-pointer transition-colors"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>发布服务</span>
+                <span>
+                  {store.activeCommunityTab.startsWith('market_srv_') ? '上架服务' : '发布机会'}
+                </span>
               </button>
             ) : undefined
           }
@@ -353,6 +380,9 @@ export default function App() {
               onApplyTaskTypePresetPack={store.applyTaskTypePresetPack}
               onStartTemplateConversation={store.startTemplateConversation}
               onUpdateProjectLifecycle={store.updateProjectLifecycle}
+              projectApplications={store.projectApplications}
+              onAcceptProjectApplication={store.acceptProjectApplication}
+              onDeclineProjectApplication={store.declineProjectApplication}
               onUpdateProjectBackupArchive={store.updateProjectBackupArchive}
               onJumpToMarket={() => store.openCommunityService()}
               onJumpToCommunity={() => store.openCommunityDiscover()}
@@ -539,6 +569,8 @@ export default function App() {
               openSubmitSignal={marketSubmitSignal}
               onCreatePost={store.createCommunityPost}
               onPublishProduct={store.publishCommunityProduct}
+              onApplyProductOpportunity={store.applyProductOpportunity}
+              onPublishExpertService={store.publishExpertService}
               onToggleUpvoteProduct={store.toggleUpvoteProduct}
               onTogglePinPost={store.togglePinPost}
               onToggleLikePost={store.toggleLikePost}
@@ -546,7 +578,10 @@ export default function App() {
               onAddPostComment={store.addPostComment}
               onPublishZoneProject={store.publishZoneProject}
               onClaimZoneProject={store.claimZoneProject}
+              onSubmitProjectApplication={store.submitProjectApplication}
+              onOpenProjectChat={store.selectSession}
               onPublishEvent={store.publishCommunityEvent}
+              onPublishCommunityToMarket={store.publishCommunityToMarket}
               onToggleRegisterEvent={store.toggleRegisterCommunityEvent}
               onToggleFeatureProject={store.toggleFeatureProjectInMarket}
               onToggleFeatureEvent={store.toggleFeatureEventInMarket}

@@ -401,6 +401,12 @@ export function PlatformAssistantPane({
                             </div>
                             <div className="text-[11px] text-indigo-700 truncate">
                               申请：{app.zoneName}
+                              {app.applicantRole && (
+                                <span className="text-slate-500"> · 角色 {app.applicantRole}</span>
+                              )}
+                              {app.needsOfficeSpace && (
+                                <span className="text-emerald-700"> · 需工位</span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -408,6 +414,37 @@ export function PlatformAssistantPane({
                           {app.createdAt}
                         </span>
                       </div>
+
+                      {app.aiAssessment && (
+                        <div className="ml-[34px] rounded-md border border-slate-200/80 bg-white px-2.5 py-1.5 space-y-0.5 text-[10.5px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`font-semibold ${
+                                app.aiAssessment.verdict === 'recommended'
+                                  ? 'text-emerald-700'
+                                  : app.aiAssessment.verdict === 'filtered'
+                                    ? 'text-amber-700'
+                                    : 'text-blue-700'
+                              }`}
+                            >
+                              {app.aiAssessment.verdictLabel}
+                            </span>
+                            <span className="font-mono tabular-nums font-bold text-slate-900">
+                              AI 匹配 {app.aiAssessment.matchScore} 分
+                            </span>
+                          </div>
+                          {app.aiAssessment.strengths[0] && (
+                            <div className="text-slate-600 truncate">
+                              • {app.aiAssessment.strengths[0]}
+                            </div>
+                          )}
+                          {app.aiAssessment.risks[0] && (
+                            <div className="text-amber-700 truncate">
+                              ! {app.aiAssessment.risks[0]}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2 pl-[34px]">
                         {app.note}

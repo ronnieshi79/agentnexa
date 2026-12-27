@@ -8,17 +8,21 @@ import {
   type KeyboardEvent,
 } from 'react';
 import {
+  Archive,
   AtSign,
+  Check,
   FileCode2,
   FolderKanban,
   Lock,
   MessageSquareCode,
   MoreHorizontal,
   Paperclip,
+  Play,
   RotateCcw,
   Send,
   Shapes,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
 import type { CreateArtifactInput, CreateWorkCardInput } from '../../hooks/useAgentNexusStore';
@@ -35,6 +39,7 @@ import type {
   ProjectAgentAssignment,
   ProjectArtifact,
   ProjectLifecycleStatus,
+  ProjectRecruitmentApplication,
   ProjectStageSlot,
   ProjectTaskType,
   ProjectWorkspace,
@@ -132,6 +137,9 @@ interface GroupChatViewProps {
     options?: { prompt?: string; creatorAgentId?: string; autoSend?: boolean },
   ) => void;
   onUpdateProjectLifecycle?: (projectId: string, status: ProjectLifecycleStatus) => void;
+  projectApplications?: ProjectRecruitmentApplication[];
+  onAcceptProjectApplication?: (workspaceId: string, applicationId: string) => void;
+  onDeclineProjectApplication?: (workspaceId: string, applicationId: string) => void;
   onUpdateProjectBackupArchive?: (projectId: string, enabled: boolean, volumeId?: string) => void;
   onJumpToMarket: () => void;
   onJumpToKanban: () => void;
@@ -207,6 +215,9 @@ export function GroupChatView({
   onApplyTaskTypePresetPack,
   onStartTemplateConversation,
   onUpdateProjectLifecycle,
+  projectApplications = [],
+  onAcceptProjectApplication,
+  onDeclineProjectApplication,
   onUpdateProjectBackupArchive,
   onJumpToMarket,
   onJumpToTeam,
@@ -216,8 +227,25 @@ export function GroupChatView({
     () => (allAgents && allAgents.length > 0 ? allAgents : hiredAgents),
     [allAgents, hiredAgents],
   );
-  const isReadOnly =
-    workspace.lifecycleStatus === 'completed' || workspace.lifecycleStatus === 'archived';
+  const lifecycleStatus: ProjectLifecycleStatus = workspace.lifecycleStatus || 'active';
+  const isRecruiting = lifecycleStatus === 'recruiting';
+  const isReadOnly = lifecycleStatus === 'completed' || lifecycleStatus === 'archived';
+  const pendingApplications = useMemo(
+    () => projectApplications.filter((a) => a.status === 'pending'),
+    [projectApplications],
+  );
+  const aiPassedApplications = useMemo(
+    () =>
+      pendingApplications
+        .filter((a) => a.aiAssessment?.verdict !== 'filtered')
+        .sort((a, b) => (b.aiAssessment?.matchScore ?? 80) - (a.aiAssessment?.matchScore ?? 80)),
+    [pendingApplications],
+  );
+  const aiFilteredApplications = useMemo(
+    () => pendingApplications.filter((a) => a.aiAssessment?.verdict === 'filtered'),
+    [pendingApplications],
+  );
+  const [showFilteredApps, setShowFilteredApps] = useState(false);
   const [draft, setDraft] = useState('');
   const [rightOpen, setRightOpen] = useState(true);
   const [rightTab, setRightTab] = useState<'tasks' | 'artifacts' | 'members'>('tasks');
@@ -252,6 +280,7 @@ export function GroupChatView({
     setArtifactExtractSourceMsg(null);
     setPreviewArtifact(null);
     setPendingAttachment(null);
+    setShowFilteredApps(false);
   }, [workspace.id, workspace.name]);
 
   const lastKanbanSignalRef = useRef(groupKanbanOpenSignal);
@@ -437,6 +466,26 @@ export function GroupChatView({
     ? `${linkedZone.typeLabel}：${linkedZone.name}`
     : '个人私有项目';
 
+  const headerTagText =
+    lifecycleStatus === 'recruiting'
+      ? `招募中 · ${spaceOwnershipLabel} · 预算 $${workspace.budgetCapUsd.toLocaleString()} · ${aiPassedApplications.length} 位 AI 优选候选`
+      : lifecycleStatus === 'completed'
+        ? `已完结 · ${spaceOwnershipLabel} · ${tasks.length} 任务卡`
+        : lifecycleStatus === 'archived'
+          ? `已归档 · ${spaceOwnershipLabel}`
+          : `实施中 · ${spaceOwnershipLabel} · ${hiredAgents.length} 专家 · ${tasks.length} 任务卡`;
+
+  const headerTagClass =
+    lifecycleStatus === 'recruiting'
+      ? 'text-blue-700'
+      : lifecycleStatus === 'completed'
+        ? 'text-slate-600'
+        : lifecycleStatus === 'archived'
+          ? 'text-slate-500'
+          : linkedZone?.kind === 'private'
+            ? 'text-indigo-700'
+            : 'text-emerald-700';
+
   return (
     <div className="h-full flex min-h-0 bg-white relative">
       {/* Main Center Project Group Chat Column */}
@@ -449,11 +498,13 @@ export function GroupChatView({
             </div>
           }
           title={workspace.name}
-          tag={`项目群 · ${spaceOwnershipLabel} · ${hiredAgents.length} 专家 · ${tasks.length} 任务卡`}
-          tagClassName={linkedZone?.kind === 'private' ? 'text-indigo-700' : 'text-blue-700'}
+          tag={headerTagText}
+          tagClassName={headerTagClass}
           subtitle={workspace.goal}
           panelOpen={rightOpen && !settingsOpen}
-          panelToggleLabel={`进行中 (${inProgressTasks.length})`}
+          panelToggleLabel={
+            isRecruiting ? `AI 候选 (${aiPassedApplications.length})` : `进行中 (${inProgressTasks.length})`
+          }
           onTogglePanel={() => {
             if (settingsOpen) {
               setSettingsOpen(false);
@@ -466,7 +517,7 @@ export function GroupChatView({
             <button
               type="button"
               onClick={() => setSettingsOpen((v) => !v)}
-              title="群聊设置（加人 · 项目看板 · 任务编排）"
+              title="群聊设置（加人 · 生命周期 · 项目看板 · 任务编排）"
               aria-label="群聊设置"
               className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 settingsOpen
@@ -479,26 +530,206 @@ export function GroupChatView({
           }
         />
 
+        {/* In-Channel AI-Screened Recruitment Candidate Queue (Active when lifecycleStatus === 'recruiting') */}
+        {isRecruiting && (
+          <div className="shrink-0 border-b border-blue-100 bg-blue-50/40 px-4 sm:px-8 py-3">
+            <div className="max-w-3xl mx-auto space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                  <span className="font-bold text-slate-900 shrink-0">AI 撮合初筛候选</span>
+                  <span className="text-slate-500 truncate">
+                    {aiPassedApplications.length > 0
+                      ? `@Nexa 已评估通过 ${aiPassedApplications.length} 位候选（未录用前不入群）`
+                      : '已同步至公域服务市场，由 @Nexa 自动初筛承接申请后呈报本群'}
+                  </span>
+                </div>
+                {onUpdateProjectLifecycle && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateProjectLifecycle(workspace.id, 'active')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer shrink-0"
+                  >
+                    <Play className="w-3 h-3 text-emerald-600" />
+                    <span>结束招募 · 直接实施</span>
+                  </button>
+                )}
+              </div>
+
+              {aiPassedApplications.length > 0 && (
+                <div className="space-y-2 max-h-60 overflow-y-auto clean-scroll">
+                  {aiPassedApplications.map((app) => {
+                    const ai = app.aiAssessment;
+                    return (
+                      <div
+                        key={app.id}
+                        className="rounded-lg border border-blue-200/80 bg-white px-3 py-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                            <span className="font-bold text-slate-900">{app.applicantName}</span>
+                            <span className="text-[11px] font-medium text-blue-700">
+                              {app.applicantRole}
+                            </span>
+                            {app.agentHandle && (
+                              <span className="text-[11px] font-mono text-slate-500">
+                                {app.agentHandle}
+                              </span>
+                            )}
+                            {app.quoteUsd !== undefined && (
+                              <span className="text-[11px] font-mono font-semibold text-slate-800">
+                                ${app.quoteUsd.toLocaleString()}
+                                {app.deliveryDays ? ` / ${app.deliveryDays}天` : ''}
+                              </span>
+                            )}
+                            {ai && (
+                              <span
+                                className={`text-[11px] font-mono font-semibold ${
+                                  ai.verdict === 'recommended'
+                                    ? 'text-emerald-700'
+                                    : 'text-amber-700'
+                                }`}
+                              >
+                                AI 匹配 {ai.matchScore} 分 · {ai.verdictLabel}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11.5px] text-slate-600 leading-relaxed line-clamp-2">
+                            {app.note}
+                          </p>
+                          {ai && (ai.strengths.length > 0 || ai.risks.length > 0) && (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] pt-0.5">
+                              {ai.strengths[0] && (
+                                <span className="text-emerald-700">✓ {ai.strengths[0]}</span>
+                              )}
+                              {ai.risks[0] && (
+                                <span className="text-amber-700">! {ai.risks[0]}</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0 sm:pt-0.5">
+                          {onAcceptProjectApplication && (
+                            <button
+                              type="button"
+                              onClick={() => onAcceptProjectApplication(workspace.id, app.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>录用并拉入群实施</span>
+                            </button>
+                          )}
+                          {onDeclineProjectApplication && (
+                            <button
+                              type="button"
+                              onClick={() => onDeclineProjectApplication(workspace.id, app.id)}
+                              className="px-2 py-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-[11px] font-medium text-slate-600 cursor-pointer whitespace-nowrap"
+                            >
+                              婉拒
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {aiFilteredApplications.length > 0 && (
+                <div className="space-y-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowFilteredApps((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    <Users className="w-3 h-3" />
+                    <span>
+                      {showFilteredApps
+                        ? `收起 AI 已折叠的低匹配申请 (${aiFilteredApplications.length})`
+                        : `查看 AI 已折叠的低匹配申请 (${aiFilteredApplications.length}) · 避免误筛可人工复核`}
+                    </span>
+                  </button>
+                  {showFilteredApps && (
+                    <div className="space-y-1.5">
+                      {aiFilteredApplications.map((app) => (
+                        <div
+                          key={app.id}
+                          className="rounded-lg border border-slate-200/80 bg-white/80 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11.5px]"
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                              <span className="font-semibold text-slate-700">{app.applicantName}</span>
+                              {app.quoteUsd !== undefined && (
+                                <span className="font-mono text-slate-500">
+                                  ${app.quoteUsd.toLocaleString()}
+                                  {app.deliveryDays ? ` / ${app.deliveryDays}天` : ''}
+                                </span>
+                              )}
+                              {app.aiAssessment && (
+                                <span className="font-mono font-semibold text-amber-700">
+                                  AI {app.aiAssessment.matchScore} 分 · 已折叠
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 line-clamp-1">{app.note}</p>
+                            {app.aiAssessment?.risks[0] && (
+                              <div className="text-[11px] text-amber-700">
+                                拦截原因：{app.aiAssessment.risks.join('；')}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {onAcceptProjectApplication && (
+                              <button
+                                type="button"
+                                onClick={() => onAcceptProjectApplication(workspace.id, app.id)}
+                                className="px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                              >
+                                仍要录用
+                              </button>
+                            )}
+                            {onDeclineProjectApplication && (
+                              <button
+                                type="button"
+                                onClick={() => onDeclineProjectApplication(workspace.id, app.id)}
+                                className="px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-[11px] text-slate-500 cursor-pointer whitespace-nowrap"
+                              >
+                                移除
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Chat Viewport Container (hosts Floating Pinned Top Kanban Widget + Message Stream + Composer) */}
         <div className="flex-1 min-h-0 flex flex-col relative overflow-hidden">
-          <ProjectKanbanWidget
-            workspace={workspace}
-            tasks={tasks}
-            taskSessions={taskSessions}
-            agents={resolvedAgents}
-            assignments={assignments}
-            pipelineSlots={pipelineSlots}
-            taskTypes={taskTypes}
-            executingTaskId={executingTaskId}
-            pinned={kanbanPinned}
-            expanded={kanbanExpanded}
-            onToggleExpanded={() => setKanbanExpanded((v) => !v)}
-            onCloseExpanded={() => setKanbanExpanded(false)}
-            onOpenTaskSession={onOpenTaskSession}
-            onRunTask={onRunTask}
-            onApproveTask={onApproveTask}
-            onUpdateTaskStatus={onUpdateTaskStatus}
-          />
+          {!isRecruiting && (
+            <ProjectKanbanWidget
+              workspace={workspace}
+              tasks={tasks}
+              taskSessions={taskSessions}
+              agents={resolvedAgents}
+              assignments={assignments}
+              pipelineSlots={pipelineSlots}
+              taskTypes={taskTypes}
+              executingTaskId={executingTaskId}
+              pinned={kanbanPinned}
+              expanded={kanbanExpanded}
+              onToggleExpanded={() => setKanbanExpanded((v) => !v)}
+              onCloseExpanded={() => setKanbanExpanded(false)}
+              onOpenTaskSession={onOpenTaskSession}
+              onRunTask={onRunTask}
+              onApproveTask={onApproveTask}
+              onUpdateTaskStatus={onUpdateTaskStatus}
+            />
+          )}
 
           {/* Chat Message Stream */}
           <div className="flex-1 overflow-y-auto clean-scroll px-4 sm:px-8 py-5 bg-white">
@@ -664,19 +895,31 @@ export function GroupChatView({
                 <span className="inline-flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>
-                    该项目已{workspace.lifecycleStatus === 'completed' ? '结项完成' : '归档'}，群聊派单与任务审批已锁定。
+                    该项目已{lifecycleStatus === 'completed' ? '结项完结' : '归档'}，群聊派单与任务审批已锁定。
                   </span>
                 </span>
-                {onReactivateProject && (
-                  <button
-                    type="button"
-                    onClick={() => onReactivateProject(workspace.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer whitespace-nowrap"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>重新激活项目</span>
-                  </button>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {lifecycleStatus === 'completed' && onUpdateProjectLifecycle && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdateProjectLifecycle(workspace.id, 'archived')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      <Archive className="w-3 h-3" />
+                      <span>归档项目</span>
+                    </button>
+                  )}
+                  {onReactivateProject && (
+                    <button
+                      type="button"
+                      onClick={() => onReactivateProject(workspace.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>重新激活项目</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 

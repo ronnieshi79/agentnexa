@@ -314,19 +314,13 @@ export function CommunityDiscoverView({
   const [eventPriceCny, setEventPriceCny] = useState(199);
   const [eventCapacity, setEventCapacity] = useState(30);
   const [eventAgendaText, setEventAgendaText] = useState('');
-  // Expert Agent publish field
-  const [selectedPublishAgentId, setSelectedPublishAgentId] = useState<string>(
-    privateAgents[0]?.id || '',
-  );
-
   const openComposer = (mode: CommunityPostType = 'discussion', draftText?: string) => {
-    setComposerMode(mode);
-    setComposerPin(mode === 'announcement');
+    const allowedMode: CommunityPostType =
+      mode === 'service_promo' || mode === 'agn_recommend' ? 'discussion' : mode;
+    setComposerMode(allowedMode);
+    setComposerPin(allowedMode === 'announcement');
     if (draftText) {
       setPostBody(draftText);
-    }
-    if (mode === 'agn_recommend' && !selectedPublishAgentId && privateAgents[0]?.id) {
-      setSelectedPublishAgentId(privateAgents[0].id);
     }
     setIsComposerOpen(true);
   };
@@ -441,7 +435,11 @@ export function CommunityDiscoverView({
   const zonePosts = useMemo(
     () =>
       unifiedPublicMode
-        ? communityPosts
+        ? communityPosts.filter(
+            (p) =>
+              p.type !== 'agn_recommend' &&
+              !(p.type === 'service_promo' && !p.linkedCommunityId),
+          )
         : communityPosts.filter((p) => p.zoneId === activeCommunity.id),
     [activeCommunity.id, communityPosts, unifiedPublicMode],
   );
@@ -741,17 +739,6 @@ export function CommunityDiscoverView({
       }
       setProductTagline('');
       setProductUrl('');
-    } else if (composerMode === 'service_promo') {
-      if (!postBody.trim() && !postTitle.trim()) return;
-      onCreatePost({
-        zoneId: productLinkedZoneId || 'zone_public',
-        type: 'service_promo',
-        title: postTitle.trim() || postBody.trim().slice(0, 32),
-        content: postBody.trim() || postTitle.trim(),
-        tags: ['FDE/AIBuilder 服务', '项目承接'],
-        creatorTags: ['AIBuilder', 'FDE 专家'],
-        linkedExpertId: 'human_me',
-      });
     } else if (composerMode === 'project') {
       if (!postBody.trim() && !postTitle.trim()) return;
       const roles = projRoles
@@ -795,17 +782,17 @@ export function CommunityDiscoverView({
       }
     } else {
       if (!postBody.trim() && !postTitle.trim()) return;
+      const safeType: Exclude<CommunityPostType, 'project'> =
+        composerMode === 'service_promo' || composerMode === 'agn_recommend'
+          ? 'discussion'
+          : composerMode;
       onCreatePost({
         zoneId: unifiedPublicMode ? productLinkedZoneId || 'zone_public' : activeCommunity.id,
-        type: composerMode,
+        type: safeType,
         title: postTitle.trim() || postBody.trim().slice(0, 32),
         content: postBody.trim() || postTitle.trim(),
         pinned: canManagePrincipal && composerPin,
         pinnedBy: canManagePrincipal && composerPin ? activeCommunity.principalName : undefined,
-        linkedAgentId:
-          composerMode === 'agn_recommend' && selectedPublishAgentId
-            ? selectedPublishAgentId
-            : undefined,
       });
     }
 
@@ -978,10 +965,8 @@ export function CommunityDiscoverView({
                               ]
                             : [
                                 { id: 'all', label: '全部' },
-                                { id: 'product', label: '产品' },
-                                { id: 'service_promo', label: 'FDE/服务' },
-                                { id: 'agn_recommend', label: 'Agents' },
                                 { id: 'project', label: '项目' },
+                                { id: 'product', label: '产品' },
                                 { id: 'event', label: '活动' },
                                 { id: 'discussion', label: '讨论' },
                               ]
@@ -1165,7 +1150,7 @@ export function CommunityDiscoverView({
                           }
                         : linkedAgent
                           ? {
-                              section: 'agent' as ServiceMarketSection,
+                              section: 'agents' as ServiceMarketSection,
                               aiEval: evaluateAgentService(linkedAgent),
                             }
                           : linkedProduct
@@ -1175,7 +1160,7 @@ export function CommunityDiscoverView({
                               }
                             : linkedExpert
                               ? {
-                                  section: 'expert' as ServiceMarketSection,
+                                  section: linkedExpert.principalType as ServiceMarketSection,
                                   aiEval: evaluateExpertService(linkedExpert),
                                 }
                               : linkedEv
@@ -2162,16 +2147,12 @@ export function CommunityDiscoverView({
           <>
             <span className="text-[11px] text-slate-500">
               {composerMode === 'product'
-                ? '发布后将在广场「产品」流与「服务市场」曝光，由 AI 评审官自动核验与撮合'
-                : composerMode === 'service_promo'
-                  ? '发布后将在「FDE/服务」流曝光，附带私域 AI 社区引流入口'
-                  : composerMode === 'project'
-                    ? '发布后将在「项目」流与「服务市场」曝光，支持成员认领并建项目群'
-                    : composerMode === 'event'
-                      ? '发布后将在「活动」分类与「服务市场」曝光并开放成员在线报名'
-                      : composerMode === 'agn_recommend' && selectedPublishAgentId
-                        ? '发布后将在「Agents」流与「服务市场」曝光，支持直接咨询合作'
-                        : '发布后支持广场用户赞同、收藏与评论互动'}
+                ? '发布后将在「交流动态」与「市场 · 机会 → 产品」同步曝光，招募共创/分销/体验伙伴'
+                : composerMode === 'project'
+                  ? '发布后将在「交流动态」与「市场 · 机会 → 项目」同步曝光，并自动建立招募中项目群'
+                  : composerMode === 'event'
+                    ? '发布后将在「活动」分类与「市场 · 机会 → 活动」曝光并开放成员在线报名'
+                    : '发布后支持广场用户赞同、收藏与评论互动'}
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -2194,30 +2175,42 @@ export function CommunityDiscoverView({
         }
       >
         <div className="space-y-3.5">
-              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
-                {(
-                  [
-                    { id: 'discussion', label: '讨论' },
-                    { id: 'product', label: '产品推广' },
-                    { id: 'service_promo', label: 'FDE/服务' },
-                    { id: 'agn_recommend', label: 'Agents' },
-                    { id: 'project', label: '项目招募' },
-                    { id: 'event', label: '活动' },
-                  ] as const
-                ).map((tab) => (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  {(
+                    [
+                      { id: 'discussion', label: '讨论' },
+                      { id: 'project', label: '项目招募' },
+                      { id: 'product', label: '产品推广' },
+                      { id: 'event', label: '活动' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setComposerMode(tab.id)}
+                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                        composerMode === tab.id
+                          ? 'bg-white text-slate-900 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                {onJumpToMarketSection && (
                   <button
-                    key={tab.id}
                     type="button"
-                    onClick={() => setComposerMode(tab.id)}
-                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                      composerMode === tab.id
-                        ? 'bg-white text-slate-900 shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
+                    onClick={() => {
+                      setIsComposerOpen(false);
+                      onJumpToMarketSection('agents');
+                    }}
+                    className="text-[11px] font-medium text-blue-700 hover:underline cursor-pointer"
                   >
-                    {tab.label}
+                    上架 Agents / 个人服务 → 市场 · 服务
                   </button>
-                ))}
+                )}
               </div>
 
               <div>
@@ -2236,15 +2229,11 @@ export function CommunityDiscoverView({
                     placeholder={
                       composerMode === 'product'
                         ? '如：FlowCanvas AI 2.0'
-                        : composerMode === 'service_promo'
-                          ? '如：【FDE 服务】12月开放 2 个多 Agent 架构落地与交付档期'
-                          : composerMode === 'project'
-                            ? '项目标题：如「寻全栈与设计创客 72h 共创开源 Agent 评测工具」'
-                            : composerMode === 'event'
-                              ? '活动标题：如「杭州 OPC 主理人商业交付实战工作坊」'
-                              : composerMode === 'agn_recommend'
-                                ? 'Agent 标题：如「发布自建 Claude Code 全栈研发特工，支持按周租赁」'
-                                : '在广场发起讨论、实战复盘或行业观察'
+                        : composerMode === 'project'
+                          ? '项目标题：如「寻全栈与设计创客 72h 共创开源 Agent 评测工具」'
+                          : composerMode === 'event'
+                            ? '活动标题：如「杭州 OPC 主理人商业交付实战工作坊」'
+                            : '在广场发起讨论、实战复盘或行业观察'
                     }
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                   />
@@ -2465,40 +2454,6 @@ export function CommunityDiscoverView({
                 </div>
               )}
 
-              {composerMode === 'agn_recommend' && (
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    关联上架到「广场 · 服务市场」的 Agent
-                  </label>
-                  <select
-                    value={selectedPublishAgentId}
-                    onChange={(e) => setSelectedPublishAgentId(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-xs text-slate-900"
-                  >
-                    <option value="">不关联具体节点（仅文字分享）</option>
-                    {privateAgents.length > 0 && (
-                      <optgroup label="我的自建 Agent（同步曝光至服务市场）">
-                        {privateAgents.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {displayEntityName(a.handle)} · {a.runtimeAgent} ({a.defaultModel})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    <optgroup label="已有可协作 Agent">
-                      {allAgents
-                        .filter((a) => a.ownership === 'marketplace')
-                        .slice(0, 12)
-                        .map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {displayEntityName(a.handle)} · {a.runtimeAgent}
-                          </option>
-                        ))}
-                    </optgroup>
-                  </select>
-                </div>
-              )}
-
               <div>
                 <label className="block text-[11px] font-medium text-slate-600 mb-1">
                   {composerMode === 'project'
@@ -2513,14 +2468,12 @@ export function CommunityDiscoverView({
                   onChange={(e) => setPostBody(e.target.value)}
                   placeholder={
                     composerMode === 'project'
-                      ? '补充项目背景、交付范围与协作分工（发布后自动进入「项目」并同步建立项目群聊）...'
+                      ? '补充项目背景、交付范围与协作分工（发布后自动进入「市场 · 机会 → 项目」并建立招募项目群）...'
                       : composerMode === 'event'
-                        ? '介绍活动亮点、分享内容与适合人群（发布后自动同步至「活动」与「全部动态」，开放成员报名）...'
-                        : composerMode === 'agn_recommend'
-                          ? '介绍该 Agent 的擅长场景、实测案例与协作方式（关联后将同步进入广场「服务市场」接受 AI 准入与撮合）...'
-                          : composerMode === 'announcement'
-                            ? '撰写广场动态或活动通知...'
-                            : '写下你的技术实践、商业洞察、想法或踩坑复盘...'
+                        ? '介绍活动亮点、分享内容与适合人群（发布后自动同步至「活动」与「市场 · 机会 → 活动」，开放成员报名）...'
+                        : composerMode === 'announcement'
+                          ? '撰写广场动态或活动通知...'
+                          : '写下你的技术实践、商业洞察、想法或踩坑复盘...'
                   }
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 resize-none"
                 />

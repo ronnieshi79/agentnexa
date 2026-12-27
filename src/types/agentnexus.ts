@@ -6,18 +6,26 @@ export type CommunityHubTab =
   | 'social_mine'
   | 'social_favorites'
   | 'social_comments'
-  | 'market_projects'
-  | 'market_agents'
-  | 'market_products'
-  | 'market_fde'
-  | 'market_events';
+  | 'market_opp_project'
+  | 'market_opp_community'
+  | 'market_opp_product'
+  | 'market_opp_event'
+  | 'market_srv_agents'
+  | 'market_srv_aibuilder'
+  | 'market_srv_opc'
+  | 'market_srv_fde';
+
+export type ServiceMarketMode = 'opportunities' | 'services';
 
 export type ServiceMarketSection =
   | 'project'
-  | 'agent'
+  | 'community'
   | 'product'
-  | 'expert'
-  | 'event';
+  | 'event'
+  | 'agents'
+  | 'aibuilder'
+  | 'opc'
+  | 'fde';
 
 export type CommunityOverlayMode = 'manage' | 'discover';
 
@@ -121,7 +129,21 @@ export interface HumanExpert {
   specialties: string[];
   /** Creator identity tags in the unified public AI community (e.g. AI 媒体 / 社群主理 / FDE / AIBuilder / OPC) */
   creatorTags?: string[];
+  /** Optional pricing / availability metadata when listed directly in 市场 · 服务 */
+  referenceRateLabel?: string;
+  availabilityLabel?: string;
+  listedInMarket?: boolean;
   isCurrentUser?: boolean;
+}
+
+export interface PublishExpertServiceInput {
+  principalType: PrincipalRoleType;
+  title: string;
+  outsourcingDomain: string;
+  specialties: string[];
+  referenceRateLabel?: string;
+  availabilityLabel?: string;
+  bio: string;
 }
 
 /** AI-native lightweight community organization categories (more open & flat than enterprise hierarchies) */
@@ -173,6 +195,37 @@ export interface SpaceMember {
   joinedAt: string;
 }
 
+export type CommunityPresenceMode = 'online' | 'offline' | 'hybrid';
+
+export type CommunityRecruitRole = 'OPC' | 'FDE' | 'AIBuilder' | 'Agent 团队';
+
+export interface CommunityResourceProfile {
+  /** City / industrial park / remote coverage */
+  city?: string;
+  /** Whether physical office space / workstations are available */
+  hasOfficeSpace: boolean;
+  /** Office / workstation note (e.g. free or low-rent desks, demo room) */
+  officeNote?: string;
+  /** Whether workstation company registration is supported (common in Shanghai/Hangzhou OPC hubs) */
+  supportsCompanyRegistration?: boolean;
+  /** Shared compute nodes / Token subsidies / storage support */
+  tokenComputeSupport?: string;
+  /** Ongoing real client opportunity list / order flow */
+  opportunityFeedNote?: string;
+  /** Optional perk labels (e.g. 工位注册, 算力券补贴, 人才公寓) */
+  policyPerks?: string[];
+}
+
+export interface CommunityRecruitmentConfig {
+  isRecruiting: boolean;
+  listedInMarket: boolean;
+  /** Target labor / talent roles this community recruits (OPC, FDE, AIBuilder, Agent teams) */
+  targetRoles: CommunityRecruitRole[];
+  openSlots?: number;
+  recruitmentPitch: string;
+  entryRequirement?: string;
+}
+
 export interface CommunityZone {
   id: string;
   name: string;
@@ -180,6 +233,12 @@ export interface CommunityZone {
   kind: ZoneKind;
   /** AI-native collaboration organization category */
   orgCategory: CommunityOrgCategory;
+  /** Presence form: pure online, physical offline space, or hybrid */
+  presenceMode?: CommunityPresenceMode;
+  /** Structured resource offering (location, office space, compute/token, opportunities) */
+  resourceProfile?: CommunityResourceProfile;
+  /** Long-term community recruitment & Service Market listing config */
+  recruitment?: CommunityRecruitmentConfig;
   typeLabel: string;
   tagline: string;
   focusDomains: string[];
@@ -261,6 +320,8 @@ export interface SpaceJoinApplication {
   zoneName: string;
   applicantName: string;
   applicantTitle: string;
+  applicantRole?: CommunityRecruitRole;
+  needsOfficeSpace?: boolean;
   humanExpertId?: string;
   avatarInitials: string;
   avatarAccent: string;
@@ -268,6 +329,7 @@ export interface SpaceJoinApplication {
   note: string;
   createdAt: string;
   status: 'pending' | 'approved' | 'rejected';
+  aiAssessment?: ProjectApplicationAiAssessment;
 }
 
 export interface AgentNexusAccount {
@@ -500,7 +562,40 @@ export interface ChatMessage {
 
 export type ProjectRole = 'leading' | 'participating';
 
-export type ProjectLifecycleStatus = 'active' | 'completed' | 'archived';
+export type ProjectLifecycleStatus = 'recruiting' | 'active' | 'completed' | 'archived';
+
+export type ProjectApplicationKind = 'agent_service' | 'fde_outsourcing' | 'consult';
+
+export type ProjectApplicationAiVerdict = 'recommended' | 'review' | 'filtered';
+
+export interface ProjectApplicationAiAssessment {
+  matchScore: number;
+  verdict: ProjectApplicationAiVerdict;
+  verdictLabel: string;
+  summary: string;
+  strengths: string[];
+  risks: string[];
+  budgetFit: 'within_budget' | 'slightly_over' | 'over_budget';
+  timelineFit: 'on_time' | 'tight' | 'delayed';
+  evaluatedAt: string;
+}
+
+export interface ProjectRecruitmentApplication {
+  id: string;
+  projectId: string;
+  workspaceId: string;
+  applicantName: string;
+  applicantRole: string;
+  kind: ProjectApplicationKind;
+  agentId?: string;
+  agentHandle?: string;
+  quoteUsd?: number;
+  deliveryDays?: number;
+  note: string;
+  timestamp: string;
+  status: 'pending' | 'accepted' | 'declined';
+  aiAssessment?: ProjectApplicationAiAssessment;
+}
 
 export type NodeOsType = 'win11' | 'linux' | 'macos';
 export type ComputeNodeOrigin = 'private' | 'cloud';
@@ -671,6 +766,8 @@ export interface ProjectWorkspace {
   backupStorageVolumeId?: string;
   /** Optional community zone this project is associated with or published to */
   sourceZoneId?: string;
+  /** Optional linked public ZoneProjectOpportunity ID when opened via recruitment */
+  linkedOpportunityId?: string;
   workspaceTier: '加密持久化工作区 (50GB)' | '24h 临时沙箱';
   /** Overall project budget ceiling (USD) */
   budgetCapUsd: number;
@@ -717,6 +814,12 @@ export type CommunityProductCategory =
   | 'vertical_ai'
   | 'open_source';
 
+export type ProductRecruitMode =
+  | 'co_builder'
+  | 'distributor'
+  | 'beta_tester'
+  | 'crowdfunding';
+
 export interface CommunityProduct {
   id: string;
   name: string;
@@ -732,6 +835,11 @@ export interface CommunityProduct {
   /** Optional private AI 社群 operated by the creator for public-to-private funnel */
   sourceZoneId?: string;
   highlights: string[];
+  /** Opportunity recruitment attributes in 市场 · 机会 → 产品 */
+  recruitModes?: ProductRecruitMode[];
+  recruitReward?: string;
+  recruitSlots?: number;
+  appliedByMe?: boolean;
   upvotes: number;
   upvotedByMe?: boolean;
   createdAt: string;
@@ -747,6 +855,9 @@ export interface PublishCommunityProductInput {
   sourceZoneId?: string;
   highlights?: string[];
   creatorTags?: string[];
+  recruitModes?: ProductRecruitMode[];
+  recruitReward?: string;
+  recruitSlots?: number;
 }
 
 export type SponsoredSlotKind =
@@ -889,6 +1000,8 @@ export interface CommunityPost {
   linkedProductId?: string;
   /** Present when this feed post promotes an FDE / AIBuilder personal service */
   linkedExpertId?: string;
+  /** Present when this feed post recruits members for a Community listed in Service Market -> 社区 */
+  linkedCommunityId?: string;
   /** Creator identity tags for public community filtering (e.g. AI 媒体 / 社群主理 / FDE / AIBuilder / OPC) */
   creatorTags?: string[];
   /** Optional region or domain tag for public community filtering */

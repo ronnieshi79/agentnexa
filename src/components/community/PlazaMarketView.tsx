@@ -5,11 +5,14 @@ import {
   ArrowUpRight,
   Bot,
   Briefcase,
+  Building2,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
+  Cpu,
   ExternalLink,
   FileText,
+  Globe,
   Loader2,
   MapPin,
   MessageSquare,
@@ -20,6 +23,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserCheck,
+  Users,
   X,
   XCircle,
 } from 'lucide-react';
@@ -35,22 +39,36 @@ import type {
   CommunityEvent,
   CommunityEventFormat,
   CommunityPost,
+  CommunityPresenceMode,
   CommunityProduct,
   CommunityProductCategory,
+  CommunityRecruitRole,
+  CommunityRecruitmentConfig,
+  CommunityResourceProfile,
+  CommunityZone,
   ExpertAgent,
   HumanExpert,
+  PrincipalRoleType,
+  ProductRecruitMode,
+  ProjectApplicationAiAssessment,
+  ProjectApplicationKind,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
+  PublishExpertServiceInput,
   ServiceMarketSection,
   ServiceMode,
+  SpaceJoinApplication,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
 import {
   computeUserRatingSummary,
   evaluateAgentService,
+  evaluateCommunityJoinApplication,
+  evaluateCommunityService,
   evaluateEventService,
   evaluateExpertService,
   evaluateProductService,
+  evaluateProjectApplication,
   evaluateProjectService,
   getSeedUserReviews,
 } from '../../utils/marketEvaluation';
@@ -65,7 +83,7 @@ import {
 } from './MarketCardFooter';
 
 export interface MarketPostInteractionTarget {
-  kind: 'project' | 'agent' | 'product' | 'expert' | 'event';
+  kind: 'project' | 'agent' | 'product' | 'expert' | 'event' | 'community';
   entityId: string;
   title: string;
   summary: string;
@@ -81,8 +99,13 @@ interface PlazaMarketViewProps {
   humanExperts: HumanExpert[];
   projects: ZoneProjectOpportunity[];
   events: CommunityEvent[];
+  zones?: CommunityZone[];
+  joinedZoneIds?: string[];
+  spaceApplications?: SpaceJoinApplication[];
   onToggleUpvoteProduct: (productId: string) => void;
   onPublishProduct: (input: PublishCommunityProductInput) => string;
+  onApplyProductOpportunity?: (productId: string, mode: ProductRecruitMode, note: string) => void;
+  onPublishExpertService?: (input: PublishExpertServiceInput) => string;
   onPublishZoneProject: (input: {
     zoneId: string;
     title: string;
@@ -93,7 +116,38 @@ interface PlazaMarketViewProps {
     serviceModePref?: 'any' | ServiceMode;
   }) => string;
   onClaimZoneProject: (oppId: string) => string;
+  onSubmitProjectApplication?: (input: {
+    projectId: string;
+    kind: ProjectApplicationKind;
+    applicantName?: string;
+    applicantRole?: string;
+    agentId?: string;
+    agentHandle?: string;
+    quoteUsd?: number;
+    deliveryDays?: number;
+    note: string;
+    aiAssessment?: ProjectApplicationAiAssessment;
+  }) => string;
+  onOpenProjectChat?: (projectId: string) => void;
   onPublishEvent: (input: PublishCommunityEventInput) => string;
+  onPublishCommunityToMarket?: (input: {
+    zoneId: string;
+    presenceMode: CommunityPresenceMode;
+    resourceProfile: CommunityResourceProfile;
+    recruitment: CommunityRecruitmentConfig;
+    tagline?: string;
+  }) => void;
+  onApplyToJoinZone?: (
+    zoneId: string,
+    note: string,
+    options?: {
+      applicantRole?: CommunityRecruitRole;
+      needsOfficeSpace?: boolean;
+      agentId?: string;
+      aiAssessment?: ProjectApplicationAiAssessment;
+    },
+  ) => void;
+  onEnterAiGroupChat?: (zoneId: string) => void;
   onToggleRegisterEvent: (eventId: string, note?: string) => void;
   onListAgentInMarket: (agentId: string, note: string) => void;
   onStartNegotiation: (agentId: string) => void;
@@ -146,11 +200,35 @@ const MATCH_TYPE_LABELS: Record<PlazaMatchItemType, string> = {
 };
 
 const LISTING_TYPE_LABELS: Record<MarketListingReviewType, string> = {
-  project: '项目外包 / Agent 招募',
+  project: '项目招募',
   agent: '专业 Agent',
-  product: 'AI 产品',
-  event: '活动',
+  expert: '个人服务（AIBuilder / OPC / FDE）',
+  product: '产品合作招募',
+  event: '活动招募',
+  community: '社区入驻招募',
 };
+
+const PRODUCT_RECRUIT_MODE_LABELS: Record<ProductRecruitMode, string> = {
+  co_builder: '共创研发',
+  distributor: '分销推广',
+  beta_tester: '种子体验',
+  crowdfunding: '早期众筹',
+};
+
+const PRODUCT_RECRUIT_MODES: ProductRecruitMode[] = [
+  'co_builder',
+  'distributor',
+  'beta_tester',
+  'crowdfunding',
+];
+
+const PRESENCE_MODE_LABELS: Record<CommunityPresenceMode, string> = {
+  online: '纯线上',
+  offline: '线下实体',
+  hybrid: '线上线下混合',
+};
+
+const COMMUNITY_RECRUIT_ROLES: CommunityRecruitRole[] = ['OPC', 'FDE', 'AIBuilder', 'Agent 团队'];
 
 function getProjectIntentMeta(pref: 'any' | ServiceMode): {
   label: string;
@@ -160,20 +238,20 @@ function getProjectIntentMeta(pref: 'any' | ServiceMode): {
   if (pref === 'pure-agent') {
     return {
       label: 'Agent 招募',
-      applyBtnLabel: '申请 Agent 服务',
+      applyBtnLabel: '向 AI 助理申请派驻',
       accentCls: 'text-indigo-700',
     };
   }
   if (pref === 'human-agent') {
     return {
       label: '项目外包',
-      applyBtnLabel: '申请承接 / 派驻 Agent',
+      applyBtnLabel: '向 AI 助理申请承接',
       accentCls: 'text-emerald-700',
     };
   }
   return {
     label: '项目外包 / Agent 招募',
-    applyBtnLabel: '申请承接 / Agent 服务',
+    applyBtnLabel: '向 AI 助理申请撮合',
     accentCls: 'text-blue-700',
   };
 }
@@ -191,7 +269,7 @@ const SECTION_META: Record<
   ServiceMarketSection,
   {
     title: string;
-    subtitle: string;
+    mode: 'opportunities' | 'services';
     defaultListingType: MarketListingReviewType;
     searchPlaceholder: string;
     icon: typeof Rocket;
@@ -199,38 +277,59 @@ const SECTION_META: Record<
 > = {
   project: {
     title: '项目',
-    subtitle: '开放协作与外包需求，需明确交付范围、预算与周期，经 AI 评审官验证后自动上架。',
+    mode: 'opportunities',
     defaultListingType: 'project',
-    searchPlaceholder: '搜索项目或输入需求让 AI 撮合（例：出海 SaaS 支付与 webhook 对接）...',
+    searchPlaceholder: '输入你的擅长方向或自有 Agent，让 AI 经纪人筛选最匹配的外包与招募项目...',
     icon: Rocket,
   },
-  agent: {
-    title: 'Agents',
-    subtitle: '可按项目签约交付的异构专业 Agent，由 AI 评审官核验能力边界与交付场景后自动上架。',
-    defaultListingType: 'agent',
-    searchPlaceholder: '搜索 Agent 或描述任务（例：PR Review、契约测试、前端切图）...',
-    icon: Bot,
+  community: {
+    title: '社区',
+    mode: 'opportunities',
+    defaultListingType: 'community',
+    searchPlaceholder: '搜索城市、工位/注册支持或招募角色，让 AI 经纪人匹配适合入驻的长期社区...',
+    icon: Building2,
   },
   product: {
     title: '产品',
-    subtitle: 'AI 原住民构建的工具、开源项目与垂直应用，由 AI 评审官校验产品定位与可验证信息后自动上架。',
+    mode: 'opportunities',
     defaultListingType: 'product',
-    searchPlaceholder: '搜索 AI 产品、工具或输入使用场景...',
+    searchPlaceholder: '搜索产品共创、分销分成、种子体验或早鸟众筹合作机会...',
     icon: Package,
-  },
-  expert: {
-    title: 'FDE',
-    subtitle: '基于真实项目交付记录与信誉分自然呈现的 FDE、AIBuilder 与 OPC 独立专家。',
-    defaultListingType: 'project',
-    searchPlaceholder: '搜索 FDE 擅长领域（例：Agent 架构、企业私有部署、出海增长）...',
-    icon: Briefcase,
   },
   event: {
     title: '活动',
-    subtitle: '面向 AI 原住民的技术拆解、实战工作坊与线下交流，需具备清晰议程与时间地点，由 AI 自动审核上架。',
+    mode: 'opportunities',
     defaultListingType: 'event',
-    searchPlaceholder: '搜索活动主题、城市或工作坊...',
+    searchPlaceholder: '搜索实战工作坊、技术拆解、嘉宾招募或同城线下交流活动...',
     icon: CalendarDays,
+  },
+  agents: {
+    title: 'Agents',
+    mode: 'services',
+    defaultListingType: 'agent',
+    searchPlaceholder: '输入任务目标与预算（如 PR 审计、接口联调、前端重构），让 AI 选型匹配的 Agent...',
+    icon: Bot,
+  },
+  aibuilder: {
+    title: 'AIBuilder',
+    mode: 'services',
+    defaultListingType: 'expert',
+    searchPlaceholder: '输入产品原型或 MVP 交付目标，让 AI 架构师匹配合适的 AIBuilder...',
+    icon: Cpu,
+  },
+  opc: {
+    title: 'OPC',
+    mode: 'services',
+    defaultListingType: 'expert',
+    searchPlaceholder: '输入出海增长、全栈独立交付或一人公司协作目标，让 AI 撮合合适的 OPC...',
+    icon: Sparkles,
+  },
+  fde: {
+    title: 'FDE',
+    mode: 'services',
+    defaultListingType: 'expert',
+    searchPlaceholder: '输入企业落地、私有部署或复杂 Agent 架构需求，让 AI 撮合实战型 FDE...',
+    icon: Briefcase,
   },
 };
 
@@ -343,6 +442,20 @@ function evaluateLocalListingRubric(
     if (startTime.length >= 4) verifiability += 6;
     if (location.length >= 2) verifiability += 5;
     if (agenda.length >= 1 || body.length >= 16) verifiability += 6;
+  } else if (listingType === 'expert') {
+    const specs = Array.isArray(payload.specialties) ? payload.specialties : [];
+    const rate = String(payload.referenceRateLabel || '').trim();
+    if (specs.length >= 1) verifiability += 6;
+    if (rate.length >= 2) verifiability += 5;
+    if (body.length >= 16) verifiability += 6;
+  } else if (listingType === 'community') {
+    const roles = Array.isArray(payload.targetRoles) ? payload.targetRoles : [];
+    const city = String(payload.city || '').trim();
+    const compute = String(payload.computeSupportNote || '').trim();
+    const opp = String(payload.opportunityFeedNote || '').trim();
+    if (roles.length >= 1) verifiability += 6;
+    if (city.length >= 2 || payload.presenceMode === 'online') verifiability += 5;
+    if (compute.length >= 4 || opp.length >= 4 || Boolean(payload.hasOfficeSpace)) verifiability += 6;
   }
 
   // 3. 领域相关性 (0-25)
@@ -370,14 +483,18 @@ function evaluateLocalListingRubric(
       score: verifiability,
       note:
         verifiability >= 16
-          ? '包含可核验的交付参数、链接或执行边界。'
+          ? '包含可核验的交付参数、资源配置、链接或执行边界。'
           : listingType === 'project'
             ? '请明确预算（≥$100）、周期、交付物与所需角色。'
             : listingType === 'product'
               ? '建议补充可访问的产品链接（https://）及核心功能亮点。'
               : listingType === 'event'
                 ? '请补充具体举办时间、地点/线上地址与议程要点。'
-                : '请补充 Agent 的具体擅长场景、交付产物或协作边界。',
+                : listingType === 'community'
+                  ? '请明确招募角色（OPC/FDE/AIBuilder）、所在城市及工位/算力/商机等可核验资源。'
+                  : listingType === 'expert'
+                    ? '请补充个人专长标签、参考报价/交付周期及真实交付案例说明。'
+                    : '请补充 Agent 的具体擅长场景、交付产物或协作边界。',
     },
     {
       criterion: '领域相关性',
@@ -583,11 +700,21 @@ export function PlazaMarketView({
   humanExperts,
   projects,
   events,
+  zones = [],
+  joinedZoneIds = [],
+  spaceApplications = [],
   onToggleUpvoteProduct,
   onPublishProduct,
+  onApplyProductOpportunity,
+  onPublishExpertService,
   onPublishZoneProject,
   onClaimZoneProject,
+  onSubmitProjectApplication,
+  onOpenProjectChat,
   onPublishEvent,
+  onPublishCommunityToMarket,
+  onApplyToJoinZone,
+  onEnterAiGroupChat,
   onToggleRegisterEvent,
   onListAgentInMarket,
   onStartNegotiation,
@@ -604,6 +731,7 @@ export function PlazaMarketView({
 }: PlazaMarketViewProps) {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [sortMode, setSortMode] = useState<MarketSortMode>('ai_score');
+  const [presenceFilter, setPresenceFilter] = useState<'all' | CommunityPresenceMode>('all');
   const [matching, setMatching] = useState(false);
   const [matchResult, setMatchResult] = useState<PlazaMarketMatchResult | null>(null);
 
@@ -663,6 +791,9 @@ export function PlazaMarketView({
   const [applyNote, setApplyNote] = useState('');
   const [consultNote, setConsultNote] = useState('');
   const [projectActionDone, setProjectActionDone] = useState(false);
+  const [evaluatingApplication, setEvaluatingApplication] = useState(false);
+  const [applicationAiResult, setApplicationAiResult] =
+    useState<ProjectApplicationAiAssessment | null>(null);
   const [projectEngagementLog, setProjectEngagementLog] = useState<
     Record<
       string,
@@ -678,7 +809,7 @@ export function PlazaMarketView({
   const [selectedAgentId, setSelectedAgentId] = useState(candidateAgents[0]?.id || '');
   const [agentPitchNote, setAgentPitchNote] = useState('');
 
-  // Product form
+  // Product opportunity form
   const [prodName, setProdName] = useState('');
   const [prodTagline, setProdTagline] = useState('');
   const [prodSummary, setProdSummary] = useState('');
@@ -686,6 +817,33 @@ export function PlazaMarketView({
   const [prodPricing, setProdPricing] = useState<'开源免费' | 'Freemium' | '商业订阅'>('Freemium');
   const [prodUrl, setProdUrl] = useState('');
   const [prodHighlights, setProdHighlights] = useState('');
+  const [prodRecruitModes, setProdRecruitModes] = useState<ProductRecruitMode[]>([
+    'co_builder',
+    'distributor',
+  ]);
+  const [prodRecruitReward, setProdRecruitReward] = useState(
+    '分销 30% 分成 · 共创署名 + 种子用户终身 Pro 权益',
+  );
+  const [prodRecruitSlots, setProdRecruitSlots] = useState('12');
+
+  // Personal Expert Service form (市场 · 服务 → AIBuilder / OPC / FDE)
+  const [expRole, setExpRole] = useState<PrincipalRoleType>('fde');
+  const [expTitle, setExpTitle] = useState('');
+  const [expDomain, setExpDomain] = useState('');
+  const [expSpecialties, setExpSpecialties] = useState('多 Agent 编排, 全栈交付, 企业私域部署');
+  const [expRate, setExpRate] = useState('$1,800 - $4,500 / 项目');
+  const [expAvailability, setExpAvailability] = useState('本周起可承接 1 个项目');
+  const [expBio, setExpBio] = useState('');
+
+  // Product Opportunity Action Modal state (Consult / Apply Cooperation)
+  const [productActionModal, setProductActionModal] = useState<{
+    productId: string;
+    mode: 'apply' | 'consult';
+  } | null>(null);
+  const [prodApplyMode, setProdApplyMode] = useState<ProductRecruitMode>('co_builder');
+  const [prodApplyNote, setProdApplyNote] = useState('');
+  const [prodConsultNote, setProdConsultNote] = useState('');
+  const [prodActionDone, setProdActionDone] = useState(false);
 
   // Event form
   const [evTitle, setEvTitle] = useState('');
@@ -696,6 +854,49 @@ export function PlazaMarketView({
   const [evCapacity, setEvCapacity] = useState('80');
   const [evSummary, setEvSummary] = useState('');
   const [evAgenda, setEvAgenda] = useState('');
+
+  // Community listing form (for Submit-for-AI-Review Modal)
+  const managedPrivateZones = useMemo(
+    () =>
+      zones.filter(
+        (z) =>
+          z.kind === 'private' &&
+          !z.comingSoon &&
+          (z.isCurrentUserPrincipal || z.createdByMe || joinedZoneIds.includes(z.id)),
+      ),
+    [joinedZoneIds, zones],
+  );
+  const [commZoneId, setCommZoneId] = useState(managedPrivateZones[0]?.id || '');
+  const [commPresence, setCommPresence] = useState<CommunityPresenceMode>('hybrid');
+  const [commCity, setCommCity] = useState('上海 · 张江 / 线上分布式');
+  const [commHasOffice, setCommHasOffice] = useState(true);
+  const [commOfficeNote, setCommOfficeNote] = useState('提供共享工位、路演空间与每周实战共创日');
+  const [commSupportsReg, setCommSupportsReg] = useState(false);
+  const [commComputeNote, setCommComputeNote] = useState('成员共享 API Token 池与沙箱测试节点');
+  const [commOpportunityNote, setCommOpportunityNote] = useState('持续派发企业 Agent 外包与出海产品合作单');
+  const [commTargetRoles, setCommTargetRoles] = useState<CommunityRecruitRole[]>(['OPC', 'FDE', 'AIBuilder']);
+  const [commOpenSlots, setCommOpenSlots] = useState('8');
+  const [commPitch, setCommPitch] = useState('');
+
+  // Community Consult / AI Join Application Modal state
+  const [communityActionModal, setCommunityActionModal] = useState<{
+    zoneId: string;
+    mode: 'apply' | 'consult';
+  } | null>(null);
+  const [commApplyRole, setCommApplyRole] = useState<CommunityRecruitRole>('OPC');
+  const [commNeedsOffice, setCommNeedsOffice] = useState(false);
+  const [commApplyAgentId, setCommApplyAgentId] = useState('');
+  const [commApplyNote, setCommApplyNote] = useState('');
+  const [commConsultNote, setCommConsultNote] = useState('');
+  const [commActionDone, setCommActionDone] = useState(false);
+  const [evaluatingCommApp, setEvaluatingCommApp] = useState(false);
+  const [commAiResult, setCommAiResult] = useState<ProjectApplicationAiAssessment | null>(null);
+
+  useEffect(() => {
+    if (!managedPrivateZones.some((z) => z.id === commZoneId) && managedPrivateZones[0]) {
+      setCommZoneId(managedPrivateZones[0].id);
+    }
+  }, [commZoneId, managedPrivateZones]);
 
   // Keep selectedAgentId valid when candidate list changes
   useEffect(() => {
@@ -710,7 +911,10 @@ export function PlazaMarketView({
   }, [activeSection]);
 
   const listedAgents = useMemo(() => agents.filter((a) => a.isListedInMarket), [agents]);
-  const fdeExperts = useMemo(() => humanExperts.filter((h) => !h.isCurrentUser), [humanExperts]);
+  const fdeExperts = useMemo(
+    () => humanExperts.filter((h) => !h.isCurrentUser || Boolean(h.listedInMarket)),
+    [humanExperts],
+  );
 
   const normalizedQuery = searchKeyword.trim().toLowerCase();
 
@@ -759,11 +963,34 @@ export function PlazaMarketView({
     );
   }, [events, normalizedQuery]);
 
+  const listedCommunities = useMemo(
+    () =>
+      zones.filter(
+        (z) => z.kind === 'private' && !z.comingSoon && Boolean(z.recruitment?.listedInMarket),
+      ),
+    [zones],
+  );
+
+  const filteredCommunities = useMemo(() => {
+    return listedCommunities.filter((z) => {
+      const mode: CommunityPresenceMode = z.presenceMode || 'online';
+      if (presenceFilter !== 'all' && mode !== presenceFilter) return false;
+      if (!normalizedQuery) return true;
+      const haystack = `${z.name} ${z.tagline} ${z.regionCulture} ${z.focusDomains.join(' ')} ${
+        z.resourceProfile?.city || ''
+      } ${z.resourceProfile?.officeNote || ''} ${z.resourceProfile?.tokenComputeSupport || ''} ${
+        z.resourceProfile?.opportunityFeedNote || ''
+      } ${(z.recruitment?.targetRoles || []).join(' ')} ${z.recruitment?.recruitmentPitch || ''}`;
+      return haystack.toLowerCase().includes(normalizedQuery);
+    });
+  }, [listedCommunities, normalizedQuery, presenceFilter]);
+
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const agentMap = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents]);
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const expertMap = useMemo(() => new Map(humanExperts.map((h) => [h.id, h])), [humanExperts]);
   const eventMap = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
+  const zoneMap = useMemo(() => new Map(zones.map((z) => [z.id, z])), [zones]);
 
   // Synchronized lookup maps linking Service Market entities to their origin 交流动态 CommunityPost
   const {
@@ -772,12 +999,14 @@ export function PlazaMarketView({
     postByProductId,
     postByExpertId,
     postByEventId,
+    postByCommunityId,
   } = useMemo(() => {
     const byProject = new Map<string, CommunityPost>();
     const byAgent = new Map<string, CommunityPost>();
     const byProduct = new Map<string, CommunityPost>();
     const byExpert = new Map<string, CommunityPost>();
     const byEvent = new Map<string, CommunityPost>();
+    const byCommunity = new Map<string, CommunityPost>();
     for (const post of communityPosts) {
       if (post.linkedProjectId && !byProject.has(post.linkedProjectId)) {
         byProject.set(post.linkedProjectId, post);
@@ -794,6 +1023,9 @@ export function PlazaMarketView({
       if (post.linkedEventId && !byEvent.has(post.linkedEventId)) {
         byEvent.set(post.linkedEventId, post);
       }
+      if (post.linkedCommunityId && !byCommunity.has(post.linkedCommunityId)) {
+        byCommunity.set(post.linkedCommunityId, post);
+      }
     }
     return {
       postByProjectId: byProject,
@@ -801,6 +1033,7 @@ export function PlazaMarketView({
       postByProductId: byProduct,
       postByExpertId: byExpert,
       postByEventId: byEvent,
+      postByCommunityId: byCommunity,
     };
   }, [communityPosts]);
 
@@ -953,25 +1186,89 @@ export function PlazaMarketView({
     });
   }, [filteredEvents, sortMode, itemAiReviews, postByEventId]);
 
+  const sortedCommunities = useMemo(() => {
+    if (sortMode === 'latest') return filteredCommunities;
+    return [...filteredCommunities].sort((a, b) => {
+      const aEval = evaluateCommunityService(a, itemAiReviews[a.id]);
+      const bEval = evaluateCommunityService(b, itemAiReviews[b.id]);
+      const aPost = postByCommunityId.get(a.id);
+      const bPost = postByCommunityId.get(b.id);
+      const aRate = computeUserRatingSummary(getSeedUserReviews('community', a.id, a.name), aPost);
+      const bRate = computeUserRatingSummary(getSeedUserReviews('community', b.id, b.name), bPost);
+      if (sortMode === 'user_rating') {
+        if (bRate.avgRating !== aRate.avgRating) return bRate.avgRating - aRate.avgRating;
+        if (bRate.reviewCount !== aRate.reviewCount) return bRate.reviewCount - aRate.reviewCount;
+        return bEval.score - aEval.score;
+      }
+      if (sortMode === 'engagement') {
+        const aScore = getPostEngagement(aPost) + a.memberCount;
+        const bScore = getPostEngagement(bPost) + b.memberCount;
+        if (bScore !== aScore) return bScore - aScore;
+        return bEval.score - aEval.score;
+      }
+      if (bEval.score !== aEval.score) return bEval.score - aEval.score;
+      return bRate.avgRating - aRate.avgRating;
+    });
+  }, [filteredCommunities, itemAiReviews, postByCommunityId, sortMode]);
+
+  const aibuilderExperts = useMemo(
+    () => sortedExperts.filter((e) => e.principalType === 'aibuilder'),
+    [sortedExperts],
+  );
+  const opcExperts = useMemo(
+    () => sortedExperts.filter((e) => e.principalType === 'opc'),
+    [sortedExperts],
+  );
+  const fdeOnlyExperts = useMemo(
+    () => sortedExperts.filter((e) => e.principalType === 'fde'),
+    [sortedExperts],
+  );
+
+  const visibleExperts = useMemo(() => {
+    if (activeSection === 'aibuilder') return aibuilderExperts;
+    if (activeSection === 'opc') return opcExperts;
+    if (activeSection === 'fde') return fdeOnlyExperts;
+    return sortedExperts;
+  }, [activeSection, aibuilderExperts, fdeOnlyExperts, opcExperts, sortedExperts]);
+
+  const isServiceMode = sectionMeta.mode === 'services';
+
   const activeSectionCount =
     activeSection === 'project'
       ? sortedProjects.length
-      : activeSection === 'agent'
-        ? sortedAgents.length
+      : activeSection === 'community'
+        ? sortedCommunities.length
         : activeSection === 'product'
           ? sortedProducts.length
-          : activeSection === 'expert'
-            ? sortedExperts.length
-            : sortedEvents.length;
+          : activeSection === 'event'
+            ? sortedEvents.length
+            : activeSection === 'agents'
+              ? sortedAgents.length
+              : visibleExperts.length;
 
   const openSubmitModal = (preset?: MarketListingReviewType) => {
-    setListingType(preset || sectionMeta.defaultListingType);
+    const nextType = preset || sectionMeta.defaultListingType;
+    setListingType(nextType);
+    if (activeSection === 'aibuilder' || activeSection === 'opc' || activeSection === 'fde') {
+      setExpRole(activeSection);
+    }
     setReviewResult(null);
     setPublishedSuccess(false);
     setSubmitOpen(true);
   };
 
-  const matchScope: PlazaMatchItemType = activeSection;
+  const matchScope: 'all' | PlazaMatchItemType =
+    activeSection === 'project'
+      ? 'project'
+      : activeSection === 'product'
+        ? 'product'
+        : activeSection === 'event'
+          ? 'event'
+          : activeSection === 'agents'
+            ? 'agent'
+            : activeSection === 'aibuilder' || activeSection === 'opc' || activeSection === 'fde'
+              ? 'expert'
+              : 'all';
 
   const handleAiMatch = async (e?: FormEvent) => {
     if (e) e.preventDefault();
@@ -1070,6 +1367,21 @@ export function PlazaMarketView({
         projectPriceUsd: target?.projectPriceUsd || 0,
         note: agentPitchNote.trim(),
       };
+    } else if (listingType === 'expert') {
+      const specs = expSpecialties
+        .split(/[,，、/]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      titleForLog = expTitle.trim() || `${PRINCIPAL_ROLE_META[expRole].shortLabel} 服务`;
+      payload = {
+        principalType: expRole,
+        title: expTitle.trim(),
+        summary: expBio.trim() || expDomain.trim(),
+        outsourcingDomain: expDomain.trim(),
+        specialties: specs,
+        referenceRateLabel: expRate.trim(),
+        availabilityLabel: expAvailability.trim(),
+      };
     } else if (listingType === 'product') {
       const highlights = prodHighlights
         .split(/[,，、\n]/)
@@ -1084,6 +1396,25 @@ export function PlazaMarketView({
         pricingModel: prodPricing,
         websiteUrl: prodUrl.trim(),
         highlights,
+        recruitModes: prodRecruitModes,
+        recruitReward: prodRecruitReward.trim(),
+      };
+    } else if (listingType === 'community') {
+      const targetZone = zoneMap.get(commZoneId) || managedPrivateZones[0];
+      titleForLog = targetZone ? targetZone.name : '未选择社区';
+      payload = {
+        zoneId: targetZone?.id || '',
+        title: targetZone?.name || '',
+        summary: commPitch.trim() || targetZone?.tagline || '',
+        presenceMode: commPresence,
+        city: commCity.trim(),
+        hasOfficeSpace: commHasOffice,
+        officeNote: commOfficeNote.trim(),
+        supportsCompanyRegistration: commSupportsReg,
+        computeSupportNote: commComputeNote.trim(),
+        opportunityFeedNote: commOpportunityNote.trim(),
+        targetRoles: commTargetRoles,
+        openSlots: Math.max(1, Number(commOpenSlots) || 5),
       };
     } else {
       const agendaList = evAgenda
@@ -1159,7 +1490,23 @@ export function PlazaMarketView({
         createdId = target.id;
         onListAgentInMarket(target.id, agentPitchNote.trim());
       }
-      onChangeSection('agent');
+      onChangeSection('agents');
+    } else if (listingType === 'expert') {
+      const specs = expSpecialties
+        .split(/[,，、/]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      createdId =
+        onPublishExpertService?.({
+          principalType: expRole,
+          title: expTitle.trim(),
+          outsourcingDomain: expDomain.trim() || expBio.trim(),
+          specialties: specs,
+          referenceRateLabel: expRate.trim() || undefined,
+          availabilityLabel: expAvailability.trim() || undefined,
+          bio: expBio.trim() || expDomain.trim(),
+        }) || '';
+      onChangeSection(expRole);
     } else if (listingType === 'product') {
       const highlights = prodHighlights
         .split(/[,，、\n]/)
@@ -1174,8 +1521,36 @@ export function PlazaMarketView({
         websiteUrl: prodUrl.trim() || undefined,
         sourceZoneId: 'zone_public',
         highlights: highlights.length > 0 ? highlights : undefined,
+        recruitModes: prodRecruitModes.length > 0 ? prodRecruitModes : ['co_builder'],
+        recruitReward: prodRecruitReward.trim() || undefined,
+        recruitSlots: Math.max(1, Number(prodRecruitSlots) || 10),
       });
       onChangeSection('product');
+    } else if (listingType === 'community') {
+      const targetZone = zoneMap.get(commZoneId) || managedPrivateZones[0];
+      if (targetZone) {
+        createdId = targetZone.id;
+        onPublishCommunityToMarket?.({
+          zoneId: targetZone.id,
+          presenceMode: commPresence,
+          resourceProfile: {
+            city: commCity.trim() || (commPresence === 'online' ? '线上分布式' : '待补充'),
+            hasOfficeSpace: commHasOffice,
+            officeNote: commHasOffice ? commOfficeNote.trim() || undefined : undefined,
+            supportsCompanyRegistration: commHasOffice ? commSupportsReg : false,
+            tokenComputeSupport: commComputeNote.trim() || undefined,
+            opportunityFeedNote: commOpportunityNote.trim() || undefined,
+          },
+          recruitment: {
+            isRecruiting: true,
+            listedInMarket: true,
+            targetRoles: commTargetRoles.length > 0 ? commTargetRoles : ['OPC', 'AIBuilder'],
+            openSlots: Math.max(1, Number(commOpenSlots) || 5),
+            recruitmentPitch: commPitch.trim() || targetZone.tagline,
+          },
+        });
+      }
+      onChangeSection('community');
     } else {
       const agendaList = evAgenda
         .split(/\n|;|；/)
@@ -1204,21 +1579,29 @@ export function PlazaMarketView({
     setPublishedSuccess(true);
   };
 
-  // Eligible existing 交流动态 posts for 1-click quick publishing into Service Market
+  // Eligible existing 交流 posts for 1-click quick publishing into 市场 · 机会
+  // (Agents & personal services in 市场 · 服务 are NEVER sourced from 交流)
   const quickImportPosts = useMemo(() => {
-    const matched = communityPosts.filter((p) => {
+    if (listingType === 'agent' || listingType === 'expert') return [];
+    const publicNonSupplyPosts = communityPosts.filter(
+      (p) => p.type !== 'agn_recommend' && (p.type !== 'service_promo' || Boolean(p.linkedCommunityId)),
+    );
+    const matched = publicNonSupplyPosts.filter((p) => {
       if (listingType === 'project') {
         return p.type === 'project' || p.type === 'discussion' || Boolean(p.linkedProjectId);
-      }
-      if (listingType === 'agent') {
-        return p.type === 'agn_recommend' || Boolean(p.linkedAgentId);
       }
       if (listingType === 'product') {
         return p.type === 'product' || Boolean(p.linkedProductId);
       }
+      if (listingType === 'community') {
+        return Boolean(p.linkedCommunityId) || p.type === 'discussion';
+      }
       return p.type === 'event' || Boolean(p.linkedEventId);
     });
-    const list = matched.length >= 2 ? matched : [...matched, ...communityPosts.filter((p) => !matched.includes(p))];
+    const list =
+      matched.length >= 2
+        ? matched
+        : [...matched, ...publicNonSupplyPosts.filter((p) => !matched.includes(p))];
     return list.slice(0, 6);
   }, [communityPosts, listingType]);
 
@@ -1254,6 +1637,11 @@ export function PlazaMarketView({
       setProdHighlights(
         linkedProd?.highlights?.join(', ') || post.tags.slice(0, 3).join(', '),
       );
+    } else if (listingType === 'community') {
+      if (post.linkedCommunityId && managedPrivateZones.some((z) => z.id === post.linkedCommunityId)) {
+        setCommZoneId(post.linkedCommunityId);
+      }
+      setCommPitch(`${cleanTitle}：${post.content}`);
     } else {
       const linkedEv = post.linkedEventId ? eventMap.get(post.linkedEventId) : undefined;
       setEvTitle(linkedEv?.title || cleanTitle);
@@ -1264,9 +1652,86 @@ export function PlazaMarketView({
     }
   };
 
+  const openCommunityAction = (zone: CommunityZone, mode: 'apply' | 'consult') => {
+    setCommunityActionModal({ zoneId: zone.id, mode });
+    setCommActionDone(false);
+    setEvaluatingCommApp(false);
+    setCommAiResult(null);
+    setCommApplyRole(zone.recruitment?.targetRoles?.[0] || 'OPC');
+    setCommNeedsOffice(Boolean(zone.resourceProfile?.hasOfficeSpace));
+    setCommApplyAgentId('');
+    setCommApplyNote('');
+    setCommConsultNote(
+      `你好 ${zone.principalName}，看到「${zone.name}」开放招募，想先了解一下日常协作节奏和资源支持情况。`,
+    );
+  };
+
+  const activeModalCommunity = communityActionModal
+    ? zoneMap.get(communityActionModal.zoneId) || null
+    : null;
+
+  const activeCommunityPrincipalExpert = useMemo(() => {
+    if (!activeModalCommunity) return null;
+    const cleanName = activeModalCommunity.principalName.replace(/（.*）/, '').trim();
+    return (
+      humanExperts.find(
+        (h) => !h.isCurrentUser && (cleanName.includes(h.name) || h.primaryZoneId === activeModalCommunity.id),
+      ) || null
+    );
+  }, [activeModalCommunity, humanExperts]);
+
+  const handleSubmitCommunityAction = (e: FormEvent) => {
+    e.preventDefault();
+    if (!activeModalCommunity || !communityActionModal || evaluatingCommApp) return;
+
+    const target: MarketPostInteractionTarget = {
+      kind: 'community',
+      entityId: activeModalCommunity.id,
+      title: `${activeModalCommunity.name} · 社区招募`,
+      summary: activeModalCommunity.recruitment?.recruitmentPitch || activeModalCommunity.tagline,
+    };
+
+    if (communityActionModal.mode === 'consult') {
+      const text = commConsultNote.trim();
+      if (!text) return;
+      onInteractMarketPost('comment', target, { content: `【咨询主理人】${text}` });
+      setCommActionDone(true);
+      return;
+    }
+
+    const detail = commApplyNote.trim();
+    if (!detail) return;
+    const attachedAgent = commApplyAgentId
+      ? privateAgents.find((a) => a.id === commApplyAgentId) ||
+        agents.find((a) => a.id === commApplyAgentId)
+      : undefined;
+
+    setEvaluatingCommApp(true);
+    window.setTimeout(() => {
+      const assessment = evaluateCommunityJoinApplication({
+        zone: activeModalCommunity,
+        applicantRole: commApplyRole,
+        note: detail,
+        needsOfficeSpace: commNeedsOffice,
+        agent: attachedAgent,
+      });
+      setCommAiResult(assessment);
+      setEvaluatingCommApp(false);
+      setCommActionDone(true);
+      onApplyToJoinZone?.(activeModalCommunity.id, detail, {
+        applicantRole: commApplyRole,
+        needsOfficeSpace: commNeedsOffice,
+        agentId: attachedAgent?.id,
+        aiAssessment: assessment,
+      });
+    }, 450);
+  };
+
   const openProjectAction = (proj: ZoneProjectOpportunity, mode: 'apply' | 'consult') => {
     setProjectActionModal({ projectId: proj.id, mode });
     setProjectActionDone(false);
+    setEvaluatingApplication(false);
+    setApplicationAiResult(null);
     setApplyKind(proj.serviceModePref === 'human-agent' ? 'fde_outsourcing' : 'agent_service');
     setApplyAgentId(privateAgents[0]?.id || agents[0]?.id || '');
     setApplyQuoteUsd(String(proj.budgetUsd));
@@ -1281,9 +1746,28 @@ export function PlazaMarketView({
     ? projectMap.get(projectActionModal.projectId) || null
     : null;
 
+  const activeModalPublisherExpert = useMemo(() => {
+    if (!activeModalProject) return null;
+    const linkedPost = communityPosts.find((p) => p.linkedProjectId === activeModalProject.id);
+    if (linkedPost?.linkedExpertId) {
+      const byId = humanExperts.find((h) => h.id === linkedPost.linkedExpertId);
+      if (byId) return byId;
+    }
+    const cleanPub = activeModalProject.publisher.replace(/（.*）/, '').trim();
+    return (
+      humanExperts.find(
+        (h) =>
+          cleanPub.includes(h.name) ||
+          (linkedPost?.authorName && linkedPost.authorName.includes(h.name)),
+      ) ||
+      humanExperts[0] ||
+      null
+    );
+  }, [activeModalProject, communityPosts, humanExperts]);
+
   const handleSubmitProjectAction = (e: FormEvent) => {
     e.preventDefault();
-    if (!activeModalProject || !projectActionModal) return;
+    if (!activeModalProject || !projectActionModal || evaluatingApplication) return;
 
     const target: MarketPostInteractionTarget = {
       kind: 'project',
@@ -1301,27 +1785,59 @@ export function PlazaMarketView({
     if (projectActionModal.mode === 'consult') {
       const text = consultNote.trim();
       if (!text) return;
-      onInteractMarketPost('comment', target, { content: `【项目咨询】${text}` });
+      // Consultation goes to public Q&A / initiator DM — NEVER directly enters the private Project Channel
+      onInteractMarketPost('comment', target, { content: `【咨询发起人】${text}` });
       setProjectEngagementLog((prev) => ({
         ...prev,
         [activeModalProject.id]: [
           ...(prev[activeModalProject.id] || []),
-          { id: `eng_${Date.now()}`, mode: 'consult', summary: `咨询：${text}`, timestamp: nowLabel },
+          { id: `eng_${Date.now()}`, mode: 'consult', summary: `已咨询发起人：${text}`, timestamp: nowLabel },
         ],
       }));
-    } else {
-      const pickedAgent =
-        privateAgents.find((a) => a.id === applyAgentId) ||
-        agents.find((a) => a.id === applyAgentId);
-      const quoteStr = applyQuoteUsd ? `报价参考 ${formatUsd(Number(applyQuoteUsd) || 0)}` : '';
-      const daysStr = applyDeliveryDays ? `${applyDeliveryDays}天交付` : '';
-      const header =
-        applyKind === 'agent_service' && pickedAgent
-          ? `【申请派驻 Agent：${pickedAgent.handle}】`
-          : '【申请项目外包承接】';
-      const detail = applyNote.trim() || '可按要求里程碑交付并提交可验收 Artifact。';
-      const fullText = `${header}${[quoteStr, daysStr].filter(Boolean).join(' · ')} — ${detail}`;
-      onInteractMarketPost('comment', target, { content: fullText });
+      setProjectActionDone(true);
+      return;
+    }
+
+    // Apply via AI Matching Assistant (@Nexa) -> live AI evaluation & screening before entering initiator's recruiting queue
+    const pickedAgent =
+      privateAgents.find((a) => a.id === applyAgentId) ||
+      agents.find((a) => a.id === applyAgentId);
+    const parsedQuote = Number(applyQuoteUsd) || undefined;
+    const parsedDays = Number(applyDeliveryDays) || undefined;
+    const detail = applyNote.trim() || '可按要求里程碑交付并提交可验收 Artifact。';
+
+    setEvaluatingApplication(true);
+    window.setTimeout(() => {
+      const assessment = evaluateProjectApplication({
+        project: activeModalProject,
+        kind: applyKind,
+        agent: applyKind === 'agent_service' ? pickedAgent : undefined,
+        quoteUsd: parsedQuote,
+        deliveryDays: parsedDays,
+        note: detail,
+      });
+      setApplicationAiResult(assessment);
+      setEvaluatingApplication(false);
+      setProjectActionDone(true);
+
+      onSubmitProjectApplication?.({
+        projectId: activeModalProject.id,
+        kind: applyKind === 'agent_service' ? 'agent_service' : 'fde_outsourcing',
+        agentId: applyKind === 'agent_service' ? pickedAgent?.id : undefined,
+        agentHandle: applyKind === 'agent_service' ? pickedAgent?.handle : undefined,
+        quoteUsd: parsedQuote,
+        deliveryDays: parsedDays,
+        note: detail,
+        aiAssessment: assessment,
+      });
+
+      const quoteStr = parsedQuote ? `报价 ${formatUsd(parsedQuote)}` : '';
+      const daysStr = parsedDays ? `${parsedDays}天` : '';
+      const statusSuffix =
+        assessment.verdict === 'filtered'
+          ? `AI 匹配 ${assessment.matchScore} 分（已折叠）`
+          : `AI 匹配 ${assessment.matchScore} 分 · ${assessment.verdictLabel}`;
+
       setProjectEngagementLog((prev) => ({
         ...prev,
         [activeModalProject.id]: [
@@ -1329,16 +1845,79 @@ export function PlazaMarketView({
           {
             id: `eng_${Date.now()}`,
             mode: 'apply',
-            summary:
+            summary: `${
               applyKind === 'agent_service' && pickedAgent
-                ? `已申请派驻 ${pickedAgent.handle}`
-                : '已提交项目外包承接申请',
+                ? `派驻 ${pickedAgent.handle}`
+                : 'FDE 外包申请'
+            }${quoteStr ? ` · ${quoteStr}` : ''}${daysStr ? `/${daysStr}` : ''} · ${statusSuffix}`,
             timestamp: nowLabel,
           },
         ],
       }));
+    }, 450);
+  };
+
+  const openProductAction = (prod: CommunityProduct, mode: 'apply' | 'consult') => {
+    setProductActionModal({ productId: prod.id, mode });
+    setProdApplyMode(prod.recruitModes?.[0] || 'co_builder');
+    setProdApplyNote('');
+    setProdConsultNote('');
+    setProdActionDone(false);
+  };
+
+  const activeModalProduct = useMemo(
+    () => (productActionModal ? productMap.get(productActionModal.productId) || null : null),
+    [productActionModal, productMap],
+  );
+
+  const activeProductCreatorExpert = useMemo(() => {
+    if (!activeModalProduct) return null;
+    if (activeModalProduct.creatorExpertId) {
+      return humanExperts.find((h) => h.id === activeModalProduct.creatorExpertId) || null;
     }
-    setProjectActionDone(true);
+    return (
+      humanExperts.find(
+        (h) =>
+          h.name === activeModalProduct.creatorName ||
+          (h.creatorTags || []).some((t) => activeModalProduct.creatorTags.includes(t)),
+      ) || null
+    );
+  }, [activeModalProduct, humanExperts]);
+
+  const handleSubmitProductAction = (e: FormEvent) => {
+    e.preventDefault();
+    if (!productActionModal || !activeModalProduct) return;
+    if (productActionModal.mode === 'consult') {
+      if (!prodConsultNote.trim()) return;
+      onInteractMarketPost(
+        'comment',
+        {
+          kind: 'product',
+          entityId: activeModalProduct.id,
+          title: activeModalProduct.name,
+          summary: activeModalProduct.tagline,
+        },
+        { content: `[产品合作咨询] ${prodConsultNote.trim()}` },
+      );
+      setProdActionDone(true);
+      return;
+    }
+
+    if (!prodApplyNote.trim()) return;
+    onApplyProductOpportunity?.(activeModalProduct.id, prodApplyMode, prodApplyNote.trim());
+    onInteractMarketPost(
+      'comment',
+      {
+        kind: 'product',
+        entityId: activeModalProduct.id,
+        title: activeModalProduct.name,
+        summary: activeModalProduct.tagline,
+      },
+      {
+        content: `[申请${PRODUCT_RECRUIT_MODE_LABELS[prodApplyMode]}] ${prodApplyNote.trim()}`,
+      },
+    );
+    setProdActionDone(true);
   };
 
   const resetFormAndClose = () => {
@@ -1351,6 +1930,9 @@ export function PlazaMarketView({
       setProdSummary('');
       setProdUrl('');
       setProdHighlights('');
+      setExpTitle('');
+      setExpDomain('');
+      setExpBio('');
       setEvTitle('');
       setEvSummary('');
       setEvAgenda('');
@@ -1408,7 +1990,7 @@ export function PlazaMarketView({
               ) : (
                 <Sparkles className="w-3.5 h-3.5 text-blue-600" />
               )}
-              <span>AI 撮合</span>
+              <span>{isServiceMode ? 'AI 选型撮合' : 'AI 经纪人撮合'}</span>
             </button>
           </form>
 
@@ -1695,11 +2277,11 @@ export function PlazaMarketView({
           )}
         </section>
 
-        {/* Active Secondary Menu Section Content */}
-        <section className="pb-10">
-          {/* 1. 项目 */}
+        {/* Active Market Category Content (市场·机会 / 市场·服务) */}
+        <section className="pb-10 space-y-6">
+          {/* 1. 市场 · 机会 → 项目 */}
           {activeSection === 'project' && (
-            <>
+            <div className="space-y-3">
               {sortedProjects.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
                   <p className="text-xs text-slate-500">暂无匹配的开放合作项目</p>
@@ -1803,10 +2385,14 @@ export function PlazaMarketView({
                             isMine && proj.linkedWorkspaceId ? (
                               <button
                                 type="button"
-                                onClick={() => onJumpToKanban(proj.linkedWorkspaceId)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                                onClick={() =>
+                                  onOpenProjectChat
+                                    ? onOpenProjectChat(proj.linkedWorkspaceId!)
+                                    : onJumpToKanban(proj.linkedWorkspaceId)
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-xs font-semibold text-blue-700 cursor-pointer"
                               >
-                                <span>进入项目群</span>
+                                <span>进入招募项目群</span>
                                 <ArrowUpRight className="w-3.5 h-3.5" />
                               </button>
                             ) : (
@@ -1817,13 +2403,14 @@ export function PlazaMarketView({
                                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
                                 >
                                   <MessageSquare className="w-3 h-3" />
-                                  <span>咨询</span>
+                                  <span>咨询发起人</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => openProjectAction(proj, 'apply')}
                                   className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
                                 >
+                                  <Sparkles className="w-3 h-3" />
                                   <span>{intentMeta.applyBtnLabel}</span>
                                 </button>
                               </div>
@@ -1835,12 +2422,12 @@ export function PlazaMarketView({
                   })}
                 </div>
               )}
-            </>
+            </div>
           )}
 
-          {/* 2. Agents */}
-          {activeSection === 'agent' && (
-            <>
+          {/* 2. 市场 · 服务 → Agents */}
+          {activeSection === 'agents' && (
+            <div className="space-y-3">
               {sortedAgents.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
                   <p className="text-xs text-slate-500">暂无匹配的已上架 Agent</p>
@@ -1950,21 +2537,21 @@ export function PlazaMarketView({
                   })}
                 </div>
               )}
-            </>
+            </div>
           )}
 
-          {/* 3. 产品 */}
+          {/* 3. 市场 · 机会 → 产品（招募共创/分销/体验/众筹） */}
           {activeSection === 'product' && (
-            <>
+            <div className="space-y-3">
               {sortedProducts.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
-                  <p className="text-xs text-slate-500">暂无匹配的 AI 产品</p>
+                  <p className="text-xs text-slate-500">暂无匹配的产品合作招募</p>
                   <button
                     type="button"
                     onClick={() => openSubmitModal('product')}
                     className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
-                    提交我的 AI 产品（AI 评审上架） →
+                    发布产品合作招募（AI 评审上架） →
                   </button>
                 </div>
               ) : (
@@ -1989,6 +2576,10 @@ export function PlazaMarketView({
                       summary: prod.tagline,
                     };
                     const seedReviews = getSeedUserReviews('product', prod.id, prod.name);
+                    const recruitModes =
+                      prod.recruitModes && prod.recruitModes.length > 0
+                        ? prod.recruitModes
+                        : (['co_builder', 'beta_tester'] as ProductRecruitMode[]);
                     return (
                       <article
                         key={prod.id}
@@ -2011,13 +2602,21 @@ export function PlazaMarketView({
 
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="text-[11px] text-slate-500">
-                              {PRODUCT_CATEGORY_LABELS[prod.category]} · {prod.pricingModel}
-                              {prod.highlights.length > 0 && (
-                                <span className="text-slate-400">
-                                  {' · '}
-                                  {prod.highlights.slice(0, 3).join(' · ')}
-                                </span>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                              <span className="font-semibold text-blue-700">
+                                {recruitModes.map((m) => PRODUCT_RECRUIT_MODE_LABELS[m]).join(' / ')}
+                              </span>
+                              <span>·</span>
+                              <span>
+                                {PRODUCT_CATEGORY_LABELS[prod.category]} · {prod.pricingModel}
+                              </span>
+                              {typeof prod.recruitSlots === 'number' && prod.recruitSlots > 0 && (
+                                <>
+                                  <span>·</span>
+                                  <span className="font-mono tabular-nums text-slate-600">
+                                    开放 {prod.recruitSlots} 席
+                                  </span>
+                                </>
                               )}
                             </div>
                             <h3 className="text-sm font-bold text-slate-950 truncate mt-0.5">
@@ -2040,6 +2639,20 @@ export function PlazaMarketView({
 
                         <p className="text-xs text-slate-600 leading-relaxed">{prod.tagline}</p>
 
+                        {prod.recruitReward && (
+                          <div className="rounded-lg bg-slate-50 border border-slate-200/75 px-3 py-2 text-[11.5px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                            <span className="min-w-0">
+                              <span className="font-semibold text-slate-900">合作回报：</span>
+                              {prod.recruitReward}
+                            </span>
+                            {prod.highlights.length > 0 && (
+                              <span className="text-[11px] text-slate-400">
+                                {prod.highlights.slice(0, 2).join(' · ')}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         <MarketCardSocialFooter
                           aiEval={aiEval}
                           seedReviews={seedReviews}
@@ -2052,18 +2665,38 @@ export function PlazaMarketView({
                           }
                           onJumpToPost={onJumpToPost}
                           primaryAction={
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               {prod.websiteUrl && (
                                 <a
                                   href={prod.websiteUrl}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-blue-700 whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-blue-700 hover:bg-slate-100 whitespace-nowrap"
                                 >
-                                  <span>体验产品</span>
+                                  <span>体验</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </a>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => openProductAction(prod, 'consult')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap cursor-pointer"
+                              >
+                                <MessageSquare className="w-3 h-3" />
+                                <span>咨询主理人</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openProductAction(prod, 'apply')}
+                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                                  prod.appliedByMe
+                                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                    : 'bg-slate-900 hover:bg-slate-800 text-white'
+                                }`}
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                <span>{prod.appliedByMe ? '已申请合作' : '申请合作 / 参与'}</span>
+                              </button>
                             </div>
                           }
                         />
@@ -2072,19 +2705,36 @@ export function PlazaMarketView({
                   })}
                 </div>
               )}
-            </>
+            </div>
           )}
 
-          {/* 4. FDE / 服务（突出用户验收评价 + AI 客观评星 + 动态互动） */}
-          {activeSection === 'expert' && (
-            <>
-              {sortedExperts.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center text-xs text-slate-500">
-                  暂无匹配的 FDE / 个人服务者
+          {/* 4. 市场 · 服务 → AIBuilder / OPC / FDE */}
+          {(activeSection === 'aibuilder' ||
+            activeSection === 'opc' ||
+            activeSection === 'fde') && (
+            <div className="space-y-3">
+              {visibleExperts.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
+                  <p className="text-xs text-slate-500">
+                    暂无匹配的{' '}
+                    {activeSection === 'aibuilder'
+                      ? 'AIBuilder'
+                      : activeSection === 'opc'
+                        ? 'OPC'
+                        : 'FDE'}
+                    {' '}服务提供者
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openSubmitModal('expert')}
+                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    上架我的个人服务（AI 评审自动上架） →
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {sortedExperts.map((exp) => {
+                  {visibleExperts.map((exp) => {
                     const roleMeta = PRINCIPAL_ROLE_META[exp.principalType];
                     const aiEval = evaluateExpertService(exp);
                     const linkedPost = postByExpertId.get(exp.id);
@@ -2162,8 +2812,15 @@ export function PlazaMarketView({
                         <p className="text-xs text-slate-600 leading-relaxed">
                           {exp.outsourcingDomain || exp.bio}
                         </p>
-                        <div className="text-[11px] text-slate-400">
-                          专长：{exp.specialties.slice(0, 5).join(' · ')}
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                          <span>专长：{exp.specialties.slice(0, 5).join(' · ')}</span>
+                          {(exp.referenceRateLabel || exp.availabilityLabel) && (
+                            <span className="font-mono tabular-nums text-slate-600">
+                              {[exp.referenceRateLabel, exp.availabilityLabel]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          )}
                         </div>
 
                         <MarketCardSocialFooter
@@ -2210,12 +2867,12 @@ export function PlazaMarketView({
                   })}
                 </div>
               )}
-            </>
+            </div>
           )}
 
-          {/* 5. 活动 */}
+          {/* 5. 市场 · 机会 → 活动 */}
           {activeSection === 'event' && (
-            <>
+            <div className="space-y-3">
               {sortedEvents.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
                   <p className="text-xs text-slate-500">暂无匹配的活动</p>
@@ -2335,7 +2992,253 @@ export function PlazaMarketView({
                   })}
                 </div>
               )}
-            </>
+            </div>
+          )}
+
+          {/* 6. 市场 · 机会 → 社区（长期线上/线下协作组织，面向 OPC / FDE / AIBuilder / Agent 团队招募） */}
+          {activeSection === 'community' && (
+            <div className="space-y-3">
+              {/* Presence Mode Filter Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      { id: 'all', label: '全部形态' },
+                      { id: 'online', label: '纯线上' },
+                      { id: 'offline', label: '线下实体' },
+                      { id: 'hybrid', label: '线上线下混合' },
+                    ] as { id: 'all' | CommunityPresenceMode; label: string }[]
+                  ).map((opt) => {
+                    const active = presenceFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setPresenceFilter(opt.id)}
+                        className={`px-2.5 py-1 rounded-md text-[11.5px] cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-slate-900 text-white font-semibold'
+                            : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  社区为长期协作组织，申请入驻先由 @Nexa AI 助理匹配评估
+                </span>
+              </div>
+
+              {sortedCommunities.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
+                  <p className="text-xs text-slate-500">暂无符合筛选条件的开放招募社区</p>
+                  <button
+                    type="button"
+                    onClick={() => openSubmitModal('community')}
+                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    上架我的社区开放招募（AI 评审自动上架） →
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {sortedCommunities.map((zone) => {
+                    const aiEval = evaluateCommunityService(zone, itemAiReviews[zone.id]);
+                    const linkedPost = postByCommunityId.get(zone.id);
+                    const seedReviews = getSeedUserReviews('community', zone.id, zone.name);
+                    const mode: CommunityPresenceMode = zone.presenceMode || 'online';
+                    const isJoined = joinedZoneIds.includes(zone.id);
+                    const myPendingApp = spaceApplications.find(
+                      (a) =>
+                        a.zoneId === zone.id &&
+                        a.humanExpertId === 'human_me' &&
+                        a.status === 'pending',
+                    );
+                    const publisher = buildPublisherFromPost(linkedPost, {
+                      name: zone.principalName,
+                      role: `${zone.typeLabel} · 主理人`,
+                      avatarCode: zone.shortCode,
+                      avatarAccent: zone.accentColor,
+                      timestamp: '长期招募',
+                    });
+                    const target: MarketPostInteractionTarget = {
+                      kind: 'community',
+                      entityId: zone.id,
+                      title: `${zone.name} · 社区招募`,
+                      summary: zone.recruitment?.recruitmentPitch || zone.tagline,
+                    };
+
+                    return (
+                      <article
+                        key={zone.id}
+                        className="rounded-xl border border-slate-200/90 bg-white p-4 hover:border-slate-300 transition-colors space-y-2.5"
+                      >
+                        <MarketCardPublisherRow
+                          publisher={publisher}
+                          linkedPost={linkedPost}
+                          onInspectPublisher={() =>
+                            onInspectCreatorGroup({
+                              creatorName: zone.principalName,
+                              creatorRole: `${zone.name} · 主理人`,
+                              zoneId: zone.id,
+                            })
+                          }
+                          onJumpToPost={onJumpToPost}
+                        />
+
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                              <span
+                                className={`inline-flex items-center gap-1 font-semibold ${
+                                  mode === 'offline'
+                                    ? 'text-emerald-700'
+                                    : mode === 'hybrid'
+                                      ? 'text-blue-700'
+                                      : 'text-indigo-700'
+                                }`}
+                              >
+                                {mode === 'online' ? (
+                                  <Globe className="w-3 h-3" />
+                                ) : (
+                                  <Building2 className="w-3 h-3" />
+                                )}
+                                <span>{PRESENCE_MODE_LABELS[mode]}</span>
+                              </span>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-slate-400" />
+                                <span>{zone.resourceProfile?.city || zone.regionCulture}</span>
+                              </span>
+                              <span>·</span>
+                              <span>{zone.focusDomains.slice(0, 3).join(' / ')}</span>
+                            </div>
+                            <h3 className="text-sm font-bold text-slate-950">{zone.name}</h3>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <div className="inline-flex items-center gap-1 font-mono tabular-nums text-xs font-bold text-slate-900">
+                              <Users className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{zone.memberCount} 人</span>
+                            </div>
+                            {zone.recruitment && (
+                              <div className="font-mono tabular-nums text-[11px] text-emerald-700 font-medium">
+                                开放 {zone.recruitment.openSlots} 席
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                          {zone.recruitment?.recruitmentPitch || zone.tagline}
+                        </p>
+
+                        {/* Structured Long-Term Community Resources */}
+                        <div className="rounded-lg bg-slate-50 border border-slate-200/70 px-3 py-2 space-y-1 text-[11.5px] text-slate-600">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="inline-flex items-center gap-1 text-slate-800 font-medium">
+                              <Building2 className="w-3 h-3 text-slate-500 shrink-0" />
+                              <span>
+                                {zone.resourceProfile?.hasOfficeSpace
+                                  ? `线下工位：${zone.resourceProfile.officeNote || '提供固定工位'}`
+                                  : '无固定线下工位（纯线上协同）'}
+                              </span>
+                            </span>
+                            {zone.resourceProfile?.supportsCompanyRegistration && (
+                              <span className="text-emerald-700 font-semibold">
+                                ✓ 支持工位工商注册
+                              </span>
+                            )}
+                          </div>
+                          {zone.resourceProfile?.tokenComputeSupport && (
+                            <div className="flex items-start gap-1 text-[11px] text-slate-500">
+                              <Cpu className="w-3 h-3 text-slate-400 shrink-0 mt-0.5" />
+                              <span>算力 / Token：{zone.resourceProfile.tokenComputeSupport}</span>
+                            </div>
+                          )}
+                          {zone.resourceProfile?.opportunityFeedNote && (
+                            <div className="text-[11px] text-slate-500">
+                              <span className="font-semibold text-slate-700">长期商机：</span>
+                              {zone.resourceProfile.opportunityFeedNote}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Target Labor Roles */}
+                        {zone.recruitment && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                            <div>
+                              <span className="font-semibold text-slate-700">招募角色：</span>
+                              <span>{zone.recruitment.targetRoles.join(' / ')}</span>
+                            </div>
+                            {zone.recruitment.entryRequirement && (
+                              <span className="text-slate-400 truncate max-w-md">
+                                门槛：{zone.recruitment.entryRequirement}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <MarketCardSocialFooter
+                          aiEval={aiEval}
+                          seedReviews={seedReviews}
+                          showUserReviewHighlight
+                          linkedPost={linkedPost}
+                          onToggleLike={() => onInteractMarketPost('like', target)}
+                          onToggleBookmark={() => onInteractMarketPost('bookmark', target)}
+                          onSubmitComment={(content, rating) =>
+                            onInteractMarketPost('comment', target, { content, rating })
+                          }
+                          onJumpToPost={onJumpToPost}
+                          primaryAction={
+                            isJoined ? (
+                              <button
+                                type="button"
+                                onClick={() => onEnterAiGroupChat?.(zone.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-xs font-semibold text-blue-700 cursor-pointer"
+                              >
+                                <span>进入社区群</span>
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                              </button>
+                            ) : myPendingApp ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-emerald-200 bg-emerald-50/70 text-[11.5px] font-semibold text-emerald-700">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>
+                                  {myPendingApp.aiAssessment
+                                    ? `AI 匹配 ${myPendingApp.aiAssessment.matchScore} 分 · 待主理人审批`
+                                    : '已提交申请 · 待主理人审批'}
+                                </span>
+                              </span>
+                            ) : (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openCommunityAction(zone, 'consult')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer"
+                                >
+                                  <MessageSquare className="w-3 h-3" />
+                                  <span>咨询主理人</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openCommunityAction(zone, 'apply')}
+                                  className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                                >
+                                  <Sparkles className="w-3 h-3" />
+                                  <span>向 AI 助理申请入驻</span>
+                                </button>
+                              </div>
+                            )
+                          }
+                        />
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
         </section>
       </div>
@@ -2343,47 +3246,96 @@ export function PlazaMarketView({
       {/* Modal 1: Autonomous AI Gatekeeper Submission & Live Verdict */}
       <ModalShell
         open={submitOpen}
-        title="发布服务 · AI 自动评审上架"
-        subtitle="支持直接从「交流动态」快捷导入现成内容，或新建服务提交 @市场准入评审官 自动评分（≥ 75 分自动上架）。"
+        title={
+          listingType === 'agent' || listingType === 'expert'
+            ? '上架服务供给 · AI 自动评审'
+            : '发布机会招募 · AI 自动评审'
+        }
+        subtitle={
+          listingType === 'agent' || listingType === 'expert'
+            ? 'Agents 与个人服务（AIBuilder / OPC / FDE）统一提交 @市场准入评审官 评分（≥ 75 分自动上架「市场 · 服务」，不推送至交流）。'
+            : '支持从「交流动态」导入现成内容，或新建项目/社区/产品合作/活动提交 @市场准入评审官 评分（≥ 75 分自动上架「市场 · 机会」）。'
+        }
         onClose={resetFormAndClose}
         maxWidthClass="max-w-xl"
       >
           <form onSubmit={handleSubmitForAiReview} className="space-y-4">
-            {/* Listing Type Switcher */}
-            <div className="flex items-center gap-1.5 border-b border-slate-200 pb-3">
-              {(
-                [
-                  { id: 'project', label: '项目' },
-                  { id: 'agent', label: 'Agents' },
-                  { id: 'product', label: '产品' },
-                  { id: 'event', label: '活动' },
-                ] as { id: MarketListingReviewType; label: string }[]
-              ).map((tab) => {
-                const active = listingType === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setListingType(tab.id);
-                      setSelectedSourcePostId(null);
-                      setReviewResult(null);
-                      setPublishedSuccess(false);
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
+            {/* Two-Sided Listing Type Switcher (机会需求侧 vs 服务供给侧) */}
+            <div className="space-y-2 border-b border-slate-200 pb-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-400 mr-1">发布机会</span>
+                {(
+                  [
+                    { id: 'project', label: '项目' },
+                    { id: 'community', label: '社区' },
+                    { id: 'product', label: '产品合作' },
+                    { id: 'event', label: '活动' },
+                  ] as { id: MarketListingReviewType; label: string }[]
+                ).map((tab) => {
+                  const active = listingType === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setListingType(tab.id);
+                        setSelectedSourcePostId(null);
+                        setReviewResult(null);
+                        setPublishedSuccess(false);
+                      }}
+                      className={`h-7 px-2.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+                <span className="text-slate-200 mx-1" aria-hidden="true">
+                  |
+                </span>
+                <span className="text-[11px] font-semibold text-slate-400 mr-1">上架服务</span>
+                {(
+                  [
+                    { id: 'agent', label: '专业 Agents' },
+                    { id: 'expert', label: '个人服务' },
+                  ] as { id: MarketListingReviewType; label: string }[]
+                ).map((tab) => {
+                  const active = listingType === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setListingType(tab.id);
+                        setSelectedSourcePostId(null);
+                        setReviewResult(null);
+                        setPublishedSuccess(false);
+                      }}
+                      className={`h-7 px-2.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Quick-Import from 交流动态 */}
-            {quickImportPosts.length > 0 && (
+            {/* Supply Boundary Notice for Agents & Personal Services vs Quick-Import from 交流动态 */}
+            {listingType === 'agent' || listingType === 'expert' ? (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-[11.5px] text-slate-600 flex items-center gap-2">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  服务供给（Agents / AIBuilder / OPC / FDE）统一在「市场 · 服务」经 AI 评审官核验上架，不向交流动态推送供应广告。
+                </span>
+              </div>
+            ) : quickImportPosts.length > 0 && (
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
@@ -2559,6 +3511,114 @@ export function PlazaMarketView({
               </div>
             )}
 
+            {listingType === 'expert' && (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    服务身份分类 *
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'aibuilder', label: 'AIBuilder（产品共创）' },
+                        { id: 'opc', label: 'OPC（一人公司）' },
+                        { id: 'fde', label: 'FDE（前线交付）' },
+                      ] as { id: PrincipalRoleType; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setExpRole(opt.id)}
+                        className={`h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                          expRole === opt.id
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    服务头衔 / 履约定位 *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={expTitle}
+                    onChange={(e) => setExpTitle(e.target.value)}
+                    placeholder="例：前线交付工程师 · 企业级多 Agent 工作流与私有化落地"
+                    className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    承接方向与交付承诺 *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={expDomain}
+                    onChange={(e) => setExpDomain(e.target.value)}
+                    placeholder="说明你擅长承接的项目类型、交付形态（如源码+文档+回归评测）、典型交付周期与过往案例"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      参考报价
+                    </label>
+                    <input
+                      type="text"
+                      value={expRate}
+                      onChange={(e) => setExpRate(e.target.value)}
+                      placeholder="$1,800 - $4,500 / 项目"
+                      className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      当前可接单档期
+                    </label>
+                    <input
+                      type="text"
+                      value={expAvailability}
+                      onChange={(e) => setExpAvailability(e.target.value)}
+                      placeholder="本周起可承接 1 个项目"
+                      className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    核心技术栈与专长标签（逗号分隔）
+                  </label>
+                  <input
+                    type="text"
+                    value={expSpecialties}
+                    onChange={(e) => setExpSpecialties(e.target.value)}
+                    placeholder="多 Agent 编排, TypeScript 全栈, RAG 评测"
+                    className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    个人简介 / 履约背书（可选）
+                  </label>
+                  <input
+                    type="text"
+                    value={expBio}
+                    onChange={(e) => setExpBio(e.target.value)}
+                    placeholder="例：已交付 8 个生产级 AI 工作流，支持 7 天快速 MVP 验证"
+                    className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
             {listingType === 'product' && (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
@@ -2598,6 +3658,65 @@ export function PlazaMarketView({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    本次招募方向（可多选）*
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {PRODUCT_RECRUIT_MODES.map((mode) => {
+                      const selected = prodRecruitModes.includes(mode);
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() =>
+                            setProdRecruitModes((prev) =>
+                              prev.includes(mode)
+                                ? prev.length > 1
+                                  ? prev.filter((item) => item !== mode)
+                                  : prev
+                                : [...prev, mode],
+                            )
+                          }
+                          className={`h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                            selected
+                              ? 'border-slate-900 bg-slate-900 text-white'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {PRODUCT_RECRUIT_MODE_LABELS[mode]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      合作回报 / 权益说明 *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={prodRecruitReward}
+                      onChange={(e) => setProdRecruitReward(e.target.value)}
+                      placeholder="例：分销 30% 分成 · 共创署名 + 终身 Pro 权益"
+                      className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      开放席位
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={prodRecruitSlots}
+                      onChange={(e) => setProdRecruitSlots(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono tabular-nums text-slate-900 focus:border-slate-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     一句话定位 *
                   </label>
                   <input
@@ -2630,7 +3749,7 @@ export function PlazaMarketView({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      产品官网 / GitHub 链接
+                      产品官网 / GitHub 链接（供体验验证）
                     </label>
                     <input
                       type="url"
@@ -2643,14 +3762,14 @@ export function PlazaMarketView({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    核心亮点与使用场景 *
+                    核心亮点与合作场景 *
                   </label>
                   <textarea
                     required
                     rows={2}
                     value={prodSummary}
                     onChange={(e) => setProdSummary(e.target.value)}
-                    placeholder="说明解决了什么具体问题、支持哪些工作流或模型"
+                    placeholder="说明解决了什么具体问题、希望合作者协助推进哪些共创/推广/评测目标"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
                   />
                 </div>
@@ -2782,6 +3901,174 @@ export function PlazaMarketView({
               </div>
             )}
 
+            {listingType === 'community' && (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    选择要上架招募的私有社区 *
+                  </label>
+                  <select
+                    value={commZoneId}
+                    onChange={(e) => setCommZoneId(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                  >
+                    {managedPrivateZones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name}（{z.memberCount} 人{z.recruitment?.listedInMarket ? ' · 已上架可更新' : ' · 未上架'}）
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      社区形态 *
+                    </label>
+                    <select
+                      value={commPresence}
+                      onChange={(e) => {
+                        const next = e.target.value as CommunityPresenceMode;
+                        setCommPresence(next);
+                        if (next === 'online') setCommHasOffice(false);
+                        else setCommHasOffice(true);
+                      }}
+                      className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                    >
+                      <option value="online">纯线上协作社区</option>
+                      <option value="offline">线下实体园区 / 空间</option>
+                      <option value="hybrid">线上线下混合社区</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      所在城市 / 位置 *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={commCity}
+                      onChange={(e) => setCommCity(e.target.value)}
+                      placeholder="例：上海 · 张江 / 杭州 · 良渚 / 线上分布式"
+                      className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs">
+                  <label className="inline-flex items-center gap-1.5 text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={commHasOffice}
+                      onChange={(e) => setCommHasOffice(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    <span>提供线下办公工位</span>
+                  </label>
+                  {commHasOffice && (
+                    <label className="inline-flex items-center gap-1.5 text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={commSupportsReg}
+                        onChange={(e) => setCommSupportsReg(e.target.checked)}
+                        className="rounded border-slate-300"
+                      />
+                      <span>支持工位工商注册</span>
+                    </label>
+                  )}
+                </div>
+
+                {commHasOffice && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      线下办公点说明
+                    </label>
+                    <input
+                      type="text"
+                      value={commOfficeNote}
+                      onChange={(e) => setCommOfficeNote(e.target.value)}
+                      placeholder="例：张江科学城模力社区 30 席免费工位 + 周四路演厅"
+                      className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      算力 / Token 资源支持
+                    </label>
+                    <input
+                      type="text"
+                      value={commComputeNote}
+                      onChange={(e) => setCommComputeNote(e.target.value)}
+                      placeholder="例：共享 API Token 池与算力券"
+                      className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      拟招募席位
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={commOpenSlots}
+                      onChange={(e) => setCommOpenSlots(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono tabular-nums text-slate-900 focus:border-slate-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    招募角色（多选）*
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {COMMUNITY_RECRUIT_ROLES.map((role) => {
+                      const active = commTargetRoles.includes(role);
+                      return (
+                        <button
+                          key={role}
+                          type="button"
+                          onClick={() =>
+                            setCommTargetRoles((prev) =>
+                              prev.includes(role)
+                                ? prev.length > 1
+                                  ? prev.filter((r) => r !== role)
+                                  : prev
+                                : [...prev, role],
+                            )
+                          }
+                          className={`h-7 px-2.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? 'border-slate-900 bg-slate-900 text-white'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {role}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    社区招募说明与长期协作方向 *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={commPitch}
+                    onChange={(e) => setCommPitch(e.target.value)}
+                    placeholder="请写明社区长期业务方向、可提供的订单/算力/空间资源，以及希望吸纳哪类 OPC/FDE/AIBuilder 共创"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Live AI Agent Gatekeeper Verdict Report */}
             {reviewResult && (
               <div
@@ -2896,12 +4183,45 @@ export function PlazaMarketView({
       {/* Modal 2: Transparent AI Gatekeeper Rubric & Live Audit Log */}
       <ModalShell
         open={rubricOpen}
-        title="服务市场 AI 准入标准与评审记录"
-        subtitle="本服务市场不设人工运营审核岗位，全部上架决策由 @市场准入评审官 依据以下公开标准自动执行。"
+        title={
+          isServiceMode
+            ? `市场 · 服务（${sectionMeta.title}）AI 准入与选型标准`
+            : `市场 · 机会（${sectionMeta.title}）AI 准入与撮合标准`
+        }
+        subtitle={
+          isServiceMode
+            ? '供给侧不设人工运营岗位，由 @市场准入评审官 核验能力边界、交付实绩与报价档期（≥ 75 分独立上架市场 · 服务，不向交流区发广告）。'
+            : '机会侧不设人工运营岗位，由 @市场准入评审官 核验招募真实性与预算/回报透明度，并由 AI 经纪人负责申请初筛与双向撮合。'
+        }
         onClose={() => setRubricOpen(false)}
         maxWidthClass="max-w-xl"
       >
           <div className="space-y-5">
+            {/* Active Side Matching Focus */}
+            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-3.5 py-2.5 text-xs text-emerald-950 space-y-1">
+              <div className="font-semibold flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  {isServiceMode
+                    ? `当前模块「${sectionMeta.title}」· AI 供给核验与选型逻辑`
+                    : `当前模块「${sectionMeta.title}」· AI 机会核验与经纪人撮合逻辑`}
+                </span>
+              </div>
+              <p className="text-[11.5px] text-emerald-800 leading-relaxed">
+                {activeSection === 'project'
+                  ? '重点核验项目交付范围、预算与周期是否可执行；外包/Agent 申请先由 @Nexa AI 助理做能力与风险初筛，达标后再推送发起人项目群。'
+                  : activeSection === 'community'
+                    ? '重点核验社区线上/线下资源、办公空间与招募角色是否真实；入驻申请先由 AI 助理评估契合度，减少无效沟通。'
+                    : activeSection === 'product'
+                      ? '重点核验产品体验链接、共创/分销/体验/众筹回报机制与席位说明；支持按合作方向精准撮合共创与推广伙伴。'
+                      : activeSection === 'event'
+                        ? '重点核验活动时间、地点、议程深度与主办方背景；按领域兴趣推荐高价值线上直播与线下共创活动。'
+                        : activeSection === 'agents'
+                          ? '重点核验 Agent 的运行模型、工具边界、历史验收单数与按项目报价；仅在市场 · 服务独立曝光，不推送至交流动态。'
+                          : '重点核验个人服务提供者的实战履历、承接方向、参考报价与当前档期；供雇主/发起方通过 AI 选型撮合快速对接。'}
+              </p>
+            </div>
+
             {/* 4-Dimension Rubric */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
@@ -2968,18 +4288,26 @@ export function PlazaMarketView({
           </div>
       </ModalShell>
 
-      {/* Modal 3: Project Consultation / Apply Outsourcing or Agent Service */}
+      {/* Modal 3: Consult Initiator OR Apply via AI Matching Assistant */}
       <ModalShell
         open={Boolean(projectActionModal && activeModalProject)}
         title={
           activeModalProject
-            ? `${getProjectIntentMeta(activeModalProject.serviceModePref).label} · ${activeModalProject.title}`
-            : '项目咨询与申请'
+            ? projectActionModal?.mode === 'apply'
+              ? `AI 撮合申请评估 · ${activeModalProject.title}`
+              : `咨询发起人 · ${activeModalProject.title}`
+            : '项目咨询与 AI 撮合申请'
         }
-        subtitle="你的咨询或申请将同步沉淀至对应「交流动态」讨论区，方便发起方评估并推进协同签约。"
+        subtitle={
+          projectActionModal?.mode === 'apply'
+            ? '申请将先由 @Nexa AI 撮合助理完成能力、预算与交付风险评估；通过初筛后推送至发起人项目群候选队列，确认录用后才会拉入项目群。'
+            : '咨询仅面向发起人私信或公域问答，不直接进入项目私域群。'
+        }
         onClose={() => {
           setProjectActionModal(null);
           setProjectActionDone(false);
+          setEvaluatingApplication(false);
+          setApplicationAiResult(null);
         }}
         maxWidthClass="max-w-lg"
       >
@@ -2996,65 +4324,174 @@ export function PlazaMarketView({
               <p className="text-slate-600 leading-relaxed">{activeModalProject.summary}</p>
             </div>
 
-            {/* Mode Tabs: Apply Service vs Consult */}
+            {/* Mode Tabs: Apply via AI Assistant vs Consult Initiator */}
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   setProjectActionModal({ projectId: activeModalProject.id, mode: 'apply' });
                   setProjectActionDone(false);
+                  setApplicationAiResult(null);
                 }}
-                className={`h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                className={`h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors inline-flex items-center justify-center gap-1 ${
                   projectActionModal.mode === 'apply'
                     ? 'bg-slate-900 text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                申请承接 / 派驻 Agent
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>向 AI 助理申请撮合</span>
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setProjectActionModal({ projectId: activeModalProject.id, mode: 'consult' });
                   setProjectActionDone(false);
+                  setApplicationAiResult(null);
                 }}
-                className={`h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                className={`h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors inline-flex items-center justify-center gap-1 ${
                   projectActionModal.mode === 'consult'
                     ? 'bg-slate-900 text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                咨询项目细节
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>咨询发起人</span>
               </button>
             </div>
 
-            {projectActionDone ? (
+            {evaluatingApplication ? (
+              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-5 flex flex-col items-center justify-center gap-2 text-center">
+                <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
+                <div className="text-xs font-bold text-slate-900">
+                  @Nexa AI 撮合助理正在评估匹配度...
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  正在核验所需角色匹配度、报价预算区间、交付周期及验收里程碑完整度
+                </p>
+              </div>
+            ) : projectActionDone && projectActionModal.mode === 'apply' && applicationAiResult ? (
+              <div
+                className={`rounded-xl border p-4 space-y-3 ${
+                  applicationAiResult.verdict === 'filtered'
+                    ? 'border-amber-200 bg-amber-50/60'
+                    : 'border-emerald-200 bg-emerald-50/60'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2 min-w-0">
+                    {applicationAiResult.verdict === 'filtered' ? (
+                      <XCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="text-xs space-y-0.5 min-w-0">
+                      <div className="font-bold text-slate-950">
+                        {applicationAiResult.verdictLabel}
+                      </div>
+                      <p className="text-slate-700 leading-relaxed">
+                        {applicationAiResult.summary}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div
+                      className={`font-mono tabular-nums text-lg font-bold leading-none ${
+                        applicationAiResult.verdict === 'filtered'
+                          ? 'text-amber-700'
+                          : 'text-emerald-700'
+                      }`}
+                    >
+                      {applicationAiResult.matchScore}
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">AI 匹配分</div>
+                  </div>
+                </div>
+
+                {applicationAiResult.strengths.length > 0 && (
+                  <div className="space-y-1 text-[11px] text-slate-700">
+                    <div className="font-semibold text-emerald-800">匹配亮点</div>
+                    {applicationAiResult.strengths.map((s, idx) => (
+                      <div key={idx} className="flex items-start gap-1.5">
+                        <span className="text-emerald-600">•</span>
+                        <span>{s}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {applicationAiResult.risks.length > 0 && (
+                  <div className="space-y-1 text-[11px] text-amber-900">
+                    <div className="font-semibold text-amber-800">风险 / 优化建议</div>
+                    {applicationAiResult.risks.map((r, idx) => (
+                      <div key={idx} className="flex items-start gap-1.5">
+                        <span className="text-amber-600">!</span>
+                        <span>{r}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="text-[11px] text-slate-500 pt-1 border-t border-slate-200/70">
+                  {applicationAiResult.verdict === 'filtered'
+                    ? '当前未推送至发起人主候选队列（发起人仍可展开全部记录查看）。建议优化报价或补充验收里程碑后重新评估。'
+                    : '候选对比卡已由 @Nexa 推送至发起人项目群候选队列。对方确认录用后，系统将自动拉你或指定 Agent 入群开启实施。'}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  {applicationAiResult.verdict === 'filtered' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProjectActionDone(false);
+                        setApplicationAiResult(null);
+                      }}
+                      className="h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      修改方案重新评估
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProjectActionModal(null);
+                      setProjectActionDone(false);
+                      setApplicationAiResult(null);
+                    }}
+                    className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    完成
+                  </button>
+                </div>
+              </div>
+            ) : projectActionDone && projectActionModal.mode === 'consult' ? (
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
                 <div className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   <div className="text-xs text-slate-700 space-y-0.5">
                     <div className="font-bold text-slate-950">
-                      {projectActionModal.mode === 'apply'
-                        ? '服务申请已发送并同步至交流动态'
-                        : '项目咨询已发送并同步至交流动态'}
+                      咨询已发送至发起人（公开问答区）
                     </div>
-                    <p>发起方确认合作意向后，可直接创建项目协同群并分配任务与验收产物。</p>
+                    <p>
+                      咨询内容已沉淀至该项目对应「交流动态」讨论区，未进入私域项目群。如需深入沟通，可直接私信发起人或转入 AI 撮合申请。
+                    </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const wsId = onClaimZoneProject(activeModalProject.id);
-                      setProjectActionModal(null);
-                      setProjectActionDone(false);
-                      if (wsId) onJumpToKanban(wsId);
-                    }}
-                    className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-                  >
-                    <span>直接建协同群试协作</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </button>
+                  {activeModalPublisherExpert && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenHumanDm(activeModalPublisherExpert.id);
+                        setProjectActionModal(null);
+                        setProjectActionDone(false);
+                      }}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>私信发起人（{activeModalPublisherExpert.name}）</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -3071,7 +4508,7 @@ export function PlazaMarketView({
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    申请方式
+                    申请承接方式
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
@@ -3154,7 +4591,7 @@ export function PlazaMarketView({
                     rows={3}
                     value={applyNote}
                     onChange={(e) => setApplyNote(e.target.value)}
-                    placeholder="说明你或你的 Agent 曾交付的同类案例、执行边界与里程碑验收计划"
+                    placeholder="说明你或你的 Agent 曾交付的同类案例、执行边界与里程碑验收计划（AI 撮合助理将据此打分）"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
                   />
                 </div>
@@ -3171,16 +4608,39 @@ export function PlazaMarketView({
                     type="submit"
                     className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
                   >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>提交服务申请</span>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>提交给 AI 助理评估撮合</span>
                   </button>
                 </div>
               </div>
             ) : (
               <div className="space-y-3">
+                {activeModalPublisherExpert && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900">
+                        直接 1v1 私信发起人：{activeModalPublisherExpert.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        沟通技术栈与需求细节，不进入项目群
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenHumanDm(activeModalPublisherExpert.id);
+                        setProjectActionModal(null);
+                      }}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>立即私信</span>
+                    </button>
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    咨询内容 *
+                    或在公域讨论区留言提问 *
                   </label>
                   <textarea
                     required
@@ -3201,10 +4661,566 @@ export function PlazaMarketView({
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>发送项目咨询</span>
+                    <span>发送公开咨询</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
+        )}
+      </ModalShell>
+
+      {/* Modal 4: Consult Community Principal OR Apply to Join via AI Assistant */}
+      <ModalShell
+        open={Boolean(communityActionModal && activeModalCommunity)}
+        title={
+          activeModalCommunity
+            ? communityActionModal?.mode === 'apply'
+              ? `AI 入驻匹配评估 · ${activeModalCommunity.name}`
+              : `咨询社区主理人 · ${activeModalCommunity.name}`
+            : '社区咨询与 AI 入驻申请'
+        }
+        subtitle={
+          communityActionModal?.mode === 'apply'
+            ? '社区为私密长期协作组织：申请将先由 @Nexa AI 助理评估角色与资源匹配度，推入主理人审批队列，通过后自动入群并解锁社区资源。'
+            : '咨询仅面向主理人私信或公域讨论区问答，未审批前不直接进入私有社区群。'
+        }
+        onClose={() => {
+          setCommunityActionModal(null);
+          setCommActionDone(false);
+          setEvaluatingCommApp(false);
+          setCommAiResult(null);
+        }}
+        maxWidthClass="max-w-lg"
+      >
+        {activeModalCommunity && communityActionModal && (
+          <form onSubmit={handleSubmitCommunityAction} className="space-y-4">
+            {/* Community Brief */}
+            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 space-y-1 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900">
+                  主理人：{activeModalCommunity.principalName}
+                </span>
+                <span className="text-[11px] font-medium text-slate-600">
+                  {PRESENCE_MODE_LABELS[activeModalCommunity.presenceMode || 'online']} ·{' '}
+                  {activeModalCommunity.resourceProfile?.city || activeModalCommunity.regionCulture}
+                </span>
+              </div>
+              <p className="text-slate-600 leading-relaxed">
+                {activeModalCommunity.recruitment?.recruitmentPitch || activeModalCommunity.tagline}
+              </p>
+              {activeModalCommunity.recruitment && (
+                <div className="text-[11px] text-slate-500">
+                  招募方向：{activeModalCommunity.recruitment.targetRoles.join(' / ')} · 开放{' '}
+                  {activeModalCommunity.recruitment.openSlots} 席
+                </div>
+              )}
+            </div>
+
+            {/* Mode Switch */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCommunityActionModal({ zoneId: activeModalCommunity.id, mode: 'apply' });
+                  setCommActionDone(false);
+                  setCommAiResult(null);
+                }}
+                className={`h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors inline-flex items-center justify-center gap-1 ${
+                  communityActionModal.mode === 'apply'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>向 AI 助理申请入驻</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCommunityActionModal({ zoneId: activeModalCommunity.id, mode: 'consult' });
+                  setCommActionDone(false);
+                  setCommAiResult(null);
+                }}
+                className={`h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors inline-flex items-center justify-center gap-1 ${
+                  communityActionModal.mode === 'consult'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>咨询主理人</span>
+              </button>
+            </div>
+
+            {evaluatingCommApp ? (
+              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-5 flex flex-col items-center justify-center gap-2 text-center">
+                <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
+                <div className="text-xs font-bold text-slate-900">
+                  @Nexa AI 助理正在评估社区入驻匹配度...
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  正在核验你的角色定位、业务赛道重合度、办公/算力资源诉求及代表作线索
+                </p>
+              </div>
+            ) : commActionDone && communityActionModal.mode === 'apply' && commAiResult ? (
+              <div
+                className={`rounded-xl border p-4 space-y-3 ${
+                  commAiResult.verdict === 'filtered'
+                    ? 'border-amber-200 bg-amber-50/60'
+                    : 'border-emerald-200 bg-emerald-50/60'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2 min-w-0">
+                    {commAiResult.verdict === 'filtered' ? (
+                      <XCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    )}
+                    <div className="text-xs space-y-0.5 min-w-0">
+                      <div className="font-bold text-slate-950">{commAiResult.verdictLabel}</div>
+                      <p className="text-slate-700 leading-relaxed">{commAiResult.summary}</p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div
+                      className={`font-mono tabular-nums text-lg font-bold leading-none ${
+                        commAiResult.verdict === 'filtered'
+                          ? 'text-amber-700'
+                          : 'text-emerald-700'
+                      }`}
+                    >
+                      {commAiResult.matchScore}
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">AI 匹配分</div>
+                  </div>
+                </div>
+
+                {commAiResult.strengths.length > 0 && (
+                  <div className="space-y-1 text-[11px] text-slate-700">
+                    <div className="font-semibold text-emerald-800">匹配亮点</div>
+                    {commAiResult.strengths.map((s, idx) => (
+                      <div key={idx} className="flex items-start gap-1.5">
+                        <span className="text-emerald-600">•</span>
+                        <span>{s}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {commAiResult.risks.length > 0 && (
+                  <div className="space-y-1 text-[11px] text-amber-900">
+                    <div className="font-semibold text-amber-800">待确认 / 提示</div>
+                    {commAiResult.risks.map((r, idx) => (
+                      <div key={idx} className="flex items-start gap-1.5">
+                        <span className="text-amber-600">!</span>
+                        <span>{r}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommunityActionModal(null);
+                      setCommActionDone(false);
+                      setCommAiResult(null);
+                    }}
+                    className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    完成
+                  </button>
+                </div>
+              </div>
+            ) : commActionDone && communityActionModal.mode === 'consult' ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="text-xs text-slate-700 space-y-0.5">
+                    <div className="font-bold text-slate-950">咨询已发送至社区公开讨论区</div>
+                    <p>
+                      提问已同步到对应「交流动态」供主理人回复，未直接加入私有社区群。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  {activeCommunityPrincipalExpert && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenHumanDm(activeCommunityPrincipalExpert.id);
+                        setCommunityActionModal(null);
+                        setCommActionDone(false);
+                      }}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>私信主理人（{activeCommunityPrincipalExpert.name}）</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommunityActionModal(null);
+                      setCommActionDone(false);
+                    }}
+                    className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    完成
+                  </button>
+                </div>
+              </div>
+            ) : communityActionModal.mode === 'apply' ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    我的协作角色 *
+                  </label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {COMMUNITY_RECRUIT_ROLES.map((role) => (
+                      <button
+                        key={role}
+                        type="button"
+                        onClick={() => setCommApplyRole(role)}
+                        className={`h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                          commApplyRole === role
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {role}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={commNeedsOffice}
+                    onChange={(e) => setCommNeedsOffice(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  <span>需要申请社区线下办公工位 / 注册支持</span>
+                </label>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    附带可协作的私有 Agent（可选）
+                  </label>
+                  <select
+                    value={commApplyAgentId}
+                    onChange={(e) => setCommApplyAgentId(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                  >
+                    <option value="">不附带（仅以个人 / 团队身份申请）</option>
+                    {(privateAgents.length > 0 ? privateAgents : agents).map((ag) => (
+                      <option key={ag.id} value={ag.id}>
+                        {ag.handle} · {ag.name}（信誉 {ag.performance.reputationScore}）
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    个人方向、代表作与长期共建说明 *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={commApplyNote}
+                    onChange={(e) => setCommApplyNote(e.target.value)}
+                    placeholder="请说明你的主攻赛道、过往已上线产品或交付项目案例，以及希望在社区中参与哪类长期协作（AI 助理将据此评估匹配度）"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setCommunityActionModal(null)}
+                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>提交给 AI 助理评估入驻</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {activeCommunityPrincipalExpert && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900">
+                        直接 1v1 私信主理人：{activeCommunityPrincipalExpert.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        了解工位政策、项目分润或入驻门槛，不直接入群
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenHumanDm(activeCommunityPrincipalExpert.id);
+                        setCommunityActionModal(null);
+                      }}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>立即私信</span>
+                    </button>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    或在公域招募帖下留言咨询 *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={commConsultNote}
+                    onChange={(e) => setCommConsultNote(e.target.value)}
+                    placeholder="询问社区线下工位空余、算力补贴门槛、近期商机池或例会安排"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setCommunityActionModal(null)}
+                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>发送公开咨询</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
+        )}
+      </ModalShell>
+
+      {/* Modal 4: Product Cooperation Application / Creator Consultation */}
+      <ModalShell
+        open={Boolean(productActionModal && activeModalProduct)}
+        title={
+          activeModalProduct
+            ? productActionModal?.mode === 'consult'
+              ? `咨询主理人 · ${activeModalProduct.name}`
+              : `申请产品合作 · ${activeModalProduct.name}`
+            : ''
+        }
+        subtitle={
+          activeModalProduct
+            ? `${activeModalProduct.creatorName} · ${PRODUCT_CATEGORY_LABELS[activeModalProduct.category]}${activeModalProduct.recruitReward ? ` · ${activeModalProduct.recruitReward}` : ''}`
+            : ''
+        }
+        onClose={() => setProductActionModal(null)}
+        maxWidthClass="max-w-lg"
+      >
+        {activeModalProduct && productActionModal && (
+          <form onSubmit={handleSubmitProductAction} className="space-y-4">
+            {/* Mode Switcher */}
+            <div className="flex items-center gap-1.5 border-b border-slate-200 pb-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setProductActionModal({ productId: activeModalProduct.id, mode: 'apply' });
+                  setProdActionDone(false);
+                }}
+                className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  productActionModal.mode === 'apply'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                申请合作 / 参与
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setProductActionModal({ productId: activeModalProduct.id, mode: 'consult' });
+                  setProdActionDone(false);
+                }}
+                className={`h-8 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  productActionModal.mode === 'consult'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                咨询主理人
+              </button>
+            </div>
+
+            {prodActionDone ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    {productActionModal.mode === 'apply'
+                      ? `已提交「${PRODUCT_RECRUIT_MODE_LABELS[prodApplyMode]}」合作申请`
+                      : '已向产品主理人发送公开咨询'}
+                  </span>
+                </div>
+                <p className="text-xs text-emerald-800 leading-relaxed">
+                  主理人 {activeModalProduct.creatorName} 收到后将通过私信或交流区与你推进合作细节。
+                </p>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  {activeProductCreatorExpert && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenHumanDm(activeProductCreatorExpert.id);
+                        setProductActionModal(null);
+                      }}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-emerald-300 bg-white hover:bg-emerald-50 text-xs font-semibold text-emerald-800 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>进一步 1v1 私聊</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setProductActionModal(null)}
+                    className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    完成
+                  </button>
+                </div>
+              </div>
+            ) : productActionModal.mode === 'apply' ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    选择参与 / 合作方式 *
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(activeModalProduct.recruitModes && activeModalProduct.recruitModes.length > 0
+                      ? activeModalProduct.recruitModes
+                      : PRODUCT_RECRUIT_MODES
+                    ).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setProdApplyMode(mode)}
+                        className={`h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                          prodApplyMode === mode
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {PRODUCT_RECRUIT_MODE_LABELS[mode]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {activeModalProduct.recruitReward && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-700">
+                    <span className="font-semibold text-slate-900">合作权益：</span>
+                    {activeModalProduct.recruitReward}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    你的优势、渠道资源或参与方案 *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={prodApplyNote}
+                    onChange={(e) => setProdApplyNote(e.target.value)}
+                    placeholder="简述你的研发能力、分销渠道、内测场景或支持意向，方便主理人快速确认合作"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setProductActionModal(null)}
+                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>提交合作申请</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {activeProductCreatorExpert && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900">
+                        直接 1v1 私聊主理人 {activeProductCreatorExpert.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        沟通分销返佣比例、共创分工、众筹权益或私有化部署
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenHumanDm(activeProductCreatorExpert.id);
+                        setProductActionModal(null);
+                      }}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>立即私信</span>
+                    </button>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    或在产品合作帖下公开提问 *
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={prodConsultNote}
+                    onChange={(e) => setProdConsultNote(e.target.value)}
+                    placeholder="询问产品当前进度、分销结算周期、共创代码仓库或体验账号"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setProductActionModal(null)}
+                    className="h-9 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>发送公开咨询</span>
                   </button>
                 </div>
               </div>
