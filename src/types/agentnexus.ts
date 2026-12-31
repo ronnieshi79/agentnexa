@@ -103,12 +103,24 @@ export interface TeamExpertMembership {
 
 export type PrincipalRoleType = 'fde' | 'opc' | 'aibuilder';
 
+export type ExpertServiceCategory =
+  | 'enterprise_fde'
+  | 'aibuilder'
+  | 'aigc_creation'
+  | 'finance_ai'
+  | 'creative_marketing'
+  | 'hardware_robotics';
+
 export interface HumanExpert {
   id: string;
   name: string;
   title: string;
-  /** 角色分类：FDE / AIBuilder / OPC */
+  /** 专家身份：FDE / AIBuilder / OPC */
   principalType: PrincipalRoleType;
+  /** 明确的服务类目：企业 FDE / AIBuilder / AIGC 创作 / 财务 AI / 创意营销 / AI 硬件 */
+  serviceCategory?: ExpertServiceCategory;
+  /** 服务标签（业务交付导向，如：企业 FDE、财务 AI、AIGC 创作、创意营销） */
+  serviceTags?: string[];
   /** 专业方向（研发开发 / 设计体验 / 产品策划 / 架构审查 / 测试质量 / 自媒体运营） */
   category: AgentCategory;
   bio: string;
@@ -134,6 +146,8 @@ export interface HumanExpert {
 
 export interface PublishExpertServiceInput {
   principalType: PrincipalRoleType;
+  serviceCategory?: ExpertServiceCategory;
+  serviceTags?: string[];
   title: string;
   outsourcingDomain: string;
   specialties: string[];

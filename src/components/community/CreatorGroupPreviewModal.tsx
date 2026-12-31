@@ -171,11 +171,13 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
   const displayName = resolvedExpert?.name || target.creatorName;
   const displayRole = resolvedExpert?.title || target.creatorRole || '广场创作者';
   const displayTags =
-    resolvedExpert?.creatorTags && resolvedExpert.creatorTags.length > 0
-      ? resolvedExpert.creatorTags
-      : target.creatorTags && target.creatorTags.length > 0
-        ? target.creatorTags
-        : ['AIBuilder'];
+    resolvedExpert?.serviceTags && resolvedExpert.serviceTags.length > 0
+      ? resolvedExpert.serviceTags
+      : resolvedExpert?.creatorTags && resolvedExpert.creatorTags.length > 0
+        ? resolvedExpert.creatorTags
+        : target.creatorTags && target.creatorTags.length > 0
+          ? target.creatorTags
+          : ['AIBuilder'];
 
   const handleInviteJoin = (zone: CommunityZone) => {
     const code = inviteInput.trim().toUpperCase();

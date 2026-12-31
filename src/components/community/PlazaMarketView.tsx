@@ -52,6 +52,7 @@ import type {
   ContentVisibility,
   EntitySiteConfig,
   ExpertAgent,
+  ExpertServiceCategory,
   HumanExpert,
   PrincipalRoleType,
   ProductRecruitMode,
@@ -349,6 +350,53 @@ const AGENT_CATEGORY_LABELS: Record<AgentCategory, string> = {
   media: '内容运营',
 };
 
+const EXPERT_SERVICE_CATEGORY_OPTIONS: {
+  id: 'all' | ExpertServiceCategory;
+  label: string;
+}[] = [
+  { id: 'all', label: '全部类目' },
+  { id: 'enterprise_fde', label: '企业 FDE' },
+  { id: 'aibuilder', label: 'AIBuilder' },
+  { id: 'aigc_creation', label: 'AIGC 创作' },
+  { id: 'finance_ai', label: '财务 AI' },
+  { id: 'creative_marketing', label: '创意营销' },
+  { id: 'hardware_robotics', label: 'AI 硬件' },
+];
+
+const EXPERT_SERVICE_CATEGORY_LABELS: Record<ExpertServiceCategory, string> = {
+  enterprise_fde: '企业 FDE',
+  aibuilder: 'AIBuilder',
+  aigc_creation: 'AIGC 创作',
+  finance_ai: '财务 AI',
+  creative_marketing: '创意营销',
+  hardware_robotics: 'AI 硬件',
+};
+
+const EXPERT_SERVICE_TAG_PRESETS = [
+  '企业 FDE',
+  'AIBuilder',
+  'AIGC 创作',
+  '财务 AI',
+  '创意营销',
+  '私有化部署',
+  '智能对账',
+  '品牌视觉',
+  '海外增长',
+];
+
+function resolveExpertServiceCategory(expert: HumanExpert): ExpertServiceCategory {
+  if (expert.serviceCategory) return expert.serviceCategory;
+  if (expert.principalType === 'fde') return 'enterprise_fde';
+  if (expert.category === 'media') return 'creative_marketing';
+  if (expert.category === 'design') return 'aigc_creation';
+  return 'aibuilder';
+}
+
+function resolveExpertServiceTags(expert: HumanExpert): string[] {
+  if (expert.serviceTags && expert.serviceTags.length > 0) return expert.serviceTags;
+  return expert.specialties;
+}
+
 type RecruitTypeFilter = 'all' | 'delivery' | 'co_builder' | 'distributor';
 type CrowdfundTypeFilter = 'all' | 'crowdfunding' | 'beta_tester';
 
@@ -381,7 +429,7 @@ const SECTION_META: Record<
     title: '专家服务',
     mode: 'services',
     defaultListingType: 'expert',
-    searchPlaceholder: '搜索专家业务服务（AIBuilder / OPC / FDE）...',
+    searchPlaceholder: '搜索服务类目或标签（企业 FDE、AIGC 创作、财务 AI、创意营销）...',
     icon: Users,
   },
   communities: {
@@ -816,6 +864,9 @@ export function PlazaMarketView({
   const [searchKeyword, setSearchKeyword] = useState('');
   const [onlyWithSite, setOnlyWithSite] = useState(false);
   const [partnerRoleFilter, setPartnerRoleFilter] = useState<'all' | PrincipalRoleType>('all');
+  const [expertServiceCategoryFilter, setExpertServiceCategoryFilter] = useState<
+    'all' | ExpertServiceCategory
+  >('all');
   const [communityServiceFilter, setCommunityServiceFilter] = useState<
     'all' | CommunityServiceCategory
   >('all');
@@ -922,11 +973,13 @@ export function PlazaMarketView({
   );
   const [prodRecruitSlots, setProdRecruitSlots] = useState('12');
 
-  // Personal Expert Service form (市场 · 服务 → AIBuilder / OPC / FDE)
+  // Personal Expert Service form (市场 · 专家服务 → 专家身份 + 服务类目/服务标签)
   const [expRole, setExpRole] = useState<PrincipalRoleType>('fde');
+  const [expServiceCategory, setExpServiceCategory] =
+    useState<ExpertServiceCategory>('enterprise_fde');
   const [expTitle, setExpTitle] = useState('');
   const [expDomain, setExpDomain] = useState('');
-  const [expSpecialties, setExpSpecialties] = useState('多 Agent 编排, 全栈交付, 企业私域部署');
+  const [expSpecialties, setExpSpecialties] = useState('企业 FDE, 私有化部署, 多 Agent 编排');
   const [expRate, setExpRate] = useState('$1,800 - $4,500 / 项目');
   const [expAvailability, setExpAvailability] = useState('本周起可承接 1 个项目');
   const [expBio, setExpBio] = useState('');
@@ -1105,7 +1158,9 @@ export function PlazaMarketView({
       if (onlyWithSite && getEntitySiteRank('personal', e.id) === 0) return false;
       if (!normalizedQuery) return true;
       const siteText = getSiteSearchText('personal', e.id);
-      return `${e.name} ${e.title} ${e.outsourcingDomain || ''} ${e.specialties.join(' ')} ${e.bio} ${siteText}`
+      const serviceCategoryLabel = EXPERT_SERVICE_CATEGORY_LABELS[resolveExpertServiceCategory(e)];
+      const serviceTagsText = resolveExpertServiceTags(e).join(' ');
+      return `${e.name} ${e.title} ${e.principalType} ${serviceCategoryLabel} ${serviceTagsText} ${e.outsourcingDomain || ''} ${e.specialties.join(' ')} ${e.bio} ${siteText}`
         .toLowerCase()
         .includes(normalizedQuery);
     });
@@ -1381,9 +1436,17 @@ export function PlazaMarketView({
   }, [filteredCommunities, itemAiReviews, postByCommunityId, sortMode, entitySites]);
 
   const visibleExperts = useMemo(() => {
-    if (partnerRoleFilter === 'all') return sortedExperts;
-    return sortedExperts.filter((e) => e.principalType === partnerRoleFilter);
-  }, [partnerRoleFilter, sortedExperts]);
+    return sortedExperts.filter((e) => {
+      if (partnerRoleFilter !== 'all' && e.principalType !== partnerRoleFilter) return false;
+      if (
+        expertServiceCategoryFilter !== 'all' &&
+        resolveExpertServiceCategory(e) !== expertServiceCategoryFilter
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [expertServiceCategoryFilter, partnerRoleFilter, sortedExperts]);
 
   const visibleCommunities = useMemo(() => {
     if (communityServiceFilter === 'all') return sortedCommunities;
@@ -1582,9 +1645,13 @@ export function PlazaMarketView({
         .split(/[,，、/]/)
         .map((s) => s.trim())
         .filter(Boolean);
-      titleForLog = expTitle.trim() || `${PRINCIPAL_ROLE_META[expRole].shortLabel} 服务`;
+      titleForLog =
+        expTitle.trim() ||
+        `${EXPERT_SERVICE_CATEGORY_LABELS[expServiceCategory]} · ${PRINCIPAL_ROLE_META[expRole].shortLabel}`;
       payload = {
         principalType: expRole,
+        serviceCategory: EXPERT_SERVICE_CATEGORY_LABELS[expServiceCategory],
+        serviceTags: specs,
         title: expTitle.trim(),
         summary: expBio.trim() || expDomain.trim(),
         outsourcingDomain: expDomain.trim(),
@@ -1715,6 +1782,8 @@ export function PlazaMarketView({
       createdId =
         onPublishExpertService?.({
           principalType: expRole,
+          serviceCategory: expServiceCategory,
+          serviceTags: specs,
           title: expTitle.trim(),
           outsourcingDomain: expDomain.trim() || expBio.trim(),
           specialties: specs,
@@ -2244,33 +2313,69 @@ export function PlazaMarketView({
                 </select>
               )}
               {activeSection === 'partners' && (
-                <select
-                  aria-label="专家服务分类筛选"
-                  value={partnerRoleFilter}
-                  onChange={(e) =>
-                    setPartnerRoleFilter(e.target.value as 'all' | PrincipalRoleType)
-                  }
-                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-slate-400 focus:outline-none cursor-pointer"
-                >
-                  {(
-                    [
-                      { id: 'all', label: '全部专家' },
-                      { id: 'aibuilder', label: 'AIBuilder · 产品联创' },
-                      { id: 'opc', label: 'OPC · 独立交付' },
-                      { id: 'fde', label: 'FDE · 前线交付' },
-                    ] as { id: 'all' | PrincipalRoleType; label: string }[]
-                  ).map((opt) => {
-                    const count =
-                      opt.id === 'all'
-                        ? sortedExperts.length
-                        : sortedExperts.filter((e) => e.principalType === opt.id).length;
-                    return (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}（{count}）
-                      </option>
-                    );
-                  })}
-                </select>
+                <>
+                  <select
+                    aria-label="专家服务类目筛选"
+                    value={expertServiceCategoryFilter}
+                    onChange={(e) =>
+                      setExpertServiceCategoryFilter(
+                        e.target.value as 'all' | ExpertServiceCategory,
+                      )
+                    }
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-slate-400 focus:outline-none cursor-pointer"
+                  >
+                    {EXPERT_SERVICE_CATEGORY_OPTIONS.map((opt) => {
+                      const rolePool =
+                        partnerRoleFilter === 'all'
+                          ? sortedExperts
+                          : sortedExperts.filter((e) => e.principalType === partnerRoleFilter);
+                      const count =
+                        opt.id === 'all'
+                          ? rolePool.length
+                          : rolePool.filter((e) => resolveExpertServiceCategory(e) === opt.id)
+                              .length;
+                      return (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}（{count}）
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <select
+                    aria-label="专家身份筛选"
+                    value={partnerRoleFilter}
+                    onChange={(e) =>
+                      setPartnerRoleFilter(e.target.value as 'all' | PrincipalRoleType)
+                    }
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-slate-400 focus:outline-none cursor-pointer"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: '全部身份' },
+                        { id: 'fde', label: 'FDE' },
+                        { id: 'opc', label: 'OPC' },
+                        { id: 'aibuilder', label: 'AIBuilder' },
+                      ] as { id: 'all' | PrincipalRoleType; label: string }[]
+                    ).map((opt) => {
+                      const categoryPool =
+                        expertServiceCategoryFilter === 'all'
+                          ? sortedExperts
+                          : sortedExperts.filter(
+                              (e) =>
+                                resolveExpertServiceCategory(e) === expertServiceCategoryFilter,
+                            );
+                      const count =
+                        opt.id === 'all'
+                          ? categoryPool.length
+                          : categoryPool.filter((e) => e.principalType === opt.id).length;
+                      return (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}（{count}）
+                        </option>
+                      );
+                    })}
+                  </select>
+                </>
               )}
               {activeSection === 'communities' && (
                 <select
@@ -3778,6 +3883,9 @@ export function PlazaMarketView({
                 <div className="space-y-3">
                   {visibleExperts.map((exp) => {
                     const roleMeta = PRINCIPAL_ROLE_META[exp.principalType];
+                    const serviceCategory = resolveExpertServiceCategory(exp);
+                    const serviceCategoryLabel = EXPERT_SERVICE_CATEGORY_LABELS[serviceCategory];
+                    const serviceTags = resolveExpertServiceTags(exp);
                     const aiEval = evaluateExpertService(exp);
                     const linkedPost = postByExpertId.get(exp.id);
                     const seedReviews = getSeedUserReviews('expert', exp.id, exp.name);
@@ -3789,12 +3897,6 @@ export function PlazaMarketView({
                     };
                     const expertSite = entitySites?.[buildEntitySiteKey('personal', exp.id)];
                     const hasExpertSite = Boolean(expertSite && expertSite.published);
-                    const collabStyleLabel =
-                      exp.principalType === 'fde'
-                        ? '项目交付 · 顾问驻场'
-                        : exp.principalType === 'opc'
-                          ? '独立交付 · 产品共创'
-                          : '产品联创 · 技术合伙';
 
                     return (
                       <article
@@ -3832,6 +3934,9 @@ export function PlazaMarketView({
                                 >
                                   {roleMeta.shortLabel}
                                 </span>
+                                <span className="text-[11px] font-medium text-slate-700 shrink-0">
+                                  · {serviceCategoryLabel}
+                                </span>
                                 {hasExpertSite && (
                                   <span className="text-[11px] font-medium text-blue-700 shrink-0">
                                     · Site
@@ -3864,8 +3969,8 @@ export function PlazaMarketView({
 
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1 border-t border-slate-100">
                           <span className="truncate">
-                            <span className="font-semibold text-slate-700 mr-1.5">业务服务</span>
-                            {collabStyleLabel} · {exp.specialties.slice(0, 3).join(' · ')}
+                            <span className="font-semibold text-slate-700 mr-1.5">服务标签</span>
+                            {serviceTags.slice(0, 4).join(' · ')}
                           </span>
                           {exp.availabilityLabel && (
                             <span className="text-slate-600 shrink-0">{exp.availabilityLabel}</span>
@@ -4408,63 +4513,125 @@ export function PlazaMarketView({
 
             {listingType === 'expert' && (
               <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    服务身份分类 *
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        { id: 'aibuilder', label: 'AIBuilder（产品共创）' },
-                        { id: 'opc', label: 'OPC（一人公司）' },
-                        { id: 'fde', label: 'FDE（前线交付）' },
-                      ] as { id: PrincipalRoleType; label: string }[]
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setExpRole(opt.id)}
-                        className={`h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-                          expRole === opt.id
-                            ? 'border-slate-900 bg-slate-900 text-white'
-                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      专家身份 *
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'fde', label: 'FDE' },
+                          { id: 'opc', label: 'OPC' },
+                          { id: 'aibuilder', label: 'AIBuilder' },
+                        ] as { id: PrincipalRoleType; label: string }[]
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setExpRole(opt.id)}
+                          className={`h-9 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                            expRole === opt.id
+                              ? 'border-slate-900 bg-slate-900 text-white'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      服务类目 *
+                    </label>
+                    <select
+                      value={expServiceCategory}
+                      onChange={(e) =>
+                        setExpServiceCategory(e.target.value as ExpertServiceCategory)
+                      }
+                      className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                    >
+                      {EXPERT_SERVICE_CATEGORY_OPTIONS.filter((opt) => opt.id !== 'all').map(
+                        (opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ),
+                      )}
+                    </select>
                   </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    服务头衔 / 履约定位 *
+                    服务头衔 / 业务定位 *
                   </label>
                   <input
                     type="text"
                     required
                     value={expTitle}
                     onChange={(e) => setExpTitle(e.target.value)}
-                    placeholder="例：前线交付工程师 · 企业级多 Agent 工作流与私有化落地"
+                    placeholder="例：企业财务 AI 顾问 · 业财自动化与智能对账落地"
                     className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    承接方向与交付承诺 *
+                    服务内容与交付说明 *
                   </label>
                   <textarea
                     required
                     rows={3}
                     value={expDomain}
                     onChange={(e) => setExpDomain(e.target.value)}
-                    placeholder="说明你擅长承接的项目类型、交付形态（如源码+文档+回归评测）、典型交付周期与过往案例"
+                    placeholder="说明你承接的业务场景、交付成果、典型周期与过往案例"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    服务标签（逗号分隔）
+                  </label>
+                  <input
+                    type="text"
+                    value={expSpecialties}
+                    onChange={(e) => setExpSpecialties(e.target.value)}
+                    placeholder="企业 FDE, 财务 AI, AIGC 创作, 创意营销"
+                    className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    {EXPERT_SERVICE_TAG_PRESETS.map((tag) => {
+                      const currentTags = expSpecialties
+                        .split(/[,，、/]/)
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      const active = currentTags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => {
+                            const next = active
+                              ? currentTags.filter((t) => t !== tag)
+                              : [...currentTags, tag];
+                            setExpSpecialties(next.join(', '));
+                          }}
+                          className={`px-2 py-0.5 rounded-md border text-[11px] cursor-pointer transition-colors ${
+                            active
+                              ? 'border-slate-900 bg-slate-900 text-white'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      合作预算参考（可选，不对外公开标价）
+                      合作预算参考（可选，不公开标价）
                     </label>
                     <input
                       type="text"
@@ -4486,18 +4653,6 @@ export function PlazaMarketView({
                       className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
                     />
                   </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    核心技术栈与专长标签（逗号分隔）
-                  </label>
-                  <input
-                    type="text"
-                    value={expSpecialties}
-                    onChange={(e) => setExpSpecialties(e.target.value)}
-                    placeholder="多 Agent 编排, TypeScript 全栈, RAG 评测"
-                    className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

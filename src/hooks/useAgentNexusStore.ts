@@ -2578,11 +2578,26 @@ export function useAgentNexusStore() {
         opc: 'OPC',
         fde: 'FDE 专家',
       };
+      const resolvedServiceCategory =
+        input.serviceCategory ||
+        (input.principalType === 'fde'
+          ? 'enterprise_fde'
+          : input.principalType === 'opc'
+            ? 'creative_marketing'
+            : 'aibuilder');
+      const resolvedServiceTags =
+        input.serviceTags && input.serviceTags.length > 0
+          ? input.serviceTags
+          : input.specialties.length > 0
+            ? input.specialties
+            : ['企业 FDE', '全栈交付'];
       const newExpert: HumanExpert = {
         id,
         name: displayName,
         title: input.title.trim() || `${roleTagMap[input.principalType]} 服务供给`,
         principalType: input.principalType,
+        serviceCategory: resolvedServiceCategory,
+        serviceTags: resolvedServiceTags,
         category:
           input.principalType === 'fde'
             ? 'architecture'
@@ -2604,8 +2619,8 @@ export function useAgentNexusStore() {
         reputationScore: 93,
         completedProjects: 6,
         specialties:
-          input.specialties.length > 0 ? input.specialties : ['多 Agent 编排', '全栈交付'],
-        creatorTags: [roleTagMap[input.principalType], 'AI 评审通过'],
+          input.specialties.length > 0 ? input.specialties : resolvedServiceTags,
+        creatorTags: [roleTagMap[input.principalType], ...resolvedServiceTags.slice(0, 2)],
         referenceRateLabel: input.referenceRateLabel?.trim() || undefined,
         availabilityLabel: input.availabilityLabel?.trim() || '本周可接单',
         listedInMarket: true,
@@ -2616,8 +2631,8 @@ export function useAgentNexusStore() {
         {
           id: `aud_expert_srv_${Date.now()}`,
           category: 'general',
-          title: `个人服务已通过 AI 评审并上架：${newExpert.title}`,
-          detail: `角色：${roleTagMap[input.principalType]} · 仅在「市场 · 服务」展示，不向交流区发供给帖。`,
+          title: `专家服务已通过 AI 评审并上架：${newExpert.title}`,
+          detail: `身份：${roleTagMap[input.principalType]} · 标签：${resolvedServiceTags.slice(0, 3).join(' / ')}`,
           severity: 'success',
           timestamp: nowTimeStr(),
         },
