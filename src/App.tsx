@@ -83,12 +83,13 @@ export default function App() {
 
     if (store.activeView === 'community') {
       const marketTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
-        market_srv_agents: 'Agent 服务',
-        market_srv_partners: '专家服务',
-        market_srv_communities: '社区服务',
-        market_opp_recruit: '项目招募',
-        market_opp_crowdfund: '产品众筹',
-        market_opp_event: '活动发布',
+        market_services: '服务',
+        market_srv_agents: '服务',
+        market_srv_partners: '服务',
+        market_srv_communities: '服务',
+        market_opp_recruit: '招募',
+        market_opp_crowdfund: '众筹',
+        market_opp_event: '活动',
       };
       const marketLabel = marketTabLabels[store.activeCommunityTab];
       if (marketLabel) {
@@ -100,8 +101,8 @@ export default function App() {
           {
             label: '市场',
             onClick:
-              store.activeCommunityTab !== 'market_srv_agents'
-                ? () => store.setActiveCommunityTab('market_srv_agents')
+              store.activeCommunityTab !== 'market_services'
+                ? () => store.setActiveCommunityTab('market_services')
                 : undefined,
           },
           { label: marketLabel },

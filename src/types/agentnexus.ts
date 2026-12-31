@@ -6,6 +6,7 @@ export type CommunityHubTab =
   | 'social_mine'
   | 'social_favorites'
   | 'social_comments'
+  | 'market_services'
   | 'market_opp_recruit'
   | 'market_opp_crowdfund'
   | 'market_opp_event'
@@ -16,6 +17,7 @@ export type CommunityHubTab =
 export type ServiceMarketMode = 'opportunities' | 'services';
 
 export type ServiceMarketSection =
+  | 'services'
   | 'recruit'
   | 'crowdfund'
   | 'event'
@@ -111,14 +113,27 @@ export type ExpertServiceCategory =
   | 'creative_marketing'
   | 'hardware_robotics';
 
+export type UnifiedServiceCategory =
+  | 'engineering_build'
+  | 'enterprise_fde'
+  | 'aigc_design'
+  | 'finance_ai'
+  | 'creative_marketing'
+  | 'hardware_robotics'
+  | 'community_space';
+
 export interface HumanExpert {
   id: string;
   name: string;
   title: string;
   /** 专家身份：FDE / AIBuilder / OPC */
   principalType: PrincipalRoleType;
-  /** 明确的服务类目：企业 FDE / AIBuilder / AIGC 创作 / 财务 AI / 创意营销 / AI 硬件 */
+  /** 发布者自定义的服务类目（开放文本，不作穷举枚举） */
+  customServiceCategory?: string;
+  /** 兼容历史种子字段 */
   serviceCategory?: ExpertServiceCategory;
+  /** 兼容历史字段 */
+  unifiedServiceCategory?: UnifiedServiceCategory;
   /** 服务标签（业务交付导向，如：企业 FDE、财务 AI、AIGC 创作、创意营销） */
   serviceTags?: string[];
   /** 专业方向（研发开发 / 设计体验 / 产品策划 / 架构审查 / 测试质量 / 自媒体运营） */
@@ -146,7 +161,10 @@ export interface HumanExpert {
 
 export interface PublishExpertServiceInput {
   principalType: PrincipalRoleType;
+  providerName?: string;
+  customServiceCategory?: string;
   serviceCategory?: ExpertServiceCategory;
+  unifiedServiceCategory?: UnifiedServiceCategory;
   serviceTags?: string[];
   title: string;
   outsourcingDomain: string;
@@ -1012,6 +1030,9 @@ export interface CommunityEvent {
   tags: string[];
   agenda: string[];
   createdAt: string;
+  /** Optional crowdfunding headcount threshold: event activates once registeredCount >= crowdfundThreshold */
+  crowdfundThreshold?: number;
+  crowdfundDeadlineLabel?: string;
   /** Visibility scope across public market & private community (defaults to 'public') */
   visibility?: ContentVisibility;
   /** Curated by the community principal to be listed in the community Service Market -> Events */
@@ -1029,6 +1050,8 @@ export interface PublishCommunityEventInput {
   isFree: boolean;
   priceCny: number;
   capacity: number;
+  crowdfundThreshold?: number;
+  crowdfundDeadlineLabel?: string;
   agenda?: string[];
   tags?: string[];
   visibility?: ContentVisibility;

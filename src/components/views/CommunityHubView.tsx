@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Bookmark,
-  Bot,
-  Building2,
+  Briefcase,
   CalendarDays,
   FileText,
   Flame,
@@ -11,7 +10,6 @@ import {
   Rocket,
   ShieldCheck,
   UserCheck,
-  Users,
 } from 'lucide-react';
 import type {
   CommunityEvent,
@@ -172,21 +170,24 @@ interface CommunityHubViewProps {
 }
 
 const MARKET_TAB_TO_SECTION: Partial<Record<CommunityHubTab, ServiceMarketSection>> = {
+  market_services: 'services',
   market_opp_recruit: 'recruit',
   market_opp_crowdfund: 'crowdfund',
   market_opp_event: 'event',
-  market_srv_communities: 'communities',
-  market_srv_agents: 'agents',
-  market_srv_partners: 'partners',
+  // Legacy tab aliases map cleanly to unified services view
+  market_srv_communities: 'services',
+  market_srv_agents: 'services',
+  market_srv_partners: 'services',
 };
 
 const SECTION_TO_MARKET_TAB: Record<ServiceMarketSection, CommunityHubTab> = {
+  services: 'market_services',
   recruit: 'market_opp_recruit',
   crowdfund: 'market_opp_crowdfund',
   event: 'market_opp_event',
-  communities: 'market_srv_communities',
-  agents: 'market_srv_agents',
-  partners: 'market_srv_partners',
+  communities: 'market_services',
+  agents: 'market_services',
+  partners: 'market_services',
 };
 
 export function CommunityHubView({
@@ -277,66 +278,51 @@ export function CommunityHubView({
     label: string;
     icon: typeof Rocket;
   }[] = [
-    { id: 'market_srv_agents', label: 'Agent 服务', icon: Bot },
-    { id: 'market_srv_partners', label: '专家服务', icon: Users },
-    { id: 'market_srv_communities', label: '社区服务', icon: Building2 },
-    { id: 'market_opp_recruit', label: '项目招募', icon: Rocket },
-    { id: 'market_opp_crowdfund', label: '产品众筹', icon: Package },
-    { id: 'market_opp_event', label: '活动发布', icon: CalendarDays },
+    { id: 'market_services', label: '服务', icon: Briefcase },
+    { id: 'market_opp_recruit', label: '招募', icon: Rocket },
+    { id: 'market_opp_crowdfund', label: '众筹', icon: Package },
+    { id: 'market_opp_event', label: '活动', icon: CalendarDays },
   ];
 
   const activeMarketSection = MARKET_TAB_TO_SECTION[activeTab];
   const isMarketActive = Boolean(activeMarketSection);
+  const isServicesTabActive = activeMarketSection === 'services';
 
   const bottomAiCardMeta = useMemo(() => {
-    if (activeTab === 'market_srv_agents') {
+    if (isServicesTabActive) {
       return {
-        title: 'AI 评审 · Agent 服务',
-        desc: '核验 Agent 的业务服务类目、运行底座、能力边界与历史验收实绩；带 Site 主页优先展示。',
-        cta: '查看准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_srv_partners') {
-      return {
-        title: 'AI 评审 · 专家服务',
-        desc: '核验 AIBuilder / OPC / FDE 的业务服务方向、实战履历与当前可承接档期。',
-        cta: '查看准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_srv_communities') {
-      return {
-        title: 'AI 评审 · 社区服务',
-        desc: '核验入驻规则、线下工位、算力资源与项目机会流；带 Site 主页优先展示。',
+        title: 'AI 评审 · 服务',
+        desc: '核验 Agent、专家（FDE/OPC/AIBuilder）与社区服务的类目、提供者身份与交付边界；带 Site 主页优先展示。',
         cta: '查看准入标准与评审记录 →',
       };
     }
     if (activeTab === 'market_opp_recruit') {
       return {
-        title: 'AI 评审 · 项目招募',
-        desc: '核验项目目标、预算周期与合伙权益，申请由 @Nexa 初筛后汇入审批队列。',
+        title: 'AI 评审 · 招募',
+        desc: '支持项目、产品与社区统一发布招募，面向 OPC / FDE / AIBuilder / Agents，由 @Nexa 初筛并汇入审批队列。',
         cta: '查看准入标准与评审记录 →',
       };
     }
     if (activeTab === 'market_opp_crowdfund') {
       return {
-        title: 'AI 评审 · 产品众筹',
-        desc: '核验产品可用性、众筹进度目标与早鸟内测回报，透明追踪交付节点。',
+        title: 'AI 评审 · 众筹',
+        desc: '支持产品早鸟众筹与活动成团机制（满设定人数自动生效），透明追踪达标进度与回报节点。',
         cta: '查看准入标准与评审记录 →',
       };
     }
     if (activeTab === 'market_opp_event') {
       return {
-        title: 'AI 评审 · 活动发布',
+        title: 'AI 评审 · 活动',
         desc: '核验议程质量、时间地点与主办方信息，报名凭证自动同步至 @Nexa。',
         cta: '查看准入标准与评审记录 →',
       };
     }
     return {
       title: '市场 AI 准入评审',
-      desc: '统一核验 Agent 服务、专家服务、社区服务、项目招募、产品众筹与活动发布。',
+      desc: '统一核验服务、招募、众筹与活动四类协作标的。',
       cta: '查看准入标准与评审记录 →',
     };
-  }, [activeTab]);
+  }, [activeTab, isServicesTabActive]);
 
   // Supply listings (Agents / FDE / OPC / AIBuilder) stay exclusively in 服务市场 → 协作,
   // never spamming supply ads into the public 交流动态 feed.
@@ -448,7 +434,9 @@ export function CommunityHubView({
           <RailSectionLabel>市场</RailSectionLabel>
           {marketItems.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active =
+              activeTab === item.id ||
+              (item.id === 'market_services' && isServicesTabActive);
             return (
               <RailNavButton
                 key={item.id}
@@ -471,7 +459,7 @@ export function CommunityHubView({
             type="button"
             onClick={() => {
               if (!isMarketActive) {
-                onChangeTab('market_srv_agents');
+                onChangeTab('market_services');
               }
               setLocalRubricSignal((n) => n + 1);
             }}
@@ -518,7 +506,9 @@ export function CommunityHubView({
             <span className="h-4 w-px bg-slate-200 shrink-0 mx-0.5" aria-hidden="true" />
             {marketItems.map((item) => {
               const Icon = item.icon;
-              const active = activeTab === item.id;
+              const active =
+                activeTab === item.id ||
+                (item.id === 'market_services' && isServicesTabActive);
               return (
                 <button
                   key={item.id}

@@ -1291,7 +1291,7 @@ export function CommunityDiscoverView({
                           }
                         : linkedAgent
                           ? {
-                              section: 'agents' as ServiceMarketSection,
+                              section: 'services' as ServiceMarketSection,
                               aiEval: evaluateAgentService(linkedAgent),
                             }
                           : linkedProduct && linkedProductSection
@@ -1301,7 +1301,7 @@ export function CommunityDiscoverView({
                               }
                             : linkedExpert
                               ? {
-                                  section: linkedExpert.principalType as ServiceMarketSection,
+                                  section: 'services' as ServiceMarketSection,
                                   aiEval: evaluateExpertService(linkedExpert),
                                 }
                               : linkedEv

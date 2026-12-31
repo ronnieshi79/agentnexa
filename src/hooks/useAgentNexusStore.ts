@@ -855,15 +855,11 @@ export function useAgentNexusStore() {
       const nextTab: CommunityHubTab =
         topic === 'project'
           ? 'market_opp_recruit'
-          : topic === 'agn_recommend'
-            ? 'market_srv_agents'
-            : topic === 'service_promo'
-              ? 'market_srv_partners'
-              : topic === 'event'
-                ? 'market_opp_event'
-                : topic === 'product'
-                  ? 'market_opp_crowdfund'
-                  : 'market_srv_agents';
+          : topic === 'event'
+            ? 'market_opp_event'
+            : topic === 'product'
+              ? 'market_opp_crowdfund'
+              : 'market_services';
       setActiveCommunityTab(nextTab);
       setCommunityOverlayMode(null);
       setActiveView('community');
@@ -909,7 +905,7 @@ export function useAgentNexusStore() {
 
   const openMarketForZone = useCallback((zoneId: string) => {
     setActiveZoneId(zoneId);
-    setActiveCommunityTab('market_srv_agents');
+    setActiveCommunityTab('market_services');
     setCommunityOverlayMode(null);
     setActiveView('community');
   }, []);
@@ -2591,12 +2587,15 @@ export function useAgentNexusStore() {
           : input.specialties.length > 0
             ? input.specialties
             : ['企业 FDE', '全栈交付'];
+      const resolvedProviderName = input.providerName?.trim() || displayName;
       const newExpert: HumanExpert = {
         id,
-        name: displayName,
+        name: resolvedProviderName,
         title: input.title.trim() || `${roleTagMap[input.principalType]} 服务供给`,
         principalType: input.principalType,
+        customServiceCategory: input.customServiceCategory?.trim() || undefined,
         serviceCategory: resolvedServiceCategory,
+        unifiedServiceCategory: input.unifiedServiceCategory,
         serviceTags: resolvedServiceTags,
         category:
           input.principalType === 'fde'
@@ -2609,7 +2608,7 @@ export function useAgentNexusStore() {
         ratingTier: 'A+',
         primaryZoneId: 'zone_my_company',
         zoneIds: ['zone_my_company'],
-        avatarInitials: account?.avatarInitials || displayName.slice(0, 2),
+        avatarInitials: resolvedProviderName.slice(0, 2) || account?.avatarInitials || 'ME',
         avatarAccent:
           input.principalType === 'fde'
             ? '#059669'
@@ -2748,6 +2747,11 @@ export function useAgentNexusStore() {
             : ['活动', formatLabel, priceCny <= 0 ? '免费活动' : '付费活动'],
         agenda: (input.agenda || []).map((s) => s.trim()).filter(Boolean),
         createdAt: '刚刚',
+        crowdfundThreshold:
+          input.crowdfundThreshold && input.crowdfundThreshold >= 2
+            ? Math.round(input.crowdfundThreshold)
+            : undefined,
+        crowdfundDeadlineLabel: input.crowdfundDeadlineLabel?.trim() || undefined,
         visibility: resolvedVisibility,
         featuredInMarket: publishToPublic,
       };
@@ -5718,7 +5722,7 @@ export function useAgentNexusStore() {
 
   const jumpToMarketWithCategory = useCallback((category: 'all' | AgentCategory) => {
     setMarketCategorySeed(category);
-    setActiveCommunityTab('market_srv_agents');
+    setActiveCommunityTab('market_services');
     setActiveView('community');
   }, []);
 
