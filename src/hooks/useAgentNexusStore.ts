@@ -69,6 +69,11 @@ import {
   evaluateCommunityJoinApplication,
   evaluateProjectApplication,
 } from '../utils/marketEvaluation';
+import {
+  buildDefaultEntitySites,
+  buildEntitySiteKey,
+  sanitizeSiteSlug,
+} from '../utils/entitySite';
 import type {
   ActiveChatChannel,
   ActiveWorkflowStage,
@@ -90,6 +95,8 @@ import type {
   CommunityOrgCategory,
   CommunityOverlayMode,
   CommunityPost,
+  CommunityPostFormat,
+  CommunityPostMount,
   CommunityPostType,
   CommunityPresenceMode,
   CommunityProduct,
@@ -107,6 +114,7 @@ import type {
   ConversationInteractionMode,
   CreateSponsoredBidInput,
   DirectMessage,
+  EntitySiteConfig,
   ExpertAgent,
   ExpertRelationType,
   HumanDirectThread,
@@ -550,6 +558,132 @@ export function useAgentNexusStore() {
     }
   }, []);
 
+  const ENTITY_SITES_STORAGE_KEY = 'agentnexus_entity_sites_v4';
+  const [entitySites, setEntitySites] = useState<Record<string, EntitySiteConfig>>(() => {
+    const defaults = buildDefaultEntitySites({
+      products: INITIAL_COMMUNITY_PRODUCTS,
+      zoneProjects: INITIAL_ZONE_PROJECTS,
+      zones: INITIAL_ZONES,
+      humanExperts: INITIAL_HUMAN_EXPERTS,
+      agents: INITIAL_EXPERT_AGENTS,
+      workspaces: INITIAL_WORKSPACES,
+    });
+    if (typeof window === 'undefined') return defaults;
+    try {
+      const saved = window.localStorage.getItem(ENTITY_SITES_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, EntitySiteConfig>;
+        if (parsed && typeof parsed === 'object') {
+          return { ...defaults, ...parsed };
+        }
+      }
+    } catch {
+      // Fallback to seeded entity sites
+    }
+    return defaults;
+  });
+
+  const saveEntitySite = useCallback(
+    (input: Omit<EntitySiteConfig, 'updatedAt'> & { versionNote?: string }) => {
+      const { versionNote, ...siteFields } = input;
+      const entityKey = buildEntitySiteKey(siteFields.entityKind, siteFields.entityId);
+      const cleanSlug = sanitizeSiteSlug(siteFields.slug, siteFields.entityId);
+      const now = new Date();
+      const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const savedAt = `今天 ${timeLabel}`;
+
+      setEntitySites((prev) => {
+        const existing = prev[entityKey];
+        const baseVersions = existing?.versions?.length
+          ? [...existing.versions]
+          : existing
+            ? [
+                {
+                  id: `ver_init_${entityKey}`,
+                  versionLabel: 'v1',
+                  note: '初始站点版本',
+                  mode: existing.mode,
+                  slug: existing.slug,
+                  vibeTheme: existing.vibeTheme,
+                  vibePrompt: existing.vibePrompt,
+                  customHtml: existing.customHtml,
+                  showNativeTrustBar: existing.showNativeTrustBar,
+                  savedAt: existing.updatedAt || '早期版本',
+                },
+              ]
+            : [];
+
+        const maxVerNum = baseVersions.reduce((acc, v) => {
+          const m = /^v(\d+)$/.exec(v.versionLabel);
+          return m ? Math.max(acc, Number(m[1])) : acc;
+        }, 0);
+        const nextVersionNum = maxVerNum + 1;
+        const newVersionId = `ver_${Date.now()}_${nextVersionNum}`;
+        const newVersion = {
+          id: newVersionId,
+          versionLabel: `v${nextVersionNum}`,
+          note:
+            versionNote?.trim() ||
+            (baseVersions.length === 0 ? '首次发布站点' : `保存站点更新 v${nextVersionNum}`),
+          mode: siteFields.mode,
+          slug: cleanSlug,
+          vibeTheme: siteFields.vibeTheme,
+          vibePrompt: siteFields.vibePrompt,
+          customHtml: siteFields.customHtml,
+          showNativeTrustBar: siteFields.showNativeTrustBar,
+          savedAt,
+        };
+
+        const nextConfig: EntitySiteConfig = {
+          ...siteFields,
+          entityKey,
+          slug: cleanSlug,
+          updatedAt: savedAt,
+          versions: [newVersion, ...baseVersions].slice(0, 20),
+          activeVersionId: newVersionId,
+        };
+
+        const next = { ...prev, [entityKey]: nextConfig };
+        try {
+          window.localStorage.setItem(ENTITY_SITES_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const restoreEntitySiteVersion = useCallback((entityKey: string, versionId: string) => {
+    setEntitySites((prev) => {
+      const existing = prev[entityKey];
+      if (!existing || !existing.versions) return prev;
+      const target = existing.versions.find((v) => v.id === versionId);
+      if (!target) return prev;
+      const now = new Date();
+      const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const nextConfig: EntitySiteConfig = {
+        ...existing,
+        slug: target.slug,
+        mode: target.mode,
+        vibeTheme: target.vibeTheme,
+        vibePrompt: target.vibePrompt,
+        customHtml: target.customHtml,
+        showNativeTrustBar: target.showNativeTrustBar,
+        activeVersionId: target.id,
+        updatedAt: `今天 ${timeLabel}（已恢复 ${target.versionLabel}）`,
+      };
+      const next = { ...prev, [entityKey]: nextConfig };
+      try {
+        window.localStorage.setItem(ENTITY_SITES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
   const joinedZones = useMemo(
     () => zones.filter((z) => !z.comingSoon && (z.isPlatformDefault || joinedZoneIds.includes(z.id))),
     [joinedZoneIds, zones],
@@ -720,16 +854,16 @@ export function useAgentNexusStore() {
       if (zoneId) setActiveZoneId(zoneId);
       const nextTab: CommunityHubTab =
         topic === 'project'
-          ? 'market_opp_project'
+          ? 'market_opp_recruit'
           : topic === 'agn_recommend'
             ? 'market_srv_agents'
             : topic === 'service_promo'
-              ? 'market_srv_fde'
+              ? 'market_srv_partners'
               : topic === 'event'
                 ? 'market_opp_event'
                 : topic === 'product'
-                  ? 'market_opp_product'
-                  : 'market_opp_project';
+                  ? 'market_opp_crowdfund'
+                  : 'market_srv_agents';
       setActiveCommunityTab(nextTab);
       setCommunityOverlayMode(null);
       setActiveView('community');
@@ -2157,6 +2291,9 @@ export function useAgentNexusStore() {
     (input: {
       zoneId: string;
       type: Exclude<CommunityPostType, 'project'>;
+      format?: CommunityPostFormat;
+      mediaCaption?: string;
+      mountedResource?: CommunityPostMount;
       title: string;
       content: string;
       tags?: string[];
@@ -2176,7 +2313,7 @@ export function useAgentNexusStore() {
       if (!cleanedContent) return '';
       const defaultTagMap: Record<Exclude<CommunityPostType, 'project'>, string> = {
         discussion: '讨论',
-        product: '产品推广',
+        product: '项目展示',
         service_promo: 'FDE/AIBuilder 服务',
         event: '活动',
         agn_recommend: 'Agents',
@@ -2204,13 +2341,16 @@ export function useAgentNexusStore() {
         id: `post_${Date.now().toString().slice(-6)}`,
         zoneId: input.zoneId,
         type: input.type,
+        format: input.format || 'article',
+        mediaCaption: input.mediaCaption?.trim() || undefined,
+        mountedResource: input.mountedResource,
         authorName: account ? account.name : '林致远（我）',
         authorHandle: account ? `@${account.name}` : '@zhiyuan_opc',
         authorRole:
           input.type === 'service_promo'
             ? 'AIBuilder · FDE 服务提供方'
             : input.type === 'product'
-              ? 'AIBuilder · 产品作者'
+              ? 'AIBuilder · 项目主理人'
               : '社区主理 · OPC 创客',
         authorAccent: '#0f172a',
         authorCode: account ? account.avatarInitials : '致远',
@@ -8314,6 +8454,9 @@ export function useAgentNexusStore() {
     updateOpportunityVisibility,
     publishCommunityToMarket,
     toggleRegisterCommunityEvent,
+    entitySites,
+    saveEntitySite,
+    restoreEntitySiteVersion,
     jumpToChatWithMention,
     jumpToMarketWithCategory,
     jumpToMountPrivateAgent,

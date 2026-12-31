@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  ArrowUpRight,
   Bookmark,
   Briefcase,
+  Building2,
   CalendarDays,
   CheckCircle2,
   Clock,
   FileText,
   Flame,
+  FolderKanban,
+  Globe,
   Heart,
   Lock,
   Megaphone,
@@ -14,6 +18,7 @@ import {
   MessageSquare,
   Package,
   Pin,
+  PlaySquare,
   Plus,
   Reply,
   Rocket,
@@ -25,9 +30,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { CommunityEventInlineCard } from '../community/CommunityEventsPanel';
+import { AgentSitePreviewModal } from '../community/AgentSitePreviewModal';
 import { CommunityFeedTabBar } from '../community/CommunityFeedTabBar';
-import { CommunityInlineComposer } from '../community/CommunityInlineComposer';
+import {
+  CommunityInlineComposer,
+  type MountableCommunityOption,
+  type MountableProjectOption,
+  type MountableSiteOption,
+} from '../community/CommunityInlineComposer';
 import type { CreatorPreviewTarget } from '../community/CreatorGroupPreviewModal';
 import { StarRatingRow } from '../community/MarketCardFooter';
 import {
@@ -37,6 +47,12 @@ import {
   type MyCommentsFilter,
 } from '../community/MyCommentsPanel';
 import { PostAdminMenu } from '../community/PostAdminMenu';
+import {
+  ProjectShowcaseModal,
+  buildShowcaseFromProductProject,
+  buildShowcaseFromZoneProject,
+  type ProjectShowcaseTarget,
+} from '../community/ProjectShowcaseModal';
 import {
   AgentIdentityName,
   AgentMark,
@@ -54,10 +70,13 @@ import type {
   CommunityEvent,
   CommunityEventFormat,
   CommunityPost,
+  CommunityPostFormat,
+  CommunityPostMount,
   CommunityPostType,
   CommunityProduct,
   CommunityProductCategory,
   CommunityZone,
+  EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
   PublishCommunityEventInput,
@@ -66,6 +85,11 @@ import type {
   ServiceMode,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
+import {
+  ENTITY_SITE_KIND_LABELS,
+  buildEntitySiteKey,
+  sanitizeSiteSlug,
+} from '../../utils/entitySite';
 import {
   evaluateAgentService,
   evaluateEventService,
@@ -95,6 +119,9 @@ interface CommunityDiscoverViewProps {
   onCreatePost: (input: {
     zoneId: string;
     type: Exclude<CommunityPostType, 'project'>;
+    format?: CommunityPostFormat;
+    mediaCaption?: string;
+    mountedResource?: CommunityPostMount;
     title: string;
     content: string;
     tags?: string[];
@@ -142,6 +169,20 @@ interface CommunityDiscoverViewProps {
   embeddedMode?: boolean;
   controlledFeedScope?: SocialFeedScope;
   onChangeFeedScope?: (scope: SocialFeedScope) => void;
+  entitySites?: Record<string, EntitySiteConfig>;
+  onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'>) => void;
+}
+
+const POST_FORMAT_LABELS: Record<CommunityPostFormat, string> = {
+  article: '图文',
+  video: '视频演示',
+  topic: '话题',
+};
+
+function resolvePostFormat(post: CommunityPost): CommunityPostFormat {
+  if (post.format) return post.format;
+  if (post.type === 'discussion') return 'topic';
+  return 'article';
 }
 
 const POST_TYPE_META: Record<
@@ -149,13 +190,13 @@ const POST_TYPE_META: Record<
   { label: string; cls: string; badgeCls: string; icon: typeof MessageCircle }
 > = {
   discussion: {
-    label: '讨论',
+    label: '话题讨论',
     cls: 'text-sky-700',
     badgeCls: 'bg-sky-50 text-sky-700 border-sky-200/80',
     icon: MessageCircle,
   },
   product: {
-    label: '产品推广',
+    label: '项目图文',
     cls: 'text-emerald-700',
     badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
     icon: Package,
@@ -264,6 +305,8 @@ export function CommunityDiscoverView({
   embeddedMode = false,
   controlledFeedScope,
   onChangeFeedScope,
+  entitySites,
+  onSaveEntitySite,
 }: CommunityDiscoverViewProps) {
   const [internalFeedScope, setInternalFeedScope] = useState<SocialFeedScope>(
     controlledFeedScope || 'all',
@@ -273,7 +316,9 @@ export function CommunityDiscoverView({
     setInternalFeedScope(next);
     onChangeFeedScope?.(next);
   };
-  const [topicFilter, setTopicFilter] = useState<'all' | CommunityPostType>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | CommunityPostFormat>('all');
+  const [showcaseTarget, setShowcaseTarget] = useState<ProjectShowcaseTarget | null>(null);
+  const [previewAgentSite, setPreviewAgentSite] = useState<ExpertAgent | null>(null);
   const [favoritesSubFilter, setFavoritesSubFilter] = useState<'all' | 'bookmarks' | 'likes'>('all');
   const [commentsSubFilter, setCommentsSubFilter] = useState<MyCommentsFilter>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
@@ -328,12 +373,18 @@ export function CommunityDiscoverView({
   const handleQuickPublishPost = (input: {
     title: string;
     content: string;
+    format: CommunityPostFormat;
+    mediaCaption?: string;
+    mountedResource?: CommunityPostMount;
     tags?: string[];
     pinned?: boolean;
   }) => {
     onCreatePost({
       zoneId: activeCommunity.id,
       type: 'discussion',
+      format: input.format,
+      mediaCaption: input.mediaCaption,
+      mountedResource: input.mountedResource,
       title: input.title,
       content: input.content,
       tags: input.tags,
@@ -343,8 +394,8 @@ export function CommunityDiscoverView({
     if (feedScope !== 'all' && feedScope !== 'mine') {
       setFeedScope('all');
     }
-    if (topicFilter !== 'all' && topicFilter !== 'discussion') {
-      setTopicFilter('all');
+    if (formatFilter !== 'all' && formatFilter !== input.format) {
+      setFormatFilter('all');
     }
   };
 
@@ -370,7 +421,7 @@ export function CommunityDiscoverView({
 
   useEffect(() => {
     if (topicSeed) {
-      setTopicFilter(topicSeed);
+      setFormatFilter(topicSeed === 'discussion' ? 'topic' : 'all');
       onClearTopicSeed?.();
     }
   }, [onClearTopicSeed, topicSeed]);
@@ -381,7 +432,7 @@ export function CommunityDiscoverView({
     if (!embeddedMode) {
       setInternalFeedScope('all');
     }
-    setTopicFilter('all');
+    setFormatFilter('all');
     setFavoritesSubFilter('all');
     setCommentsSubFilter('all');
     setSearchKeyword('');
@@ -517,10 +568,93 @@ export function CommunityDiscoverView({
     });
   }, [favoritesSubFilter, feedScope, followedSet, zonePosts]);
 
+  const mountableProjects = useMemo<MountableProjectOption[]>(() => {
+    const items: MountableProjectOption[] = [];
+    communityProducts.forEach((prod) => {
+      items.push({
+        id: prod.id,
+        title: prod.name,
+        subtitle: prod.tagline,
+        projectKindLabel: prod.category === 'open_source' ? '开源项目' : '产品型项目',
+        sourceProductId: prod.id,
+        sourceZoneId: prod.sourceZoneId,
+        websiteUrl: prod.websiteUrl,
+      });
+    });
+    zoneProjects.forEach((proj) => {
+      items.push({
+        id: proj.id,
+        title: proj.title,
+        subtitle: proj.tagline || `预计 ${proj.durationDays} 天交付`,
+        projectKindLabel: '交付型项目',
+        sourceZoneId: proj.zoneId !== 'zone_public' ? proj.zoneId : undefined,
+        websiteUrl: proj.websiteUrl,
+      });
+    });
+    return items;
+  }, [communityProducts, zoneProjects]);
+
+  const mountableCommunities = useMemo<MountableCommunityOption[]>(() => {
+    return zones
+      .filter((z) => !z.isPlatformDefault)
+      .map((z) => ({
+        id: z.id,
+        title: z.name,
+        subtitle: `${z.typeLabel} · ${z.memberCount} 人`,
+      }));
+  }, [zones]);
+
+  const mountableSites = useMemo<MountableSiteOption[]>(() => {
+    const sites = entitySites || {};
+    const list: MountableSiteOption[] = [];
+    const seen = new Set<string>();
+
+    const pushSite = (
+      entityKind: MountableSiteOption['entityKind'],
+      id: string,
+      title: string,
+      subtitle: string | undefined,
+      fallbackSlug: string,
+    ) => {
+      const key = buildEntitySiteKey(entityKind, id);
+      if (seen.has(key)) return;
+      const cfg = sites[key];
+      if (!cfg || !cfg.published) return;
+      seen.add(key);
+      list.push({
+        id,
+        entityKind,
+        kindLabel: ENTITY_SITE_KIND_LABELS[entityKind],
+        title,
+        subtitle,
+        slug: cfg.slug || sanitizeSiteSlug(fallbackSlug, id),
+        mode: cfg.mode,
+      });
+    };
+
+    communityProducts.forEach((prod) =>
+      pushSite('project', prod.id, prod.name, prod.tagline, prod.name),
+    );
+    zoneProjects.forEach((proj) =>
+      pushSite('project', proj.id, proj.title, proj.tagline || proj.summary, proj.title),
+    );
+    zones
+      .filter((z) => !z.isPlatformDefault && !z.comingSoon)
+      .forEach((z) => pushSite('community', z.id, z.name, z.tagline, z.shortCode || z.id));
+    allAgents.forEach((a) =>
+      pushSite('agent', a.id, `${a.handle} · ${a.name}`, a.title, a.handle.replace(/^@/, '')),
+    );
+    humanExperts.forEach((h) =>
+      pushSite('personal', h.id, `${h.name} · ${h.principalType.toUpperCase()}`, h.title, h.name),
+    );
+
+    return list.sort((a, b) => (a.mode === b.mode ? 0 : a.mode === 'vibe' ? -1 : 1));
+  }, [allAgents, communityProducts, entitySites, humanExperts, zoneProjects, zones]);
+
   const communityFeedPosts = useMemo(() => {
     const q = searchKeyword.trim().toLowerCase();
     const filtered = scopeBasePosts.filter((p) => {
-      if (topicFilter !== 'all' && p.type !== topicFilter) return false;
+      if (formatFilter !== 'all' && resolvePostFormat(p) !== formatFilter) return false;
       if (!q) return true;
       const haystack = [
         p.title,
@@ -528,6 +662,7 @@ export function CommunityDiscoverView({
         p.authorName,
         p.authorOwnerName || '',
         p.regionTag || '',
+        p.mountedResource?.title || '',
         ...(p.creatorTags || []),
         ...p.tags,
       ]
@@ -543,7 +678,7 @@ export function CommunityDiscoverView({
       );
     }
     return [...filtered].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-  }, [scopeBasePosts, searchKeyword, topicFilter, unifiedPublicMode]);
+  }, [formatFilter, scopeBasePosts, searchKeyword, unifiedPublicMode]);
 
   const communityOpenProjects = useMemo(
     () =>
@@ -801,7 +936,7 @@ export function CommunityDiscoverView({
     setEventAgendaText('');
     setComposerPin(false);
     setFeedScope('all');
-    setTopicFilter('all');
+    setFormatFilter('all');
     setIsComposerOpen(false);
   };
 
@@ -820,7 +955,7 @@ export function CommunityDiscoverView({
     if (feedScope !== 'all') {
       setFeedScope('all');
     }
-    setTopicFilter('all');
+    setFormatFilter('all');
     setSearchKeyword('');
     if (expandComments) {
       setExpandedComments((prev) => ({ ...prev, [postId]: true }));
@@ -927,19 +1062,22 @@ export function CommunityDiscoverView({
           <div className="flex flex-col @[740px]:flex-row gap-4 @[880px]:gap-5 items-start">
             {/* MAIN COMMUNITY FEED STREAM */}
             <div className="flex-1 min-w-0 w-full space-y-3.5">
-              {/* Top Inline Weibo-Style Composer */}
+              {/* Top Inline Content-First Composer (图文 / 视频演示 / 话题 + 可选挂载项目/社区) */}
               {showInlineComposer && (
                 <CommunityInlineComposer
-                  communityName={unifiedPublicMode ? '广场' : activeCommunity.name}
+                  communityName={unifiedPublicMode ? '交流广场' : activeCommunity.name}
                   canManagePrincipal={canManagePrincipal}
+                  mountableProjects={mountableProjects}
+                  mountableCommunities={mountableCommunities}
+                  mountableSites={mountableSites}
                   onPublishQuickPost={handleQuickPublishPost}
-                  onOpenStructuredComposer={openComposer}
+                  onJumpToMarket={onJumpToMarketSection}
                 />
               )}
 
               {/* Pure-White Floating Feed Surface Card */}
               <div className="rounded-xl bg-white border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-                {/* Horizontal Category Tabs + Right-Aligned Compact Search */}
+                {/* Horizontal Content Format Tabs + Right-Aligned Compact Search */}
                 {hasAccess && (
                   <>
                     <CommunityFeedTabBar
@@ -948,7 +1086,7 @@ export function CommunityDiscoverView({
                           ? '收藏点赞筛选'
                           : feedScope === 'comments'
                             ? '评论互动筛选'
-                            : '内容分类筛选'
+                            : '内容形态筛选'
                       }
                       tabs={
                         feedScope === 'favorites'
@@ -965,10 +1103,9 @@ export function CommunityDiscoverView({
                               ]
                             : [
                                 { id: 'all', label: '全部' },
-                                { id: 'project', label: '项目' },
-                                { id: 'product', label: '产品' },
-                                { id: 'event', label: '活动' },
-                                { id: 'discussion', label: '讨论' },
+                                { id: 'article', label: '图文' },
+                                { id: 'video', label: '视频演示' },
+                                { id: 'topic', label: '话题' },
                               ]
                       }
                       activeTabId={
@@ -976,7 +1113,7 @@ export function CommunityDiscoverView({
                           ? favoritesSubFilter
                           : feedScope === 'comments'
                             ? commentsSubFilter
-                            : topicFilter
+                            : formatFilter
                       }
                       onSelectTab={(id) => {
                         if (feedScope === 'favorites') {
@@ -984,13 +1121,15 @@ export function CommunityDiscoverView({
                         } else if (feedScope === 'comments') {
                           setCommentsSubFilter(id as MyCommentsFilter);
                         } else {
-                          setTopicFilter(id as 'all' | CommunityPostType);
+                          setFormatFilter(id as 'all' | CommunityPostFormat);
                         }
                       }}
                       searchValue={searchKeyword}
                       onSearchChange={setSearchKeyword}
                       searchPlaceholder={
-                        feedScope === 'comments' ? '搜索评论或原帖...' : '搜索动态、产品、创作者...'
+                        feedScope === 'comments'
+                          ? '搜索评论或原帖...'
+                          : '搜索图文、视频演示、话题或创作者...'
                       }
                     />
                   </>
@@ -1096,23 +1235,22 @@ export function CommunityDiscoverView({
                       </div>
                     ) : (
                       <EmptyStateCard
-                        description="暂无符合条件的广场动态，欢迎发起讨论、产品分享或合作项目。"
+                        description="暂无符合条件的交流动态，欢迎发布图文实战、视频演示或发起话题讨论。"
                         action={
                           <button
                             type="button"
-                            onClick={() =>
-                              openComposer(topicFilter === 'all' ? 'discussion' : topicFilter)
-                            }
+                            onClick={() => openComposer('discussion')}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <span>立即发帖</span>
+                            <span>立即发布动态</span>
                           </button>
                         }
                       />
                     )
                   ) : (
                     communityFeedPosts.map((post) => {
+                      const postFormat = resolvePostFormat(post);
                       const typeInfo = POST_TYPE_META[post.type] || POST_TYPE_META.discussion;
                       const linkedProj = post.linkedProjectId
                         ? projectMap.get(post.linkedProjectId)
@@ -1135,17 +1273,20 @@ export function CommunityDiscoverView({
                       );
                       const isCommentsOpen = Boolean(expandedComments[post.id]);
                       const activeReplyTarget = replyTargets[post.id] || null;
-                      const projInquiries = linkedProj
-                        ? projectInquiryLog[linkedProj.id] || []
-                        : [];
                       const authorFollowKey = getPostAuthorFollowKey(post);
                       const isSelfAuthor =
                         post.authorEntityType !== 'agent' && isCurrentUserName(post.authorName);
                       const isAuthorFollowed = followedSet.has(authorFollowKey);
                       const isHighlighted = highlightedPostId === post.id;
+                      const linkedProductSection: ServiceMarketSection | null = linkedProduct
+                        ? linkedProduct.recruitModes?.includes('crowdfunding') ||
+                          linkedProduct.recruitModes?.includes('beta_tester')
+                          ? 'crowdfund'
+                          : 'recruit'
+                        : null;
                       const linkedMarketBridge = linkedProj
                         ? {
-                            section: 'project' as ServiceMarketSection,
+                            section: 'recruit' as ServiceMarketSection,
                             aiEval: evaluateProjectService(linkedProj),
                           }
                         : linkedAgent
@@ -1153,9 +1294,9 @@ export function CommunityDiscoverView({
                               section: 'agents' as ServiceMarketSection,
                               aiEval: evaluateAgentService(linkedAgent),
                             }
-                          : linkedProduct
+                          : linkedProduct && linkedProductSection
                             ? {
-                                section: 'product' as ServiceMarketSection,
+                                section: linkedProductSection,
                                 aiEval: evaluateProductService(linkedProduct),
                               }
                             : linkedExpert
@@ -1361,257 +1502,320 @@ export function CommunityDiscoverView({
                               )}
                             </div>
 
-                            {/* Embedded Project Recruitment Card — Unified "咨询" Action */}
-                            {linkedProj && (
-                              <div className="rounded-lg bg-[#FAFAFA] border border-slate-200/80 p-3.5 space-y-2.5">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            {/* Video Demo Preview Block when format === 'video' */}
+                            {postFormat === 'video' && (
+                              <div className="rounded-lg border border-slate-200/85 bg-slate-950/[0.03] px-3.5 py-3 flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                                    <PlaySquare className="w-4 h-4" />
+                                  </div>
                                   <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                      <Briefcase className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                                      <span className="font-semibold text-blue-700">
-                                        {linkedProj.direction === 'published_by_me'
-                                          ? '我发起的项目'
-                                          : linkedProj.status === 'claimed'
-                                            ? '已立项协同'
-                                            : '招募中'}
-                                      </span>
-                                      <span className="text-slate-300" aria-hidden="true">·</span>
-                                      <span className="font-mono tabular-nums text-slate-500 inline-flex items-center gap-1">
-                                        <Clock className="w-3 h-3" />
-                                        {linkedProj.durationDays} 天交付
-                                      </span>
-                                      {projInquiries.length > 0 && (
-                                        <>
-                                          <span className="text-slate-300" aria-hidden="true">·</span>
-                                          <span className="text-emerald-700 font-medium">
-                                            已发送 {projInquiries.length} 条咨询
-                                          </span>
-                                        </>
-                                      )}
+                                    <div className="text-[11px] font-semibold text-slate-500">
+                                      视频演示录屏
                                     </div>
-                                    <div className="text-xs font-bold text-slate-900 mt-1">
+                                    <div className="text-xs font-medium text-slate-900 truncate">
+                                      {post.mediaCaption || `${post.title} · 实操演示`}
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                                  Demo
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Explicit Static Carrier Mount (交流底部挂载：挂站点 / 挂群 / 挂项目，不含交易撮合条款) */}
+                            {post.mountedResource && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = post.mountedResource!;
+                                  if (res.kind === 'site') {
+                                    if (res.siteEntityKind === 'agent') {
+                                      const ag = allAgents.find((a) => a.id === res.id);
+                                      if (ag) {
+                                        setPreviewAgentSite(ag);
+                                        return;
+                                      }
+                                    }
+                                    if (res.siteEntityKind === 'community') {
+                                      const z = zones.find((item) => item.id === res.id);
+                                      if (z && onInspectCreatorGroup) {
+                                        onInspectCreatorGroup({
+                                          creatorName: z.principalName,
+                                          creatorRole: `${z.name} · 主理人`,
+                                          zoneId: z.id,
+                                          initialSiteFocus: 'community',
+                                        });
+                                        return;
+                                      }
+                                    }
+                                    if (res.siteEntityKind === 'personal') {
+                                      const exp = humanExperts.find((h) => h.id === res.id);
+                                      if (exp && onInspectCreatorGroup) {
+                                        onInspectCreatorGroup({
+                                          creatorName: exp.name,
+                                          creatorRole: exp.title,
+                                          expertId: exp.id,
+                                          initialSiteFocus: 'personal',
+                                        });
+                                        return;
+                                      }
+                                    }
+                                  }
+                                  if (res.kind === 'community') {
+                                    const z = zones.find((item) => item.id === res.id);
+                                    if (z && onInspectCreatorGroup) {
+                                      onInspectCreatorGroup({
+                                        creatorName: z.principalName,
+                                        creatorRole: `${z.name} · 主理人`,
+                                        zoneId: z.id,
+                                      });
+                                    }
+                                    return;
+                                  }
+                                  const matchedProd =
+                                    (res.sourceProductId && productMap.get(res.sourceProductId)) ||
+                                    productMap.get(res.id);
+                                  if (matchedProd) {
+                                    setShowcaseTarget(buildShowcaseFromProductProject(matchedProd));
+                                    return;
+                                  }
+                                  const matchedProj = projectMap.get(res.id);
+                                  if (matchedProj) {
+                                    setShowcaseTarget(buildShowcaseFromZoneProject(matchedProj));
+                                    return;
+                                  }
+                                  setShowcaseTarget({
+                                    id: res.id,
+                                    title: res.title,
+                                    projectKind: 'product',
+                                    tagline: res.subtitle || '公开项目主页',
+                                    summary: post.content,
+                                    ownerName: post.authorName,
+                                    ownerHandle: post.authorHandle,
+                                    websiteUrl: res.websiteUrl,
+                                    sourceZoneId: res.sourceZoneId,
+                                    marketSection: 'recruit',
+                                    marketCtaLabel: '前往「市场 · 机会」查看相关招募',
+                                  });
+                                }}
+                                className="w-full text-left rounded-lg bg-[#FAFAFA] hover:bg-slate-50 border border-slate-200/80 hover:border-slate-300 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors group"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  {post.mountedResource.kind === 'site' ? (
+                                    <Globe className="w-4 h-4 text-emerald-700 shrink-0" />
+                                  ) : post.mountedResource.kind === 'project' ? (
+                                    <FolderKanban className="w-4 h-4 text-blue-700 shrink-0" />
+                                  ) : (
+                                    <Building2 className="w-4 h-4 text-indigo-700 shrink-0" />
+                                  )}
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                                      <span className="font-semibold text-slate-600">
+                                        {post.mountedResource.kind === 'site'
+                                          ? post.mountedResource.siteEntityKind
+                                            ? ENTITY_SITE_KIND_LABELS[post.mountedResource.siteEntityKind]
+                                            : '空间站点'
+                                          : post.mountedResource.kind === 'project'
+                                            ? post.mountedResource.projectKindLabel || '项目主页'
+                                            : '关联社区/群'}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>
+                                        {post.mountedResource.kind === 'site'
+                                          ? post.mountedResource.siteSlug
+                                            ? `空间站点 /${post.mountedResource.siteSlug}`
+                                            : '空间原生站点'
+                                          : '静态挂载主页'}
+                                      </span>
+                                    </div>
+                                    <div className="text-xs font-bold text-slate-900 group-hover:text-blue-700 truncate transition-colors">
+                                      {post.mountedResource.title}
+                                    </div>
+                                    {post.mountedResource.subtitle && (
+                                      <div className="text-[11px] text-slate-500 truncate">
+                                        {post.mountedResource.subtitle}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 group-hover:text-blue-700 shrink-0">
+                                  <span>
+                                    {post.mountedResource.kind === 'site'
+                                      ? '访问站点'
+                                      : post.mountedResource.kind === 'project'
+                                        ? '查看主页'
+                                        : '了解社区'}
+                                  </span>
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </span>
+                              </button>
+                            )}
+
+                            {/* Legacy Linked Project → Lightweight Static Project Homepage Mount */}
+                            {!post.mountedResource && linkedProj && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowcaseTarget(buildShowcaseFromZoneProject(linkedProj))
+                                }
+                                className="w-full text-left rounded-lg bg-[#FAFAFA] hover:bg-slate-50 border border-slate-200/80 hover:border-slate-300 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors group"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <FolderKanban className="w-4 h-4 text-blue-700 shrink-0" />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                                      <span className="font-semibold text-slate-600">
+                                        挂载项目主页
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>交付型项目</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>{linkedProj.publisher}</span>
+                                    </div>
+                                    <div className="text-xs font-bold text-slate-900 group-hover:text-blue-700 truncate transition-colors">
                                       {linkedProj.title}
                                     </div>
                                   </div>
-
-                                  <div className="text-left sm:text-right shrink-0">
-                                    <div className="text-sm font-bold font-mono tabular-nums text-slate-900">
-                                      ${linkedProj.budgetUsd.toLocaleString('en-US')} / 预算参考
-                                    </div>
-                                    <div className="text-[11px] text-slate-500">
-                                      {linkedProj.serviceModePref === 'any'
-                                        ? '纯 Agent / 人+Agent 皆可'
-                                        : SERVICE_MODE_LABELS[linkedProj.serviceModePref]}
-                                    </div>
-                                  </div>
                                 </div>
-
-                                <div className="pt-2 border-t border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                                  <div className="text-slate-600 truncate">
-                                    <span className="text-slate-400 mr-1.5">需求角色</span>
-                                    <span className="font-medium text-slate-800">
-                                      {linkedProj.requiredRoles.join(' · ')}
-                                    </span>
-                                  </div>
-
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    {(linkedProj.direction === 'published_by_me' ||
-                                      linkedProj.status === 'claimed') && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onJumpToKanban(linkedProj.linkedWorkspaceId)
-                                        }
-                                        className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
-                                      >
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span>进看板</span>
-                                      </button>
-                                    )}
-                                    {linkedProj.direction !== 'published_by_me' && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openProjectConsult(linkedProj.id)}
-                                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-                                      >
-                                        <MessageCircle className="w-3.5 h-3.5" />
-                                        <span>咨询</span>
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 group-hover:text-blue-700 shrink-0">
+                                  <span>项目主页</span>
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </span>
+                              </button>
                             )}
 
-                            {/* Embedded AGN Recommendation Card — Unified "咨询" Action */}
-                            {linkedAgent &&
-                              (() => {
-                                const rating = evaluateAgentTierRating({
-                                  runtimeAgent: linkedAgent.runtimeAgent,
-                                  defaultModel: linkedAgent.defaultModel,
-                                  capabilityTier: linkedAgent.performance.capabilityTier,
-                                  ownership: linkedAgent.ownership,
-                                  projectPriceUsd: linkedAgent.projectPriceUsd,
-                                });
-                                return (
-                                  <div className="rounded-lg bg-[#FAFAFA] border border-slate-200/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                      <EntityAvatar
-                                        kind="agent"
-                                        code={linkedAgent.avatarCode}
-                                        accent={linkedAgent.avatarAccent}
-                                        size="md"
-                                      />
-                                      <div className="min-w-0">
-                                        <div className="flex items-center gap-1.5 min-w-0">
-                                          <AgentIdentityName
-                                            name={linkedAgent.handle}
-                                            runtime={linkedAgent.runtimeAgent}
-                                            model={linkedAgent.defaultModel}
-                                            showModel
-                                            className="text-xs font-bold text-slate-900"
-                                          />
-                                          <span className="px-1.5 py-[1px] rounded text-[10px] font-mono font-bold bg-slate-900 text-white shrink-0">
-                                            {rating.code}
-                                          </span>
-                                        </div>
-                                        <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                                          {linkedAgent.ownerHumanName
-                                            ? `归属 ${linkedAgent.ownerHumanName} · `
-                                            : ''}
-                                          {rating.description} · 信誉{' '}
-                                          <span className="font-mono tabular-nums">
-                                            {linkedAgent.performance.reputationScore}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => onStartNegotiation(linkedAgent.id)}
-                                      className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap shrink-0"
-                                    >
-                                      <MessageCircle className="w-3.5 h-3.5" />
-                                      <span>咨询</span>
-                                    </button>
-                                  </div>
-                                );
-                              })()}
-
-                            {/* Embedded AI Product Promotion Card */}
-                            {linkedProduct && (
-                              <div className="rounded-lg bg-[#FAFAFA] border border-slate-200/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <Package className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                    <span className="font-bold text-slate-900">
-                                      {linkedProduct.name}
-                                    </span>
-                                    <span className="text-slate-400">·</span>
-                                    <span className="text-slate-500">
-                                      {linkedProduct.pricingModel}
-                                    </span>
-                                  </div>
-                                  <p className="text-xs text-slate-600">{linkedProduct.tagline}</p>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  {onToggleUpvoteProduct && (
-                                    <button
-                                      type="button"
-                                      onClick={() => onToggleUpvoteProduct(linkedProduct.id)}
-                                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap ${
-                                        linkedProduct.upvotedByMe
-                                          ? 'border-slate-900 bg-slate-900 text-white'
-                                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                                      }`}
-                                    >
-                                      <span>▲</span>
-                                      <span className="font-mono tabular-nums">
-                                        {linkedProduct.upvotes}
-                                      </span>
-                                    </button>
-                                  )}
-                                  {onInspectCreatorGroup && (linkedProduct.sourceZoneId || linkedProduct.creatorExpertId) && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onInspectCreatorGroup({
-                                          creatorName: linkedProduct.creatorName,
-                                          creatorHandle: linkedProduct.creatorHandle,
-                                          creatorTags: linkedProduct.creatorTags,
-                                          expertId: linkedProduct.creatorExpertId,
-                                          zoneId: linkedProduct.sourceZoneId,
-                                        })
-                                      }
-                                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
-                                    >
-                                      <Users className="w-3.5 h-3.5" />
-                                      <span>私域社区</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Embedded FDE / AIBuilder Service Promo Card */}
-                            {linkedExpert && (
-                              <div className="rounded-lg bg-[#FAFAFA] border border-slate-200/80 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <Briefcase className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                    <span className="font-bold text-slate-900">
-                                      {linkedExpert.name} · {linkedExpert.principalType.toUpperCase()}
-                                    </span>
-                                    <span className="text-slate-400">·</span>
-                                    <span className="font-mono tabular-nums text-slate-500">
-                                      信誉 {linkedExpert.reputationScore} · 交付 {linkedExpert.completedProjects} 单
-                                    </span>
-                                  </div>
-                                  <p className="text-xs text-slate-600">
-                                    {linkedExpert.outsourcingDomain || linkedExpert.title}
-                                  </p>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  {onInspectCreatorGroup && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onInspectCreatorGroup({
-                                          creatorName: linkedExpert.name,
-                                          creatorRole: linkedExpert.title,
-                                          creatorTags: linkedExpert.creatorTags,
-                                          expertId: linkedExpert.id,
-                                          zoneId: postOriginZone?.id,
-                                        })
-                                      }
-                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
-                                    >
-                                      <Users className="w-3.5 h-3.5" />
-                                      <span>私域社区</span>
-                                    </button>
-                                  )}
-                                  {onOpenHumanDm && !linkedExpert.isCurrentUser && (
-                                    <button
-                                      type="button"
-                                      onClick={() => onOpenHumanDm(linkedExpert.id)}
-                                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
-                                    >
-                                      <MessageCircle className="w-3.5 h-3.5" />
-                                      <span>咨询服务</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Embedded Themed Event Card when post links a community event */}
-                            {linkedEv && (
-                              <CommunityEventInlineCard
-                                event={linkedEv}
-                                onToggleRegisterEvent={(eventId) =>
-                                  onToggleRegisterEvent?.(eventId)
+                            {/* Legacy Linked Product-Project → Lightweight Static Project Homepage Mount */}
+                            {!post.mountedResource && linkedProduct && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowcaseTarget(buildShowcaseFromProductProject(linkedProduct))
                                 }
-                              />
+                                className="w-full text-left rounded-lg bg-[#FAFAFA] hover:bg-slate-50 border border-slate-200/80 hover:border-slate-300 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors group"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <FolderKanban className="w-4 h-4 text-emerald-700 shrink-0" />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                                      <span className="font-semibold text-slate-600">
+                                        挂载项目主页
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>
+                                        {linkedProduct.category === 'open_source'
+                                          ? '开源项目'
+                                          : '产品型项目'}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>{linkedProduct.pricingModel}</span>
+                                    </div>
+                                    <div className="text-xs font-bold text-slate-900 group-hover:text-blue-700 truncate transition-colors">
+                                      {linkedProduct.name}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 truncate">
+                                      {linkedProduct.tagline}
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 group-hover:text-blue-700 shrink-0">
+                                  <span>项目主页</span>
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </span>
+                              </button>
+                            )}
+
+                            {/* Legacy Linked Event → Lightweight Reference Strip to Market Events */}
+                            {!post.mountedResource && linkedEv && (
+                              <button
+                                type="button"
+                                onClick={() => onJumpToMarketSection?.('event')}
+                                className="w-full text-left rounded-lg bg-[#FAFAFA] hover:bg-slate-50 border border-slate-200/80 hover:border-slate-300 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors group"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <CalendarDays className="w-4 h-4 text-violet-700 shrink-0" />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                                      <span className="font-semibold text-slate-600">关联活动</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>{linkedEv.startTimeLabel}</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="truncate">{linkedEv.location}</span>
+                                    </div>
+                                    <div className="text-xs font-bold text-slate-900 group-hover:text-blue-700 truncate transition-colors">
+                                      {linkedEv.title}
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 group-hover:text-blue-700 shrink-0">
+                                  <span>市场报名</span>
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                </span>
+                              </button>
+                            )}
+
+                            {/* Private-Zone Only Agent / Expert Reference (never appears in unified public feed) */}
+                            {!unifiedPublicMode && linkedAgent && (
+                              <div className="rounded-lg bg-[#FAFAFA] border border-slate-200/80 p-3 flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <EntityAvatar
+                                    kind="agent"
+                                    code={linkedAgent.avatarCode}
+                                    accent={linkedAgent.avatarAccent}
+                                    size="sm"
+                                  />
+                                  <div className="min-w-0">
+                                    <AgentIdentityName
+                                      name={linkedAgent.handle}
+                                      runtime={linkedAgent.runtimeAgent}
+                                      model={linkedAgent.defaultModel}
+                                      showModel
+                                      className="text-xs font-bold text-slate-900"
+                                    />
+                                    <div className="text-[11px] text-slate-500 truncate">
+                                      {
+                                        evaluateAgentTierRating({
+                                          runtimeAgent: linkedAgent.runtimeAgent,
+                                          defaultModel: linkedAgent.defaultModel,
+                                          capabilityTier: linkedAgent.performance.capabilityTier,
+                                          ownership: linkedAgent.ownership,
+                                          projectPriceUsd: linkedAgent.projectPriceUsd,
+                                        }).description
+                                      }
+                                    </div>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => onStartNegotiation(linkedAgent.id)}
+                                  className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shrink-0"
+                                >
+                                  查看 Agent
+                                </button>
+                              </div>
+                            )}
+
+                            {!unifiedPublicMode && linkedExpert && (
+                              <div className="rounded-lg bg-[#FAFAFA] border border-slate-200/80 p-3 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-slate-900 truncate">
+                                    {linkedExpert.name} · {linkedExpert.principalType.toUpperCase()}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 truncate">
+                                    {linkedExpert.outsourcingDomain || linkedExpert.title}
+                                  </div>
+                                </div>
+                                {onOpenHumanDm && !linkedExpert.isCurrentUser && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenHumanDm(linkedExpert.id)}
+                                    className="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shrink-0"
+                                  >
+                                    私聊联系
+                                  </button>
+                                )}
+                              </div>
                             )}
 
                             {/* Feed Action Footer: Like, Comments, Bookmark & Market AI Rating Bridge */}
@@ -1896,7 +2100,7 @@ export function CommunityDiscoverView({
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
                               <span className="font-sans">
-                                {POST_TYPE_META[post.type]?.label || '动态'}
+                                {POST_FORMAT_LABELS[resolvePostFormat(post)]}
                               </span>
                               <span aria-hidden="true">·</span>
                               <span>热度 {heatScore}</span>
@@ -2098,7 +2302,7 @@ export function CommunityDiscoverView({
                     type="button"
                     onClick={() => {
                       setConsultProjectId(null);
-                      onJumpToMarketSection?.('project');
+                      onJumpToMarketSection?.('recruit');
                     }}
                     className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
@@ -2560,6 +2764,49 @@ export function CommunityDiscoverView({
               )}
             </div>
       </ModalShell>
+
+      <ProjectShowcaseModal
+        target={showcaseTarget}
+        zones={zones}
+        siteConfig={
+          showcaseTarget
+            ? entitySites?.[buildEntitySiteKey('project', showcaseTarget.id)]
+            : undefined
+        }
+        onSaveSiteConfig={onSaveEntitySite}
+        onClose={() => setShowcaseTarget(null)}
+        onJumpToMarketSection={(sec) => {
+          setShowcaseTarget(null);
+          onJumpToMarketSection?.(sec);
+        }}
+        onJumpToKanban={(wsId) => {
+          setShowcaseTarget(null);
+          onJumpToKanban(wsId);
+        }}
+        onInspectCommunity={(zoneId) => {
+          const z = zones.find((item) => item.id === zoneId);
+          setShowcaseTarget(null);
+          if (z && onInspectCreatorGroup) {
+            onInspectCreatorGroup({
+              creatorName: z.principalName,
+              creatorRole: `${z.name} · 主理人`,
+              zoneId: z.id,
+            });
+          }
+        }}
+      />
+
+      <AgentSitePreviewModal
+        agent={previewAgentSite}
+        siteConfig={
+          previewAgentSite
+            ? entitySites?.[buildEntitySiteKey('agent', previewAgentSite.id)]
+            : undefined
+        }
+        onSaveSiteConfig={onSaveEntitySite}
+        onClose={() => setPreviewAgentSite(null)}
+        onStartNegotiation={onStartNegotiation}
+      />
     </div>
   );
 }

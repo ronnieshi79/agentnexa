@@ -1,25 +1,24 @@
 import { useMemo, useState } from 'react';
 import {
-  ArrowLeftRight,
   Bookmark,
   Bot,
-  Briefcase,
   Building2,
   CalendarDays,
-  Cpu,
   FileText,
   Flame,
   MessageSquare,
   Package,
   Rocket,
   ShieldCheck,
-  Sparkles,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import type {
   CommunityEvent,
   CommunityHubTab,
   CommunityPost,
+  CommunityPostFormat,
+  CommunityPostMount,
   CommunityPostType,
   CommunityPresenceMode,
   CommunityProduct,
@@ -28,6 +27,7 @@ import type {
   CommunityResourceProfile,
   CommunityZone,
   ContentVisibility,
+  EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
   ProductRecruitMode,
@@ -36,7 +36,6 @@ import type {
   PublishCommunityEventInput,
   PublishCommunityProductInput,
   PublishExpertServiceInput,
-  ServiceMarketMode,
   ServiceMarketSection,
   ServiceMode,
   SpaceJoinApplication,
@@ -99,6 +98,9 @@ interface CommunityHubViewProps {
   onCreatePost: (input: {
     zoneId: string;
     type: Exclude<CommunityPostType, 'project'>;
+    format?: CommunityPostFormat;
+    mediaCaption?: string;
+    mountedResource?: CommunityPostMount;
     title: string;
     content: string;
     tags?: string[];
@@ -165,28 +167,26 @@ interface CommunityHubViewProps {
   onToggleFeatureProject: (projectId: string) => void;
   onToggleFeatureEvent: (eventId: string) => void;
   onJumpToKanban: (projectId?: string) => void;
+  entitySites?: Record<string, EntitySiteConfig>;
+  onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'>) => void;
 }
 
 const MARKET_TAB_TO_SECTION: Partial<Record<CommunityHubTab, ServiceMarketSection>> = {
-  market_opp_project: 'project',
-  market_opp_community: 'community',
-  market_opp_product: 'product',
+  market_opp_recruit: 'recruit',
+  market_opp_crowdfund: 'crowdfund',
   market_opp_event: 'event',
+  market_srv_communities: 'communities',
   market_srv_agents: 'agents',
-  market_srv_aibuilder: 'aibuilder',
-  market_srv_opc: 'opc',
-  market_srv_fde: 'fde',
+  market_srv_partners: 'partners',
 };
 
 const SECTION_TO_MARKET_TAB: Record<ServiceMarketSection, CommunityHubTab> = {
-  project: 'market_opp_project',
-  community: 'market_opp_community',
-  product: 'market_opp_product',
+  recruit: 'market_opp_recruit',
+  crowdfund: 'market_opp_crowdfund',
   event: 'market_opp_event',
+  communities: 'market_srv_communities',
   agents: 'market_srv_agents',
-  aibuilder: 'market_srv_aibuilder',
-  opc: 'market_srv_opc',
-  fde: 'market_srv_fde',
+  partners: 'market_srv_partners',
 };
 
 export function CommunityHubView({
@@ -238,6 +238,8 @@ export function CommunityHubView({
   onToggleFeatureProject,
   onToggleFeatureEvent,
   onJumpToKanban,
+  entitySites,
+  onSaveEntitySite,
 }: CommunityHubViewProps) {
   const [previewTarget, setPreviewTarget] = useState<CreatorPreviewTarget | null>(null);
   const [localRubricSignal, setLocalRubricSignal] = useState(0);
@@ -270,149 +272,71 @@ export function CommunityHubView({
     { id: 'social_comments', label: '我的评论', icon: MessageSquare },
   ];
 
-  const [preferredMarketMode, setPreferredMarketMode] =
-    useState<ServiceMarketMode>('opportunities');
-
-  const listedAgentsCount = useMemo(
-    () => allAgents.filter((a) => a.isListedInMarket).length,
-    [allAgents],
-  );
-  const marketHumanExperts = useMemo(
-    () => humanExperts.filter((h) => !h.isCurrentUser || h.listedInMarket),
-    [humanExperts],
-  );
-  const aibuilderCount = useMemo(
-    () => marketHumanExperts.filter((h) => h.principalType === 'aibuilder').length,
-    [marketHumanExperts],
-  );
-  const opcCount = useMemo(
-    () => marketHumanExperts.filter((h) => h.principalType === 'opc').length,
-    [marketHumanExperts],
-  );
-  const fdeCount = useMemo(
-    () => marketHumanExperts.filter((h) => h.principalType === 'fde').length,
-    [marketHumanExperts],
-  );
-  const listedCommunitiesCount = useMemo(
-    () => allZones.filter((z) => z.kind === 'private' && !z.comingSoon && z.recruitment?.listedInMarket).length,
-    [allZones],
-  );
-
-  const opportunityItems: {
+  const marketItems: {
     id: CommunityHubTab;
     label: string;
-    count: number;
     icon: typeof Rocket;
   }[] = [
-    { id: 'market_opp_project', label: '项目', count: zoneProjects.length, icon: Rocket },
-    { id: 'market_opp_community', label: '社区', count: listedCommunitiesCount, icon: Building2 },
-    { id: 'market_opp_product', label: '产品', count: communityProducts.length, icon: Package },
-    { id: 'market_opp_event', label: '活动', count: communityEvents.length, icon: CalendarDays },
-  ];
-
-  const serviceItems: {
-    id: CommunityHubTab;
-    label: string;
-    count: number;
-    icon: typeof Bot;
-  }[] = [
-    { id: 'market_srv_agents', label: 'Agents', count: listedAgentsCount, icon: Bot },
-    { id: 'market_srv_aibuilder', label: 'AIBuilder', count: aibuilderCount, icon: Cpu },
-    { id: 'market_srv_opc', label: 'OPC', count: opcCount, icon: Sparkles },
-    { id: 'market_srv_fde', label: 'FDE', count: fdeCount, icon: Briefcase },
+    { id: 'market_srv_agents', label: 'Agent 服务', icon: Bot },
+    { id: 'market_srv_partners', label: '专家服务', icon: Users },
+    { id: 'market_srv_communities', label: '社区服务', icon: Building2 },
+    { id: 'market_opp_recruit', label: '项目招募', icon: Rocket },
+    { id: 'market_opp_crowdfund', label: '产品众筹', icon: Package },
+    { id: 'market_opp_event', label: '活动发布', icon: CalendarDays },
   ];
 
   const activeMarketSection = MARKET_TAB_TO_SECTION[activeTab];
   const isMarketActive = Boolean(activeMarketSection);
-  const activeMarketMode: ServiceMarketMode = activeTab.startsWith('market_srv_')
-    ? 'services'
-    : activeTab.startsWith('market_opp_')
-      ? 'opportunities'
-      : preferredMarketMode;
-  const visibleMarketItems =
-    activeMarketMode === 'services' ? serviceItems : opportunityItems;
 
   const bottomAiCardMeta = useMemo(() => {
-    if (activeTab === 'market_opp_project') {
+    if (activeTab === 'market_srv_agents') {
       return {
-        title: 'AI 机会审核 · 经纪人撮合',
-        desc: '自动核验预算与交付边界；申请先由 @Nexa 评估匹配度，初筛通过再推入项目群。',
-        cta: '查看项目准入标准与评审记录 →',
+        title: 'AI 评审 · Agent 服务',
+        desc: '核验 Agent 的业务服务类目、运行底座、能力边界与历史验收实绩；带 Site 主页优先展示。',
+        cta: '查看准入标准与评审记录 →',
       };
     }
-    if (activeTab === 'market_opp_community') {
+    if (activeTab === 'market_srv_partners') {
       return {
-        title: 'AI 社区审核 · 入驻撮合',
-        desc: '核验线上/线下资源与招募门槛；申请先由 AI 助理初筛评估，避免无效打扰。',
-        cta: '查看社区准入标准与评审记录 →',
+        title: 'AI 评审 · 专家服务',
+        desc: '核验 AIBuilder / OPC / FDE 的业务服务方向、实战履历与当前可承接档期。',
+        cta: '查看准入标准与评审记录 →',
       };
     }
-    if (activeTab === 'market_opp_product') {
+    if (activeTab === 'market_srv_communities') {
       return {
-        title: 'AI 产品审核 · 合作撮合',
-        desc: '核验产品可用性与共创/分销/体验回报；按合作方向撮合共创与推广伙伴。',
-        cta: '查看产品准入标准与评审记录 →',
+        title: 'AI 评审 · 社区服务',
+        desc: '核验入驻规则、线下工位、算力资源与项目机会流；带 Site 主页优先展示。',
+        cta: '查看准入标准与评审记录 →',
+      };
+    }
+    if (activeTab === 'market_opp_recruit') {
+      return {
+        title: 'AI 评审 · 项目招募',
+        desc: '核验项目目标、预算周期与合伙权益，申请由 @Nexa 初筛后汇入审批队列。',
+        cta: '查看准入标准与评审记录 →',
+      };
+    }
+    if (activeTab === 'market_opp_crowdfund') {
+      return {
+        title: 'AI 评审 · 产品众筹',
+        desc: '核验产品可用性、众筹进度目标与早鸟内测回报，透明追踪交付节点。',
+        cta: '查看准入标准与评审记录 →',
       };
     }
     if (activeTab === 'market_opp_event') {
       return {
-        title: 'AI 活动审核 · 精准推荐',
-        desc: '核验议程质量与时间地点；依据领域兴趣与协作需求推荐高价值活动。',
-        cta: '查看活动准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_srv_agents') {
-      return {
-        title: 'AI 供给审核 · Agent 选型',
-        desc: '核验能力边界、交付实绩与定价；仅在市场独立上架，不向交流区发广告。',
-        cta: '查看 Agent 准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_srv_aibuilder') {
-      return {
-        title: 'AI 供给审核 · AIBuilder 选型',
-        desc: '核验产品共创履历与技术栈；按项目需求选型匹配合适的产品共创者。',
-        cta: '查看服务准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_srv_opc') {
-      return {
-        title: 'AI 供给审核 · OPC 选型',
-        desc: '核验一人公司端到端交付案例与报价；按增长与独立交付诉求精准选型。',
-        cta: '查看服务准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_srv_fde') {
-      return {
-        title: 'AI 供给审核 · FDE 选型',
-        desc: '核验企业落地实绩、私有化经验与档期；按工程复杂度优先匹配实战 FDE。',
-        cta: '查看服务准入标准与评审记录 →',
-      };
-    }
-    if (activeMarketMode === 'services') {
-      return {
-        title: '市场 · 服务 AI 审核与选型',
-        desc: 'Agents 与个人服务均由 AI 评审官独立核验上架，不向交流动态推送广告。',
-        cta: '查看供给准入标准与评审记录 →',
+        title: 'AI 评审 · 活动发布',
+        desc: '核验议程质量、时间地点与主办方信息，报名凭证自动同步至 @Nexa。',
+        cta: '查看准入标准与评审记录 →',
       };
     }
     return {
-      title: '市场 · 机会 AI 审核与撮合',
-      desc: '项目、社区、产品与活动由 AI 评审官核验上架，并由 AI 经纪人负责匹配初筛。',
-      cta: '查看机会准入标准与评审记录 →',
+      title: '市场 AI 准入评审',
+      desc: '统一核验 Agent 服务、专家服务、社区服务、项目招募、产品众筹与活动发布。',
+      cta: '查看准入标准与评审记录 →',
     };
-  }, [activeMarketMode, activeTab]);
-
-  const handleSwitchMarketMode = (mode: ServiceMarketMode) => {
-    setPreferredMarketMode(mode);
-    if (mode === 'opportunities') {
-      if (!activeTab.startsWith('market_opp_')) {
-        onChangeTab('market_opp_project');
-      }
-    } else if (!activeTab.startsWith('market_srv_')) {
-      onChangeTab('market_srv_agents');
-    }
-  };
+  }, [activeTab]);
 
   // Supply listings (Agents / FDE / OPC / AIBuilder) stay exclusively in 服务市场 → 协作,
   // never spamming supply ads into the public 交流动态 feed.
@@ -520,74 +444,38 @@ export function CommunityHubView({
           })}
         </div>
 
-        <div className="pt-3 border-t border-slate-200/75 space-y-1">
-          {/* Unified Market Mode Header Row (mirrors 聊天对话 / 任务会话 single-icon toggle) */}
-          <div className="flex items-center justify-between gap-1.5 px-3 pt-0.5 pb-1">
-            <div className="inline-flex items-center gap-1.5 min-w-0 whitespace-nowrap">
-              <span className="text-[11px] font-semibold text-slate-500 tracking-wide">
-                {activeMarketMode === 'opportunities' ? '市场 · 机会' : '市场 · 服务'}
-              </span>
-            </div>
-
-            <div className="relative group/tip shrink-0">
-              <button
-                type="button"
-                onClick={() =>
-                  handleSwitchMarketMode(
-                    activeMarketMode === 'opportunities' ? 'services' : 'opportunities',
-                  )
+        <div className="pt-3 border-t border-slate-200/75 space-y-0.5">
+          <RailSectionLabel>市场</RailSectionLabel>
+          {marketItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <RailNavButton
+                key={item.id}
+                active={active}
+                variant="primary"
+                label={item.label}
+                icon={
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-slate-900' : 'text-slate-400'
+                    }`}
+                  />
                 }
-                aria-label={
-                  activeMarketMode === 'opportunities'
-                    ? '切换至市场 · 服务'
-                    : '切换至市场 · 机会'
-                }
-                className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 transition-colors cursor-pointer"
-              >
-                <ArrowLeftRight className="w-3.5 h-3.5" />
-              </button>
-              <div className="pointer-events-none opacity-0 group-hover/tip:opacity-100 transition-opacity duration-150 absolute bottom-full mb-1.5 right-0 z-50 px-2 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium whitespace-nowrap shadow-md">
-                {activeMarketMode === 'opportunities'
-                  ? '切换至市场 · 服务'
-                  : '切换至市场 · 机会'}
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-0.5">
-            {visibleMarketItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <RailNavButton
-                  key={item.id}
-                  active={active}
-                  variant="primary"
-                  label={item.label}
-                  icon={
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        active ? 'text-slate-900' : 'text-slate-400'
-                      }`}
-                    />
-                  }
-                  onClick={() => onChangeTab(item.id)}
-                />
-              );
-            })}
-          </div>
+                onClick={() => onChangeTab(item.id)}
+              />
+            );
+          })}
 
           <button
             type="button"
             onClick={() => {
               if (!isMarketActive) {
-                onChangeTab(
-                  activeMarketMode === 'services' ? 'market_srv_agents' : 'market_opp_project',
-                );
+                onChangeTab('market_srv_agents');
               }
               setLocalRubricSignal((n) => n + 1);
             }}
-            className="w-full text-left mt-2 px-2.5 py-2 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-white hover:border-slate-300 transition-colors flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500 cursor-pointer group"
+            className="w-full text-left mt-2.5 px-2.5 py-2 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-white hover:border-slate-300 transition-colors flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500 cursor-pointer group"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
             <span className="min-w-0 flex-1">
@@ -603,7 +491,7 @@ export function CommunityHubView({
         </div>
       </WorkspacePrimaryRail>
 
-      {/* MAIN CONTENT: Public 交流动态 OR Two-Sided 市场 (机会 / 服务) */}
+      {/* MAIN CONTENT: Public 交流动态 OR Unified 市场 */}
       <div className="flex-1 min-w-0 flex flex-col h-full min-h-0">
         {/* Compact Narrow-Screen Bar (< 760px) */}
         <div className="@[760px]/shell:hidden shrink-0 border-b border-slate-200/75 bg-transparent py-2 px-3">
@@ -628,24 +516,7 @@ export function CommunityHubView({
               );
             })}
             <span className="h-4 w-px bg-slate-200 shrink-0 mx-0.5" aria-hidden="true" />
-            <button
-              type="button"
-              onClick={() =>
-                handleSwitchMarketMode(
-                  activeMarketMode === 'opportunities' ? 'services' : 'opportunities',
-                )
-              }
-              title={
-                activeMarketMode === 'opportunities'
-                  ? '切换至市场 · 服务'
-                  : '切换至市场 · 机会'
-              }
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors"
-            >
-              <span>{activeMarketMode === 'opportunities' ? '市场·机会' : '市场·服务'}</span>
-              <ArrowLeftRight className="w-3 h-3 shrink-0" />
-            </button>
-            {visibleMarketItems.map((item) => {
+            {marketItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
@@ -705,6 +576,8 @@ export function CommunityHubView({
               onJumpToKanban={onJumpToKanban}
               onInteractMarketPost={handleInteractMarketPost}
               onJumpToPost={handleJumpToPost}
+              entitySites={entitySites}
+              onSaveEntitySite={onSaveEntitySite}
             />
           ) : (
             <CommunityDiscoverView
@@ -755,6 +628,8 @@ export function CommunityHubView({
               onToggleFeatureEvent={onToggleFeatureEvent}
               onStartNegotiation={onStartNegotiation}
               onJumpToKanban={onJumpToKanban}
+              entitySites={entitySites}
+              onSaveEntitySite={onSaveEntitySite}
             />
           )}
         </div>
@@ -767,6 +642,8 @@ export function CommunityHubView({
         joinedZoneIds={joinedZoneIds}
         humanExperts={humanExperts}
         spaceApplications={spaceApplications}
+        entitySites={entitySites}
+        onSaveSiteConfig={onSaveEntitySite}
         onClose={() => setPreviewTarget(null)}
         onEnterAiGroupChat={onEnterAiGroupChat}
         onToggleJoinZone={onToggleJoinZone}

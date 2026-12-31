@@ -1,6 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { AccountAuthModal } from './components/account/AccountPanel';
+import {
+  AccountAuthModal,
+  AccountProfileModal,
+  type AccountModalTab,
+} from './components/account/AccountPanel';
 import { UnifiedChatView } from './components/chat/UnifiedChatView';
 import { Sidebar } from './components/layout/Sidebar';
 import {
@@ -22,6 +26,7 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [marketSubmitSignal, setMarketSubmitSignal] = useState(0);
+  const [accountModalTab, setAccountModalTab] = useState<AccountModalTab | null>(null);
 
   const [teamBreadcrumbCtx, setTeamBreadcrumbCtx] = useState<{
     section: TeamSectionTab;
@@ -77,50 +82,29 @@ export default function App() {
     }
 
     if (store.activeView === 'community') {
-      const oppTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
-        market_opp_project: '项目',
-        market_opp_community: '社区',
-        market_opp_product: '产品',
-        market_opp_event: '活动',
+      const marketTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
+        market_srv_agents: 'Agent 服务',
+        market_srv_partners: '专家服务',
+        market_srv_communities: '社区服务',
+        market_opp_recruit: '项目招募',
+        market_opp_crowdfund: '产品众筹',
+        market_opp_event: '活动发布',
       };
-      const srvTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
-        market_srv_agents: 'Agents',
-        market_srv_aibuilder: 'AIBuilder',
-        market_srv_opc: 'OPC',
-        market_srv_fde: 'FDE',
-      };
-      const oppLabel = oppTabLabels[store.activeCommunityTab];
-      if (oppLabel) {
+      const marketLabel = marketTabLabels[store.activeCommunityTab];
+      if (marketLabel) {
         return [
           {
             label: '发现',
             onClick: () => store.setActiveCommunityTab('social_all'),
           },
           {
-            label: '市场 · 机会',
-            onClick:
-              store.activeCommunityTab !== 'market_opp_project'
-                ? () => store.setActiveCommunityTab('market_opp_project')
-                : undefined,
-          },
-          { label: oppLabel },
-        ];
-      }
-      const srvLabel = srvTabLabels[store.activeCommunityTab];
-      if (srvLabel) {
-        return [
-          {
-            label: '发现',
-            onClick: () => store.setActiveCommunityTab('social_all'),
-          },
-          {
-            label: '市场 · 服务',
+            label: '市场',
             onClick:
               store.activeCommunityTab !== 'market_srv_agents'
                 ? () => store.setActiveCommunityTab('market_srv_agents')
                 : undefined,
           },
-          { label: srvLabel },
+          { label: marketLabel },
         ];
       }
 
@@ -264,6 +248,7 @@ export default function App() {
         onOpenNewSessionLauncher={store.openNewSessionLauncher}
         onSwitchConversationMode={store.switchConversationMode}
         onOpenLogin={() => store.setAuthModalOpen(true)}
+        onOpenAccount={() => setAccountModalTab('profile')}
         onLogout={store.logoutAccount}
       />
 
@@ -280,9 +265,7 @@ export default function App() {
                 className="inline-flex items-center gap-1 h-7 px-3 rounded-md bg-slate-900 hover:bg-slate-800 text-[11.5px] font-semibold text-white whitespace-nowrap cursor-pointer transition-colors"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {store.activeCommunityTab.startsWith('market_srv_') ? '上架服务' : '发布机会'}
-                </span>
+                <span>发布</span>
               </button>
             ) : undefined
           }
@@ -539,6 +522,11 @@ export default function App() {
               onJumpToCommunityResources={(zoneId) =>
                 store.openCommunityManage(zoneId, 'resources')
               }
+              communityProducts={store.communityProducts}
+              entitySites={store.entitySites}
+              onSaveEntitySite={store.saveEntitySite}
+              onRestoreEntitySiteVersion={store.restoreEntitySiteVersion}
+              onOpenMySite={() => setAccountModalTab('site')}
             />
           )}
 
@@ -591,6 +579,8 @@ export default function App() {
               onToggleFeatureProject={store.toggleFeatureProjectInMarket}
               onToggleFeatureEvent={store.toggleFeatureEventInMarket}
               onJumpToKanban={store.openKanbanForProject}
+              entitySites={store.entitySites}
+              onSaveEntitySite={store.saveEntitySite}
             />
           )}
         </main>
@@ -698,6 +688,20 @@ export default function App() {
         open={store.authModalOpen}
         onClose={() => store.setAuthModalOpen(false)}
         onLogin={store.loginAccount}
+      />
+
+      <AccountProfileModal
+        open={accountModalTab !== null}
+        initialTab={accountModalTab || 'profile'}
+        account={store.account}
+        expertProfile={
+          store.humanExperts.find((h) => h.isCurrentUser || h.id === 'human_me') || null
+        }
+        entitySites={store.entitySites}
+        onSaveEntitySite={store.saveEntitySite}
+        onRestoreEntitySiteVersion={store.restoreEntitySiteVersion}
+        onClose={() => setAccountModalTab(null)}
+        onLogout={store.logoutAccount}
       />
     </div>
   );

@@ -8,6 +8,7 @@ import {
   Clock,
   FileText,
   FolderKanban,
+  Globe,
   MessageSquare,
   Plus,
   Receipt,
@@ -23,6 +24,7 @@ import type {
   ActiveWorkflowStage,
   ArtifactKind,
   CommunityZone,
+  EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
   ProjectAgentAssignment,
@@ -34,6 +36,12 @@ import type {
   TeamExpertMembership,
   WorkflowTask,
 } from '../../types/agentnexus';
+import {
+  buildEntitySiteKey,
+  formatFreeDomainUrl,
+  sanitizeSiteSlug,
+} from '../../utils/entitySite';
+import { EmbeddedSiteWorkspace } from '../community/EmbeddedSiteWorkspace';
 import { PRINCIPAL_ROLE_META } from '../shared/EntityIdentity';
 import { ModalShell } from '../shared/UiPrimitives';
 import { EntityTitleDropdown, type EntitySwitcherItem } from './FlatEntitySwitcher';
@@ -67,9 +75,12 @@ interface SpaceProjectsPanelProps {
   onRemoveExpertFromWorkspace?: (expertId: string, workspaceId: string) => void;
   onOpenHumanDm?: (expertId: string) => void;
   onStartNegotiation?: (agentId: string) => void;
+  entitySites?: Record<string, EntitySiteConfig>;
+  onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'> & { versionNote?: string }) => void;
+  onRestoreEntitySiteVersion?: (entityKey: string, versionId: string) => void;
 }
 
-type ProjectTab = 'summary' | 'tasks' | 'artifacts' | 'members';
+type ProjectTab = 'summary' | 'tasks' | 'artifacts' | 'members' | 'site';
 
 const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
   pending: '待启动',
@@ -137,6 +148,9 @@ export function SpaceProjectsPanel({
   onRemoveExpertFromWorkspace,
   onOpenHumanDm,
   onStartNegotiation,
+  entitySites,
+  onSaveEntitySite,
+  onRestoreEntitySiteVersion,
 }: SpaceProjectsPanelProps) {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
     activeWorkspaceId || workspaces[0]?.id || '',
@@ -348,6 +362,7 @@ export function SpaceProjectsPanel({
                   { id: 'tasks', label: '任务' },
                   { id: 'artifacts', label: '产物' },
                   { id: 'members', label: '成员与 Agents' },
+                  { id: 'site', label: 'Site' },
                 ] as { id: ProjectTab; label: string }[]
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -477,6 +492,34 @@ export function SpaceProjectsPanel({
                   </div>
                 </div>
               </div>
+
+              {(() => {
+                const projectSite = entitySites?.[buildEntitySiteKey('project', project.id)];
+                return (
+                  <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0 text-slate-600">
+                      <Globe className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span className="font-medium text-slate-800 shrink-0">附属主页</span>
+                      {projectSite?.published ? (
+                        <span className="font-mono text-[11px] text-slate-500 truncate">
+                          {formatFreeDomainUrl(projectSite.slug)}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">
+                          未开启（增值服务 · 无需域名，可挂载至交流板块）
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('site')}
+                      className="text-xs font-medium text-blue-700 hover:underline transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      {isManager ? '查看 / 编辑 Site →' : '查看项目 Site →'}
+                    </button>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* Recent Settlements Summary */}
@@ -879,6 +922,34 @@ export function SpaceProjectsPanel({
                 </div>
               )}
             </section>
+          </div>
+        )}
+
+        {/* Tab 5: 项目内嵌 Site（内嵌 Web 页面 + 在线编辑 + 版本记录） */}
+        {activeTab === 'site' && (
+          <div className="pb-8">
+            <EmbeddedSiteWorkspace
+              seed={{
+                entityKind: 'project',
+                entityId: project.id,
+                title: project.name,
+                tagline: project.goal,
+                summary: project.goal,
+                ownerName: leadName,
+                defaultSlug:
+                  entitySites?.[buildEntitySiteKey('project', project.id)]?.slug ||
+                  sanitizeSiteSlug(project.name, project.id),
+                highlights: [
+                  `状态：${LIFECYCLE_LABEL[lifecycleStatus]}`,
+                  `协作：${assignedAgents.length} Agents · ${projectExperts.length} 合伙人`,
+                  `产物：${projectArtifacts.length} 份`,
+                ],
+              }}
+              site={entitySites?.[buildEntitySiteKey('project', project.id)]}
+              canEdit={isManager}
+              onSave={onSaveEntitySite}
+              onRestoreVersion={onRestoreEntitySiteVersion}
+            />
           </div>
         )}
       </div>

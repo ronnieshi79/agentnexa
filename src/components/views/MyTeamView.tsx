@@ -34,6 +34,9 @@ import { SpaceProjectsPanel } from '../workspace/SpaceProjectsPanel';
 import { SpaceSkillsPanel } from '../workspace/SpaceSkillsPanel';
 import { SpaceStoragePanel } from '../workspace/SpaceStoragePanel';
 import type { CommunityDetailTab } from '../workspace/CollabSpaceManagePanel';
+import { AgentSitePreviewModal } from '../community/AgentSitePreviewModal';
+import { EntitySiteConfigModal } from '../community/EntitySiteConfigModal';
+import { buildEntitySiteKey, sanitizeSiteSlug } from '../../utils/entitySite';
 import { optimizeExpertProfile } from '../../services/api';
 import {
   AGENT_RUNTIME_PRESETS,
@@ -71,6 +74,7 @@ import type {
   CommunityOrgCategory,
   CommunityPost,
   CommunityPostType,
+  CommunityProduct,
   CommunityResourceAccessLevel,
   CommunityResourceGrant,
   CommunityResourceKind,
@@ -78,6 +82,7 @@ import type {
   CommunityZone,
   ComputeNode,
   ContentVisibility,
+  EntitySiteConfig,
   ExpertAgent,
   ExpertRelationType,
   HumanExpert,
@@ -338,6 +343,11 @@ interface MyTeamViewProps {
   }) => void;
   onSendGroupAnnouncement?: (zoneId: string, content: string) => void;
   onJumpToCommunityResources?: (zoneId: string) => void;
+  communityProducts?: CommunityProduct[];
+  entitySites?: Record<string, EntitySiteConfig>;
+  onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'> & { versionNote?: string }) => void;
+  onRestoreEntitySiteVersion?: (entityKey: string, versionId: string) => void;
+  onOpenMySite?: () => void;
 }
 
 type TeamOwnershipTab = 'all' | 'private' | 'external';
@@ -470,6 +480,10 @@ export function MyTeamView({
   onCreatePost,
   onSendGroupAnnouncement,
   onJumpToCommunityResources,
+  entitySites = {},
+  onSaveEntitySite,
+  onRestoreEntitySiteVersion,
+  onOpenMySite,
 }: MyTeamViewProps) {
   const [teamSection, setTeamSection] = useState<TeamSectionTab>('agents');
   const [ownershipTab, setOwnershipTab] = useState<TeamOwnershipTab>('all');
@@ -479,6 +493,12 @@ export function MyTeamView({
   const [categoryFilter, setCategoryFilter] = useState<'all' | AgentCategory>('all');
   const [searchKeyword, setSearchKeyword] = useState('');
   const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+  const [previewAgentSite, setPreviewAgentSite] = useState<ExpertAgent | null>(null);
+  const [myProfileSiteOpen, setMyProfileSiteOpen] = useState(false);
+  const myExpertProfile = useMemo(
+    () => humanExperts.find((h) => h.isCurrentUser || h.id === 'human_me') || null,
+    [humanExperts],
+  );
   const myPrivateGroupsCount = useMemo(
     () =>
       zones.filter(
@@ -1689,6 +1709,9 @@ export function MyTeamView({
                 onRemoveExpertFromWorkspace={onRemoveExpertFromWorkspace}
                 onOpenHumanDm={onOpenHumanDm}
                 onStartNegotiation={onStartNegotiation}
+                entitySites={entitySites}
+                onSaveEntitySite={onSaveEntitySite}
+                onRestoreEntitySiteVersion={onRestoreEntitySiteVersion}
               />
             ) : teamSection === 'groups' ? (
               <SpaceGroupsPanel
@@ -1723,6 +1746,9 @@ export function MyTeamView({
                 onUpdateSpaceMemberRole={onUpdateSpaceMemberRole}
                 onKickSpaceMember={onKickSpaceMember}
                 onToggleSpaceAgentOnline={onToggleSpaceAgentOnline}
+                entitySites={entitySites}
+                onSaveEntitySite={onSaveEntitySite}
+                onRestoreEntitySiteVersion={onRestoreEntitySiteVersion}
               />
             ) : teamSection === 'nodes' || teamSection === 'nodes_purchase' ? (
               <SpaceNodesPanel
@@ -2289,6 +2315,18 @@ export function MyTeamView({
                                         type="button"
                                         onClick={() => {
                                           setOpenActionMenuId(null);
+                                          setPreviewAgentSite(agent);
+                                        }}
+                                        className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
+                                      >
+                                        <Sparkles className="w-3.5 h-3.5 shrink-0 text-blue-600" />
+                                        <span>配置附属主页（Vibe 站点）</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
                                           openEditDrawer(agent);
                                         }}
                                         className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 transition-colors cursor-pointer text-slate-700"
@@ -2482,8 +2520,20 @@ export function MyTeamView({
                       合伙人 · 统一管理同事、项目合作与好友，按 <strong className="text-indigo-700">FDE</strong> / <strong className="text-sky-700">AIBuilder</strong> / <strong className="text-emerald-700">OPC</strong> 分类与专业方向快速协作
                     </span>
                   </div>
-                  <div className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
-                    共 {displayedTeamExperts.length} 位合伙人
+                  <div className="flex items-center gap-3 shrink-0">
+                    {onSaveEntitySite && (
+                      <button
+                        type="button"
+                        onClick={() => (onOpenMySite ? onOpenMySite() : setMyProfileSiteOpen(true))}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>我的个人 Site</span>
+                      </button>
+                    )}
+                    <div className="text-xs font-mono tabular-nums text-slate-400">
+                      共 {displayedTeamExperts.length} 位合伙人
+                    </div>
                   </div>
                 </div>
 
@@ -3496,6 +3546,39 @@ export function MyTeamView({
           </div>
         </div>
       </ModalShell>
+
+      <AgentSitePreviewModal
+        agent={previewAgentSite}
+        siteConfig={
+          previewAgentSite
+            ? entitySites[buildEntitySiteKey('agent', previewAgentSite.id)]
+            : undefined
+        }
+        onSaveSiteConfig={onSaveEntitySite}
+        onClose={() => setPreviewAgentSite(null)}
+        onStartNegotiation={onStartNegotiation}
+      />
+
+      {onSaveEntitySite && myExpertProfile && (
+        <EntitySiteConfigModal
+          open={myProfileSiteOpen}
+          seed={{
+            entityKind: 'personal',
+            entityId: myExpertProfile.id,
+            title: `${myExpertProfile.name} · 个人主页`,
+            tagline: myExpertProfile.title,
+            summary: myExpertProfile.bio || myExpertProfile.outsourcingDomain || myExpertProfile.title,
+            ownerName: myExpertProfile.name,
+            defaultSlug:
+              entitySites[buildEntitySiteKey('personal', myExpertProfile.id)]?.slug ||
+              sanitizeSiteSlug('ronnie-opc', myExpertProfile.id),
+            highlights: myExpertProfile.specialties,
+          }}
+          existing={entitySites[buildEntitySiteKey('personal', myExpertProfile.id)]}
+          onClose={() => setMyProfileSiteOpen(false)}
+          onSave={onSaveEntitySite}
+        />
+      )}
     </div>
   );
 }

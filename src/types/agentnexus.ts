@@ -6,26 +6,22 @@ export type CommunityHubTab =
   | 'social_mine'
   | 'social_favorites'
   | 'social_comments'
-  | 'market_opp_project'
-  | 'market_opp_community'
-  | 'market_opp_product'
+  | 'market_opp_recruit'
+  | 'market_opp_crowdfund'
   | 'market_opp_event'
+  | 'market_srv_communities'
   | 'market_srv_agents'
-  | 'market_srv_aibuilder'
-  | 'market_srv_opc'
-  | 'market_srv_fde';
+  | 'market_srv_partners';
 
 export type ServiceMarketMode = 'opportunities' | 'services';
 
 export type ServiceMarketSection =
-  | 'project'
-  | 'community'
-  | 'product'
+  | 'recruit'
+  | 'crowdfund'
   | 'event'
+  | 'communities'
   | 'agents'
-  | 'aibuilder'
-  | 'opc'
-  | 'fde';
+  | 'partners';
 
 export type CommunityOverlayMode = 'manage' | 'discover';
 
@@ -765,10 +761,29 @@ export type TeamSectionTab =
   | 'skills'
   | 'skills_purchase';
 
+/**
+ * 项目形态抽象：将“产品”并入“项目”概念内部，由发起人/社区自行定义生命周期与定位
+ * - delivery: 短期任务/工程交付型项目
+ * - product: 长期演进与商业化的产品型项目
+ * - open_source: 开源共建型项目
+ * - venture: 早期孵化/探索型项目
+ */
+export type ProjectKind = 'delivery' | 'product' | 'open_source' | 'venture';
+
 export interface ProjectWorkspace {
   id: string;
   name: string;
   goal: string;
+  /** Project form covering both short-term delivery and long-running product evolution */
+  projectKind?: ProjectKind;
+  /** Public showcase one-liner for Project Homepage */
+  tagline?: string;
+  /** Optional public demo / product website URL */
+  websiteUrl?: string;
+  /** Optional release/stage label (e.g. v2.0 / Beta / MVP) */
+  versionLabel?: string;
+  /** Optional public highlights for Project Homepage */
+  highlights?: string[];
   /** Whether the user leads this project as employer or participates as an expert contributor */
   role: ProjectRole;
   /** Project lifecycle state for filtering and archival */
@@ -807,6 +822,12 @@ export interface ZoneProjectOpportunity {
   id: string;
   zoneId: string;
   title: string;
+  /** Project form covering both delivery tasks and long-lived product projects */
+  projectKind?: ProjectKind;
+  tagline?: string;
+  websiteUrl?: string;
+  versionLabel?: string;
+  highlights?: string[];
   publisher: string;
   summary: string;
   budgetUsd: number;
@@ -1015,10 +1036,42 @@ export interface CommunityComment {
   isCurrentUser?: boolean;
 }
 
+/**
+ * 发现 · 交流板块内容载体格式（与底层业务承载体解耦）
+ * - article: 图文动态 / 进展复盘
+ * - video: 视频 / Demo 演示
+ * - topic: 话题讨论 / 问答思辨
+ */
+export type CommunityPostFormat = 'article' | 'video' | 'topic';
+
+/**
+ * 交流动态底部可选挂载的静态底层承载体（群 / 项目 / 空间站点，纯影响力展示与引流，不带交易/报价条款）
+ */
+export interface CommunityPostMount {
+  kind: 'project' | 'community' | 'site';
+  id: string;
+  title: string;
+  subtitle?: string;
+  projectKindLabel?: string;
+  sourceProductId?: string;
+  sourceZoneId?: string;
+  websiteUrl?: string;
+  /** When kind === 'site', points to the underlying space site entity */
+  siteEntityKind?: EntitySiteOwnerKind;
+  siteSlug?: string;
+  siteMode?: EntitySiteMode;
+}
+
 export interface CommunityPost {
   id: string;
   zoneId: string;
   type: CommunityPostType;
+  /** Pure content format for the decoupled Discovery Feed */
+  format?: CommunityPostFormat;
+  /** Optional demo/video preview caption when format === 'video' */
+  mediaCaption?: string;
+  /** Optional static anchor resource mounted beneath the post (Project Homepage or Community) */
+  mountedResource?: CommunityPostMount;
   authorEntityType?: EntityType;
   authorOwnerName?: string;
   authorName: string;
@@ -1037,17 +1090,17 @@ export interface CommunityPost {
   pinned?: boolean;
   pinnedBy?: string;
   comments: CommunityComment[];
-  /** Present when this feed post embeds a live project matchmaking opportunity */
+  /** Present when this feed post references a project entity */
   linkedProjectId?: string;
-  /** Present when this feed post embeds a community themed event (meetup / live / workshop) */
+  /** Present when this feed post references a community event */
   linkedEventId?: string;
-  /** Present when this feed post showcases an expert Agent available in Service Market */
+  /** Present when this feed post references an expert Agent */
   linkedAgentId?: string;
-  /** Present when this feed post promotes an AI product listed in Service Market -> 产品推广 */
+  /** Present when this feed post references a product-oriented project */
   linkedProductId?: string;
-  /** Present when this feed post promotes an FDE / AIBuilder personal service */
+  /** Present when this feed post references an expert */
   linkedExpertId?: string;
-  /** Present when this feed post recruits members for a Community listed in Service Market -> 社区 */
+  /** Present when this feed post references a Community */
   linkedCommunityId?: string;
   /** Creator identity tags for public community filtering (e.g. AI 媒体 / 社群主理 / FDE / AIBuilder / OPC) */
   creatorTags?: string[];
@@ -1090,3 +1143,45 @@ export interface MarketSkill {
   highlights: string[];
   readmeSnippet: string;
 }
+
+/**
+ * 空间站点配置（空间原生资源，无独立外部域名，可归属于项目 / 社区 / Agent / 个人 OPC，并支持交流挂载与服务加权展示）
+ * - standard: 空间默认标准主页
+ * - vibe: Vibe 自由站点（安全沙箱托管自定义交互页面 + 可选原生平台信用与撮合条）
+ */
+export type EntitySiteOwnerKind = 'project' | 'community' | 'personal' | 'agent';
+export type EntitySiteMode = 'standard' | 'vibe';
+export type EntitySiteTheme = 'editorial' | 'slate_dark' | 'studio';
+
+export interface EntitySiteVersion {
+  id: string;
+  versionLabel: string;
+  note: string;
+  mode: EntitySiteMode;
+  slug: string;
+  vibeTheme?: EntitySiteTheme;
+  vibePrompt?: string;
+  customHtml?: string;
+  showNativeTrustBar: boolean;
+  savedAt: string;
+}
+
+export interface EntitySiteConfig {
+  entityKey: string;
+  entityKind: EntitySiteOwnerKind;
+  entityId: string;
+  /** 空间内站点标识，如 "tracebench" -> 空间站点 /tracebench（无独立外部域名） */
+  slug: string;
+  mode: EntitySiteMode;
+  published: boolean;
+  vibePrompt?: string;
+  vibeTheme?: EntitySiteTheme;
+  customHtml?: string;
+  showNativeTrustBar: boolean;
+  updatedAt: string;
+  /** 站点历史版本（最新在前） */
+  versions?: EntitySiteVersion[];
+  /** 当前生效的版本 ID */
+  activeVersionId?: string;
+}
+

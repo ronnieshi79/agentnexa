@@ -115,6 +115,7 @@ interface SidebarProps {
   onOpenNewSessionLauncher: () => void;
   onSwitchConversationMode: (mode: ConversationInteractionMode) => void;
   onOpenLogin: () => void;
+  onOpenAccount?: () => void;
   onLogout: () => void;
 }
 
@@ -265,6 +266,7 @@ export function Sidebar({
   onOpenNewSessionLauncher,
   onSwitchConversationMode,
   onOpenLogin,
+  onOpenAccount,
   onLogout,
 }: SidebarProps) {
   // Unified inline drawers triggered from the conversation header create menu
@@ -2114,7 +2116,12 @@ export function Sidebar({
       </div>
 
       {/* Bottom-Left Pinned AgentNexus Account Login Footer */}
-      <AccountFooter account={account} onOpenLogin={onOpenLogin} onLogout={onLogout} />
+      <AccountFooter
+        account={account}
+        onOpenLogin={onOpenLogin}
+        onOpenAccount={onOpenAccount}
+        onLogout={onLogout}
+      />
     </div>
   );
 
@@ -2212,9 +2219,9 @@ export function Sidebar({
         {account ? (
           <button
             type="button"
-            onClick={onToggleCollapse}
-            title={`${account.name} · 点击展开左侧栏查看账号`}
-            aria-label="展开查看账号信息"
+            onClick={onOpenAccount || onToggleCollapse}
+            title={`${account.name} · 打开个人账户与个人 Site`}
+            aria-label="打开个人账户与个人 Site"
             className="w-9 h-9 rounded-lg bg-slate-900 text-sky-300 flex items-center justify-center text-xs font-bold hover:bg-slate-800 transition-colors cursor-pointer"
           >
             {account.avatarInitials}

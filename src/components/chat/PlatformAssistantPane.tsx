@@ -67,7 +67,6 @@ interface PlatformAssistantPaneProps {
 type AssistantTopicFilter =
   | 'all'
   | 'project'
-  | 'product'
   | 'community'
   | 'event'
   | 'finance_audit';
@@ -75,7 +74,6 @@ type AssistantTopicFilter =
 const TOPIC_FILTERS: { id: AssistantTopicFilter; label: string }[] = [
   { id: 'all', label: '全部消息' },
   { id: 'project', label: '项目' },
-  { id: 'product', label: '产品' },
   { id: 'community', label: '社区' },
   { id: 'event', label: '活动' },
   { id: 'finance_audit', label: '结算与审计' },
@@ -83,7 +81,7 @@ const TOPIC_FILTERS: { id: AssistantTopicFilter; label: string }[] = [
 
 const TOPIC_LABELS: Record<AssistantMessageTopic, { label: string; cls: string }> = {
   project: { label: '项目', cls: 'text-blue-700' },
-  product: { label: '产品', cls: 'text-emerald-700' },
+  product: { label: '项目共创', cls: 'text-emerald-700' },
   community: { label: '社区', cls: 'text-indigo-700' },
   event: { label: '活动', cls: 'text-violet-700' },
   settlement: { label: '结算', cls: 'text-emerald-700' },
@@ -97,6 +95,9 @@ function matchesAssistantTopic(
   category?: PlatformServiceCategory,
 ): boolean {
   if (filter === 'all') return true;
+  if (filter === 'project') {
+    return topic === 'project' || topic === 'product';
+  }
   if (filter === 'finance_audit') {
     return (
       topic === 'settlement' ||
@@ -116,9 +117,9 @@ const CATEGORY_LABELS: Record<PlatformServiceCategory, { label: string; cls: str
 };
 
 const QUICK_COMMANDS = [
-  '帮我汇总待审批的项目招募、产品合作与社区入驻申请',
+  '帮我汇总待审批的项目招募、众筹体验与社区入驻申请',
   '帮我核对当前所有项目的待结算项目款明细',
-  '整理近期项目、产品与活动的动态消息与风控提醒',
+  '整理近期项目、社区与活动的动态消息与风控提醒',
 ];
 
 export function PlatformAssistantPane({
@@ -295,7 +296,7 @@ export function PlatformAssistantPane({
           title="Nexa 平台助理"
           tag="Nexa · 统一消息与审批中枢"
           tagClassName="text-blue-700"
-          subtitle="统一汇聚项目、产品、社区、活动与结算审计消息，支持直接审批与后续自动收集"
+          subtitle="统一汇聚项目、社区、活动与结算审计消息，支持直接审批与后续自动收集"
           panelOpen={panelOpen}
           panelToggleLabel="平台服务台"
           onTogglePanel={() => setPanelOpen((v) => !v)}
@@ -532,7 +533,7 @@ export function PlatformAssistantPane({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 disabled={isBusy}
-                placeholder="向 Nexa 平台助理下达指令：如“汇总项目与产品待审批事项”或“核对各项目结算账单”..."
+                placeholder="向 Nexa 平台助理下达指令：如“汇总项目招募与众筹待审批事项”或“核对各项目结算账单”..."
                 className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600/20"
               />
               <button
@@ -854,13 +855,13 @@ export function PlatformAssistantPane({
                     <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200/80 text-[11px]">
                       <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
                         <Package className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>产品合作申请</span>
+                        <span>项目共创与众筹申请</span>
                       </span>
                     </div>
 
                     {incomingProductApps.length === 0 ? (
                       <div className="py-4 text-center text-[11px] text-slate-400">
-                        暂无产品合作申请
+                        暂无项目共创或众筹申请
                       </div>
                     ) : (
                       <ul className="divide-y divide-slate-200/70">
@@ -876,7 +877,7 @@ export function PlatformAssistantPane({
                                   </span>
                                 </div>
                                 <div className="text-[11px] text-emerald-700 truncate">
-                                  产品：{app.productName} · {PRODUCT_MODE_LABELS[app.mode]}
+                                  项目：{app.productName} · {PRODUCT_MODE_LABELS[app.mode]}
                                 </div>
                               </div>
                               <span className="text-[10px] font-mono text-slate-400 shrink-0">
@@ -1035,12 +1036,12 @@ export function PlatformAssistantPane({
                     <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-200/80 text-[11px]">
                       <span className="font-semibold text-slate-700 inline-flex items-center gap-1">
                         <Package className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>我申请合作的产品</span>
+                        <span>我参与的项目共创 / 众筹</span>
                       </span>
                     </div>
                     {myProductApps.length === 0 ? (
                       <div className="py-4 text-center text-[11px] text-slate-400">
-                        暂未提交产品合作申请
+                        暂未提交项目共创或众筹申请
                       </div>
                     ) : (
                       <ul className="divide-y divide-slate-200/70">

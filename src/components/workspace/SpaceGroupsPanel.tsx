@@ -32,6 +32,7 @@ import type {
   CommunityZone,
   ComputeNode,
   ContentVisibility,
+  EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
   MarketSkill,
@@ -40,6 +41,12 @@ import type {
   StorageVolume,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
+import {
+  buildEntitySiteKey,
+  formatFreeDomainUrl,
+  sanitizeSiteSlug,
+} from '../../utils/entitySite';
+import { EmbeddedSiteWorkspace } from '../community/EmbeddedSiteWorkspace';
 import { EntityTitleDropdown, type EntitySwitcherItem } from './FlatEntitySwitcher';
 
 interface SpaceGroupsPanelProps {
@@ -87,9 +94,12 @@ interface SpaceGroupsPanelProps {
   onUpdateSpaceMemberRole?: (zoneId: string, memberId: string, role: SpaceMemberRole) => void;
   onKickSpaceMember?: (zoneId: string, memberId: string) => void;
   onToggleSpaceAgentOnline?: (zoneId: string, agentId: string) => void;
+  entitySites?: Record<string, EntitySiteConfig>;
+  onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'> & { versionNote?: string }) => void;
+  onRestoreEntitySiteVersion?: (entityKey: string, versionId: string) => void;
 }
 
-type CommunityTab = 'summary' | 'digest' | 'resources' | 'activities' | 'members';
+type CommunityTab = 'summary' | 'digest' | 'resources' | 'activities' | 'members' | 'site';
 
 const ACCESS_LEVEL_LABELS: Record<CommunityResourceAccessLevel, string> = {
   owner_only: '仅主理层',
@@ -151,6 +161,9 @@ export function SpaceGroupsPanel({
   onUpdateSpaceMemberRole,
   onKickSpaceMember,
   onToggleSpaceAgentOnline,
+  entitySites,
+  onSaveEntitySite,
+  onRestoreEntitySiteVersion,
 }: SpaceGroupsPanelProps) {
   const myZones = useMemo(
     () =>
@@ -301,6 +314,7 @@ export function SpaceGroupsPanel({
                 { id: 'resources', label: '共享资源' },
                 { id: 'activities', label: '项目与活动' },
                 { id: 'members', label: '成员与 Agents' },
+                { id: 'site', label: 'Site' },
               ] as { id: CommunityTab; label: string }[]
             ).map((tab) => {
               const active = activeTab === tab.id;
@@ -398,6 +412,37 @@ export function SpaceGroupsPanel({
                   </div>
                 </div>
               </div>
+
+              {/* Attached Community Space Site (Value-Added Homepage) */}
+              {(() => {
+                const commSite = entitySites?.[buildEntitySiteKey('community', zone.id)];
+                const siteSlug =
+                  commSite?.slug || sanitizeSiteSlug(zone.shortCode || zone.id, zone.id);
+                const isVibe = Boolean(
+                  commSite && commSite.mode === 'vibe' && commSite.published && commSite.customHtml,
+                );
+                return (
+                  <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-slate-600 min-w-0">
+                      <Globe className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>附属主页：</span>
+                      <span className="font-mono text-slate-800 truncate">
+                        {formatFreeDomainUrl(siteSlug)}
+                      </span>
+                      <span className="text-[11px] text-slate-400 shrink-0">
+                        · {isVibe ? 'Vibe 站点已开启' : '标准主页'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('site')}
+                      className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      {isManager ? '查看 / 编辑 Site →' : '查看社区 Site →'}
+                    </button>
+                  </div>
+                );
+              })()}
 
               {/* Invite Code Row */}
               {zone.inviteCode && (
@@ -983,6 +1028,30 @@ export function SpaceGroupsPanel({
                 </div>
               )}
             </section>
+          </div>
+        )}
+
+        {/* Tab 6: 社区内嵌 Site（内嵌 Web 页面 + 在线编辑 + 版本记录） */}
+        {activeTab === 'site' && (
+          <div className="pb-8">
+            <EmbeddedSiteWorkspace
+              seed={{
+                entityKind: 'community',
+                entityId: zone.id,
+                title: zone.name,
+                tagline: zone.tagline,
+                summary: zone.recruitment?.recruitmentPitch || zone.tagline,
+                ownerName: zone.principalName,
+                defaultSlug:
+                  entitySites?.[buildEntitySiteKey('community', zone.id)]?.slug ||
+                  sanitizeSiteSlug(zone.shortCode || zone.id, zone.id),
+                highlights: zone.focusDomains,
+              }}
+              site={entitySites?.[buildEntitySiteKey('community', zone.id)]}
+              canEdit={isManager}
+              onSave={onSaveEntitySite}
+              onRestoreVersion={onRestoreEntitySiteVersion}
+            />
           </div>
         )}
       </div>
