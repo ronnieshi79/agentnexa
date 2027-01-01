@@ -64,7 +64,7 @@ export interface ServicePublisherMeta {
 }
 
 export interface ServiceInteractionTarget {
-  kind: 'project' | 'agent' | 'product' | 'expert' | 'event' | 'community';
+  kind: 'project' | 'agent' | 'product' | 'expert' | 'event' | 'community' | 'offer';
   entityId: string;
   title: string;
   summary: string;

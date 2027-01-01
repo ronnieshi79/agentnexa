@@ -7,6 +7,7 @@ import type {
   CommunityZone,
   ExpertAgent,
   HumanExpert,
+  MarketOffer,
   ProjectApplicationAiAssessment,
   ProjectApplicationAiVerdict,
   ProjectApplicationKind,
@@ -326,8 +327,45 @@ export function evaluateCommunityService(
   };
 }
 
+export function evaluateMarketOffer(
+  offer: MarketOffer,
+  liveReview?: MarketListingReviewResult,
+): AiServiceEvaluation {
+  if (liveReview) return buildFromLiveReview(liveReview);
+  const backingScore = offer.backingEntityId && offer.backingEntityName ? 24 : 10;
+  const clarity = Math.min(
+    25,
+    19 + (offer.benefitValue.length >= 2 ? 3 : 0) + (offer.conditionLabel.length >= 6 ? 3 : 1),
+  );
+  const relevance = 23;
+  const traction = Math.min(
+    25,
+    18 + Math.min(7, Math.round((offer.claimedCount / Math.max(1, offer.totalQuota)) * 10)),
+  );
+  const score = Math.min(97, backingScore + clarity + relevance + traction);
+  const backingTypeLabel =
+    offer.backingType === 'product'
+      ? '产品'
+      : offer.backingType === 'project'
+        ? '项目'
+        : '服务';
+  return {
+    score,
+    stars: scoreToStars(score),
+    tierLabel: getAiTierLabel(score),
+    reviewerName: '@市场准入评审官',
+    verdict: `已绑定真实${backingTypeLabel}「${offer.backingEntityName}」，权益面值（${offer.benefitValue}）、核销条件与有效期清晰可核验。`,
+    dimensions: [
+      { label: '实体支撑核验', score: backingScore, max: 25, note: `强绑定${backingTypeLabel}：${offer.backingEntityName}` },
+      { label: '面值与条件透明', score: clarity, max: 25, note: `${offer.benefitValue} · ${offer.conditionLabel}` },
+      { label: 'AI 生态相关性', score: relevance, max: 25, note: '面向产品试用、项目交付或算力消耗推广' },
+      { label: '领取活跃度', score: traction, max: 25, note: `已领取 ${offer.claimedCount}/${offer.totalQuota}` },
+    ],
+  };
+}
+
 export function getSeedUserReviews(
-  kind: 'project' | 'agent' | 'product' | 'expert' | 'event' | 'community',
+  kind: 'project' | 'agent' | 'product' | 'expert' | 'event' | 'community' | 'offer',
   entityId: string,
   entityName: string,
 ): ServiceUserReview[] {
@@ -369,6 +407,19 @@ export function getSeedUserReviews(
         rating: 4.7,
         comment: `${entityName} 上手很快，已经放进日常工作流，省去了不少重复脚本维护。`,
         timestamp: '2 天前',
+      },
+    ];
+  }
+
+  if (kind === 'offer') {
+    return [
+      {
+        id: `rev-off-${entityId}`,
+        authorName: '周明远',
+        authorRole: 'OPC 创始人',
+        rating: 4.9,
+        comment: `领取「${entityName}」后直接抵扣生效，核销流程清晰无隐藏门槛。`,
+        timestamp: '1 天前',
       },
     ];
   }

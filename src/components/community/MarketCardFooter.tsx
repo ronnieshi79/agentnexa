@@ -35,8 +35,10 @@ interface MarketCardSocialBlockProps {
   onToggleBookmark: () => void;
   onSubmitComment: (content: string, rating?: number) => void;
   onJumpToPost?: (postId: string) => void;
-  primaryAction: ReactNode;
+  primaryAction?: ReactNode;
   showUserReviewHighlight?: boolean;
+  /** Compact mode renders AI evaluation as a slim 1-line collapsible indicator so domain visuals lead */
+  compact?: boolean;
 }
 
 export function StarRatingRow({
@@ -197,10 +199,68 @@ export function MarketCardByline({
 
 export function MarketCardAiEvaluationBlock({
   aiEval,
+  compact = false,
 }: {
   aiEval: AiServiceEvaluation;
+  compact?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+
+  if (compact) {
+    return (
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span className="font-medium text-emerald-700 shrink-0">{aiEval.tierLabel}</span>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums font-semibold text-slate-700 shrink-0">
+              AI {aiEval.score}
+            </span>
+            <span className="text-slate-400 truncate hidden sm:inline">{aiEval.verdict}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex items-center gap-0.5 text-[10.5px] text-slate-400 hover:text-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>评比</span>
+            {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
+
+        {expanded && (
+          <div className="rounded-lg bg-slate-50/90 border border-slate-200/70 px-3 py-2 space-y-2">
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              <span className="font-medium text-slate-700">{aiEval.reviewerName}：</span>
+              {aiEval.verdict}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {aiEval.dimensions.map((dim) => {
+                const pct = Math.min(100, Math.round((dim.score / dim.max) * 100));
+                return (
+                  <div key={dim.label} className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="font-medium text-slate-700">{dim.label}</span>
+                      <span className="font-mono tabular-nums text-slate-500">
+                        {dim.score}/{dim.max}
+                      </span>
+                    </div>
+                    <div className="h-1 rounded-full bg-slate-200/80 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-600"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-lg bg-slate-50/90 border border-slate-200/70 px-3 py-2 space-y-1.5">
@@ -279,6 +339,7 @@ export function MarketCardSocialFooter({
   onJumpToPost,
   primaryAction,
   showUserReviewHighlight = false,
+  compact = false,
 }: Omit<MarketCardSocialBlockProps, 'publisher' | 'onInspectPublisher'>) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [draft, setDraft] = useState('');
@@ -301,12 +362,12 @@ export function MarketCardSocialFooter({
   };
 
   return (
-    <div className="space-y-2.5">
+    <div className={compact ? 'space-y-2' : 'space-y-2.5'}>
       {/* AI Gatekeeper Star Rating & Verdict */}
-      <MarketCardAiEvaluationBlock aiEval={aiEval} />
+      <MarketCardAiEvaluationBlock aiEval={aiEval} compact={compact} />
 
-      {/* User Review Highlight (Especially valuable for FDE / Agents / Products) */}
-      {showUserReviewHighlight && ratingSummary.topReview && (
+      {/* User Review Highlight */}
+      {!compact && showUserReviewHighlight && ratingSummary.topReview && (
         <div className="flex items-start justify-between gap-2 text-[11.5px] text-slate-600 px-0.5">
           <div className="min-w-0 flex-1 leading-relaxed">
             <span className="font-semibold text-slate-800 mr-1.5 font-mono tabular-nums">
@@ -327,7 +388,11 @@ export function MarketCardSocialFooter({
       )}
 
       {/* Unified Social Interaction Bar + Primary Market Action */}
-      <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+      <div
+        className={`${
+          compact ? 'pt-2' : 'pt-2.5'
+        } border-t border-slate-100 flex flex-wrap items-center justify-between gap-2`}
+      >
         <div className="flex items-center gap-3 text-xs text-slate-500">
           <button
             type="button"
@@ -372,14 +437,14 @@ export function MarketCardSocialFooter({
             <button
               type="button"
               onClick={() => onJumpToPost(linkedPost.id)}
-              className="hidden sm:inline text-[11px] text-slate-400 hover:text-blue-700 cursor-pointer transition-colors"
+              className="hidden sm:inline text-[11px] text-slate-400 hover:text-blue-700 cursor-pointer transition-colors whitespace-nowrap"
             >
-              在动态中查看
+              原动态
             </button>
           )}
         </div>
 
-        <div className="shrink-0">{primaryAction}</div>
+        {primaryAction && <div className="shrink-0">{primaryAction}</div>}
       </div>
 
       {/* Expandable Synchronized Comments & User Reviews Drawer */}

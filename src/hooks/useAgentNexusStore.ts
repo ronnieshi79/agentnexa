@@ -12,6 +12,7 @@ import {
   INITIAL_EXPERT_AGENTS,
   INITIAL_HUMAN_DMS,
   INITIAL_HUMAN_EXPERTS,
+  INITIAL_MARKET_OFFERS,
   INITIAL_MARKET_SKILLS,
   INITIAL_MESSAGES,
   INITIAL_NEGOTIATIONS,
@@ -120,6 +121,7 @@ import type {
   HumanDirectThread,
   HumanExpert,
   LeasePeriod,
+  MarketOffer,
   MarketSkill,
   NavViewId,
   NegotiationThread,
@@ -144,8 +146,10 @@ import type {
   PublishCommunityEventInput,
   PublishCommunityProductInput,
   PublishExpertServiceInput,
+  PublishMarketOfferInput,
   ServiceMode,
   SettlementRecord,
+  SiteMountedOfferingRef,
   SkillKind,
   SpaceJoinApplication,
   SpaceMember,
@@ -470,6 +474,7 @@ export function useAgentNexusStore() {
     return [...INITIAL_PROJECT_ARTIFACTS, ...derived];
   });
   const [marketSkills, setMarketSkills] = useState<MarketSkill[]>(INITIAL_MARKET_SKILLS);
+  const [marketOffers, setMarketOffers] = useState<MarketOffer[]>(INITIAL_MARKET_OFFERS);
   const [activeCommunityTab, setActiveCommunityTab] = useState<CommunityHubTab>('social_all');
   const [communityOverlayMode, setCommunityOverlayMode] = useState<CommunityOverlayMode | null>(
     null,
@@ -567,6 +572,8 @@ export function useAgentNexusStore() {
       humanExperts: INITIAL_HUMAN_EXPERTS,
       agents: INITIAL_EXPERT_AGENTS,
       workspaces: INITIAL_WORKSPACES,
+      events: INITIAL_COMMUNITY_EVENTS,
+      offers: INITIAL_MARKET_OFFERS,
     });
     if (typeof window === 'undefined') return defaults;
     try {
@@ -574,7 +581,17 @@ export function useAgentNexusStore() {
       if (saved) {
         const parsed = JSON.parse(saved) as Record<string, EntitySiteConfig>;
         if (parsed && typeof parsed === 'object') {
-          return { ...defaults, ...parsed };
+          const merged: Record<string, EntitySiteConfig> = { ...defaults };
+          Object.entries(parsed).forEach(([k, v]) => {
+            merged[k] = {
+              ...v,
+              mountedOfferings:
+                v.mountedOfferings !== undefined
+                  ? v.mountedOfferings
+                  : defaults[k]?.mountedOfferings,
+            };
+          });
+          return merged;
         }
       }
     } catch {
@@ -638,6 +655,10 @@ export function useAgentNexusStore() {
           ...siteFields,
           entityKey,
           slug: cleanSlug,
+          mountedOfferings:
+            siteFields.mountedOfferings !== undefined
+              ? siteFields.mountedOfferings
+              : existing?.mountedOfferings,
           updatedAt: savedAt,
           versions: [newVersion, ...baseVersions].slice(0, 20),
           activeVersionId: newVersionId,
@@ -683,6 +704,66 @@ export function useAgentNexusStore() {
       return next;
     });
   }, []);
+
+  const toggleEntitySiteMount = useCallback(
+    (
+      entityKey: string,
+      ref: SiteMountedOfferingRef,
+      mode: 'toggle' | 'add' = 'toggle',
+      fallbackMeta?: {
+        entityKind: EntitySiteConfig['entityKind'];
+        entityId: string;
+        ownerName: string;
+      },
+    ) => {
+      setEntitySites((prev) => {
+        const existing = prev[entityKey];
+        const baseConfig: EntitySiteConfig = existing || {
+          entityKey,
+          entityKind: fallbackMeta?.entityKind || 'personal',
+          entityId: fallbackMeta?.entityId || entityKey.split(':')[1] || 'human_me',
+          slug: sanitizeSiteSlug(fallbackMeta?.ownerName || entityKey, 'site'),
+          mode: 'standard',
+          published: true,
+          showNativeTrustBar: true,
+          vibeTheme: 'studio',
+          updatedAt: '刚刚',
+          mountedOfferings: [],
+        };
+
+        const currentList = baseConfig.mountedOfferings || [];
+        const exists = currentList.some(
+          (item) => item.kind === ref.kind && item.entityId === ref.entityId,
+        );
+        let nextList: SiteMountedOfferingRef[];
+        if (mode === 'add') {
+          nextList = exists ? currentList : [ref, ...currentList];
+        } else {
+          nextList = exists
+            ? currentList.filter(
+                (item) => !(item.kind === ref.kind && item.entityId === ref.entityId),
+              )
+            : [ref, ...currentList];
+        }
+
+        const now = new Date();
+        const timeLabel = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const nextConfig: EntitySiteConfig = {
+          ...baseConfig,
+          mountedOfferings: nextList,
+          updatedAt: `今天 ${timeLabel}`,
+        };
+        const next = { ...prev, [entityKey]: nextConfig };
+        try {
+          window.localStorage.setItem(ENTITY_SITES_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   const joinedZones = useMemo(
     () => zones.filter((z) => !z.comingSoon && (z.isPlatformDefault || joinedZoneIds.includes(z.id))),
@@ -2303,6 +2384,7 @@ export function useAgentNexusStore() {
       linkedProductId?: string;
       linkedExpertId?: string;
       linkedCommunityId?: string;
+      linkedOfferId?: string;
     }) => {
       const cleanedContent = input.content.trim();
       const cleanedTitle = input.title.trim() || cleanedContent.slice(0, 32);
@@ -2372,6 +2454,7 @@ export function useAgentNexusStore() {
         linkedProductId: input.linkedProductId,
         linkedExpertId: input.linkedExpertId,
         linkedCommunityId: input.linkedCommunityId,
+        linkedOfferId: input.linkedOfferId,
         comments: [],
       };
       setCommunityPosts((prev) => [newPost, ...prev]);
@@ -2803,6 +2886,134 @@ export function useAgentNexusStore() {
       return id;
     },
     [account, appendAssistantNotice, createCommunityPost],
+  );
+
+  const publishMarketOffer = useCallback(
+    (input: PublishMarketOfferInput) => {
+      const cleanedTitle = input.title.trim();
+      const backingEntityId = input.backingEntityId.trim();
+      const backingEntityName = input.backingEntityName.trim();
+      const benefitValue = input.benefitValue.trim();
+      // Hard guard: offers must be backed by a real product, project, or service
+      if (!cleanedTitle || !backingEntityId || !backingEntityName || !benefitValue) {
+        return '';
+      }
+      const id = `offer_${Date.now().toString().slice(-6)}`;
+      const issuerName = account ? account.name : '林致远（我）';
+      const totalQuota = Math.max(5, Math.min(5000, Math.round(input.totalQuota || 50)));
+      const prefix =
+        input.offerKind === 'discount'
+          ? 'DISC'
+          : input.offerKind === 'deduction'
+            ? 'SAVE'
+            : 'TOKN';
+      const generatedCode = `${prefix}-${Date.now().toString(36).toUpperCase().slice(-5)}`;
+      const couponCode = input.couponCode?.trim().toUpperCase() || generatedCode;
+      const backingLabel =
+        input.backingType === 'product'
+          ? '产品'
+          : input.backingType === 'project'
+            ? '项目'
+            : '服务';
+      const offerKindLabel =
+        input.offerKind === 'discount'
+          ? '折扣'
+          : input.offerKind === 'deduction'
+            ? '抵扣'
+            : 'Token 积分';
+
+      const newOffer: MarketOffer = {
+        id,
+        title: cleanedTitle,
+        summary:
+          input.summary.trim() ||
+          `面向社区用户的${backingLabel}推广${offerKindLabel}权益，领取后立即可用。`,
+        offerKind: input.offerKind,
+        benefitValue,
+        conditionLabel: input.conditionLabel.trim() || '社区实名成员可领，每人限领 1 份',
+        couponCode,
+        backingType: input.backingType,
+        backingEntityId,
+        backingEntityName,
+        backingUrl: input.backingUrl?.trim() || undefined,
+        issuerName,
+        issuerIdentity: `${backingLabel}发起方`,
+        issuerExpertId: 'human_me',
+        sourceZoneId: input.sourceZoneId || 'zone_public',
+        totalQuota,
+        claimedCount: 0,
+        claimedByMe: false,
+        expiresAtLabel: input.expiresAtLabel.trim() || '30 天内有效',
+        visibility: input.visibility || 'public',
+        createdAt: '刚刚',
+      };
+
+      setMarketOffers((prev) => [newOffer, ...prev]);
+      setAuditLogs((prev) => [
+        {
+          id: `aud_offer_pub_${Date.now()}`,
+          category: 'general',
+          title: `已发布市场优惠：${cleanedTitle.slice(0, 26)}`,
+          detail: `${offerKindLabel} ${benefitValue} · 绑定${backingLabel}「${backingEntityName}」 · 限量 ${totalQuota} 份`,
+          severity: 'info',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+      appendAssistantNotice({
+        category: 'general',
+        topic: 'general',
+        content: `已为你发布优惠「${cleanedTitle}」（${offerKindLabel} · ${benefitValue}），已绑定真实${backingLabel}「${backingEntityName}」，限量 ${totalQuota} 份。`,
+        cards: [
+          {
+            id: `card_offer_pub_${Date.now().toString().slice(-5)}`,
+            category: 'general',
+            topic: 'general',
+            title: `优惠已上架：${cleanedTitle}`,
+            detail: `支撑${backingLabel}：${backingEntityName} · 码 ${couponCode}`,
+            metricLabel: benefitValue,
+          },
+        ],
+      });
+      return id;
+    },
+    [account, appendAssistantNotice],
+  );
+
+  const claimMarketOffer = useCallback(
+    (offerId: string) => {
+      const target = marketOffers.find((o) => o.id === offerId);
+      if (!target || target.claimedByMe) return;
+      if (target.claimedCount >= target.totalQuota) return;
+
+      setMarketOffers((prev) =>
+        prev.map((item) =>
+          item.id === offerId
+            ? {
+                ...item,
+                claimedByMe: true,
+                claimedCount: Math.min(item.totalQuota, item.claimedCount + 1),
+              }
+            : item,
+        ),
+      );
+      appendAssistantNotice({
+        category: 'general',
+        topic: 'general',
+        content: `已领取「${target.title}」（${target.benefitValue}），关联「${target.backingEntityName}」。兑换码：${target.couponCode}（${target.expiresAtLabel}）。`,
+        cards: [
+          {
+            id: `card_offer_claim_${Date.now().toString().slice(-5)}`,
+            category: 'general',
+            topic: 'general',
+            title: `已领取优惠码：${target.couponCode}`,
+            detail: `${target.backingEntityName} · ${target.conditionLabel}`,
+            metricLabel: target.benefitValue,
+          },
+        ],
+      });
+    },
+    [appendAssistantNotice, marketOffers],
   );
 
   const updateOpportunityVisibility = useCallback(
@@ -8470,12 +8681,16 @@ export function useAgentNexusStore() {
     runAutonomousTask,
     communityEvents,
     publishCommunityEvent,
+    marketOffers,
+    publishMarketOffer,
+    claimMarketOffer,
     updateOpportunityVisibility,
     publishCommunityToMarket,
     toggleRegisterCommunityEvent,
     entitySites,
     saveEntitySite,
     restoreEntitySiteVersion,
+    toggleEntitySiteMount,
     jumpToChatWithMention,
     jumpToMarketWithCategory,
     jumpToMountPrivateAgent,

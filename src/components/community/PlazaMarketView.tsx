@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowBigUp,
-  ArrowDownWideNarrow,
   ArrowUpRight,
   Bot,
   Briefcase,
@@ -16,7 +15,6 @@ import {
   KeyRound,
   Loader2,
   Lock,
-  MapPin,
   MessageSquare,
   Package,
   Rocket,
@@ -24,6 +22,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Tag,
   UserCheck,
   Users,
   X,
@@ -52,6 +51,9 @@ import type {
   EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
+  MarketOffer,
+  MarketOfferKind,
+  OfferBackingType,
   PrincipalRoleType,
   ProductRecruitMode,
   ProjectApplicationAiAssessment,
@@ -59,6 +61,7 @@ import type {
   PublishCommunityEventInput,
   PublishCommunityProductInput,
   PublishExpertServiceInput,
+  PublishMarketOfferInput,
   ServiceMarketSection,
   ServiceMode,
   SpaceJoinApplication,
@@ -81,16 +84,22 @@ import {
 } from '../../services/serviceCatalog';
 import {
   CROWDFUND_SOURCE_OPTIONS,
+  OFFER_BACKING_OPTIONS,
+  OFFER_KIND_OPTIONS,
   RECRUIT_SOURCE_OPTIONS,
   RECRUIT_TARGET_OPTIONS,
   buildUnifiedCrowdfundCatalog,
+  buildUnifiedOfferCatalog,
   buildUnifiedRecruitCatalog,
   computeCrowdfundFacetCounts,
+  computeOfferFacetCounts,
   computeRecruitFacetCounts,
   queryCrowdfundOfferings,
+  queryOfferOfferings,
   queryRecruitOfferings,
   type CrowdfundOffering,
   type CrowdfundSourceType,
+  type OfferOffering,
   type RecruitOffering,
   type RecruitSourceType,
   type RecruitTargetAudience,
@@ -107,12 +116,13 @@ import { PRINCIPAL_ROLE_META } from '../shared/EntityIdentity';
 import { ModalShell } from '../shared/UiPrimitives';
 import { AgentSitePreviewModal } from './AgentSitePreviewModal';
 import type { CreatorPreviewTarget } from './CreatorGroupPreviewModal';
+import type { PublisherMeta } from './MarketCardFooter';
 import {
-  MarketCardByline,
-  MarketCardSocialFooter,
-  type PublisherMeta,
-} from './MarketCardFooter';
-import { CrowdfundOfferingCard, RecruitOfferingCard } from './MarketOfferingCards';
+  CrowdfundOfferingCard,
+  EventOfferingCard,
+  OfferOfferingCard,
+  RecruitOfferingCard,
+} from './MarketOfferingCards';
 import {
   ProjectShowcaseModal,
   buildShowcaseFromProductProject,
@@ -122,12 +132,14 @@ import {
 import { ServiceOfferingCard } from './ServiceOfferingCard';
 import {
   UnifiedCrowdfundPublishForm,
+  UnifiedOfferPublishForm,
   UnifiedRecruitPublishForm,
+  type OfferBackingCandidate,
 } from './UnifiedOpportunityPublishForms';
 import { UnifiedServicePublishForm } from './UnifiedServicePublishForm';
 
 export interface MarketPostInteractionTarget {
-  kind: 'project' | 'agent' | 'product' | 'expert' | 'event' | 'community';
+  kind: 'project' | 'agent' | 'product' | 'expert' | 'event' | 'community' | 'offer';
   entityId: string;
   title: string;
   summary: string;
@@ -143,11 +155,14 @@ interface PlazaMarketViewProps {
   humanExperts: HumanExpert[];
   projects: ZoneProjectOpportunity[];
   events: CommunityEvent[];
+  offers?: MarketOffer[];
   zones?: CommunityZone[];
   joinedZoneIds?: string[];
   spaceApplications?: SpaceJoinApplication[];
   onToggleUpvoteProduct: (productId: string) => void;
   onPublishProduct: (input: PublishCommunityProductInput) => string;
+  onPublishOffer?: (input: PublishMarketOfferInput) => string;
+  onClaimOffer?: (offerId: string) => void;
   onApplyProductOpportunity?: (productId: string, mode: ProductRecruitMode, note: string) => void;
   onPublishExpertService?: (input: PublishExpertServiceInput) => string;
   onPublishZoneProject: (input: {
@@ -217,6 +232,8 @@ interface PlazaMarketViewProps {
   embeddedInThreeColumn?: boolean;
   entitySites?: Record<string, EntitySiteConfig>;
   onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'>) => void;
+  onGoPublishInFeed?: () => void;
+  onOpenMySite?: () => void;
 }
 
 export interface AiAuditLogEntry {
@@ -258,6 +275,7 @@ const LISTING_TYPE_LABELS: Record<MarketListingReviewType, string> = {
   product: '众筹',
   event: '活动',
   community: '服务 · 社区',
+  offer: '优惠',
 };
 
 const PRODUCT_RECRUIT_MODE_LABELS: Record<ProductRecruitMode, string> = {
@@ -291,7 +309,7 @@ const MARKET_SORT_OPTIONS: { id: MarketSortMode; label: string; hint: string }[]
   { id: 'latest', label: '最新', hint: '按最近通过 AI 准入审核时间顺序排列' },
 ];
 
-type PublishModalTab = 'service' | 'project' | 'product' | 'event';
+type PublishModalTab = 'service' | 'project' | 'product' | 'event' | 'offer';
 
 const SECTION_META: Record<
   ServiceMarketSection,
@@ -351,6 +369,13 @@ const SECTION_META: Record<
     defaultPublishTab: 'event',
     searchPlaceholder: '搜索直播、线下交流或工作坊...',
     icon: CalendarDays,
+  },
+  offer: {
+    title: '优惠',
+    mode: 'opportunities',
+    defaultPublishTab: 'offer',
+    searchPlaceholder: '搜索折扣、抵扣、Token 积分或关联产品/项目...',
+    icon: Tag,
   },
 };
 
@@ -482,6 +507,19 @@ function evaluateLocalListingRubric(
     if (compute.length >= 4 || opp.length >= 4 || Boolean(payload.hasOfficeSpace) || body.length >= 14) {
       verifiability += 6;
     }
+  } else if (listingType === 'offer') {
+    const backingId = String(payload.backingEntityId || '').trim();
+    const backingName = String(payload.backingEntityName || '').trim();
+    const benefit = String(payload.benefitValue || '').trim();
+    const cond = String(payload.conditionLabel || '').trim();
+    if (!backingId || !backingName) {
+      // Hard rule: unbacked coupons fail verifiability immediately
+      verifiability = 4;
+    } else {
+      verifiability += 9;
+      if (benefit.length >= 2) verifiability += 4;
+      if (cond.length >= 4) verifiability += 4;
+    }
   }
 
   // 3. 领域相关性 (0-25)
@@ -520,7 +558,9 @@ function evaluateLocalListingRubric(
                   ? '请明确招募角色（OPC/FDE/AIBuilder）、所在城市及工位/算力/商机等可核验资源。'
                   : listingType === 'expert'
                     ? '请补充个人专长标签、参考报价/交付周期及真实交付案例说明。'
-                    : '请补充 Agent 的具体擅长场景、交付产物或协作边界。',
+                    : listingType === 'offer'
+                      ? '优惠必须绑定真实已上架的产品、项目或服务，并明确面值与使用条件。'
+                      : '请补充 Agent 的具体擅长场景、交付产物或协作边界。',
     },
     {
       criterion: '领域相关性',
@@ -726,11 +766,14 @@ export function PlazaMarketView({
   humanExperts,
   projects,
   events,
+  offers = [],
   zones = [],
   joinedZoneIds = [],
   spaceApplications = [],
   onToggleUpvoteProduct,
   onPublishProduct,
+  onPublishOffer,
+  onClaimOffer,
   onApplyProductOpportunity,
   onPublishExpertService,
   onPublishZoneProject,
@@ -757,6 +800,8 @@ export function PlazaMarketView({
   embeddedInThreeColumn = false,
   entitySites,
   onSaveEntitySite,
+  onGoPublishInFeed,
+  onOpenMySite,
 }: PlazaMarketViewProps) {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [onlyWithSite, setOnlyWithSite] = useState(false);
@@ -788,6 +833,8 @@ export function PlazaMarketView({
     'all',
   );
   const [eventFormatFilter, setEventFormatFilter] = useState<'all' | CommunityEventFormat>('all');
+  const [offerKindFilter, setOfferKindFilter] = useState<'all' | MarketOfferKind>('all');
+  const [offerBackingFilter, setOfferBackingFilter] = useState<'all' | OfferBackingType>('all');
   const [sortMode, setSortMode] = useState<MarketSortMode>('ai_score');
   const [publishVisibility, setPublishVisibility] = useState<ContentVisibility>('public');
   const [publishTargetZoneId, setPublishTargetZoneId] = useState('');
@@ -828,6 +875,17 @@ export function PlazaMarketView({
   // Extensible Crowdfund publish form state (产品 / 活动满人生效)
   const [crowdfundPubSource, setCrowdfundPubSource] = useState<CrowdfundSourceType>('product');
   const [cfEvThreshold, setCfEvThreshold] = useState('15');
+  // Entity-backed Market Offer publish form state (折扣 / 抵扣 / Token 积分 -> 必须绑定真实产品/项目/服务)
+  const [offerPubBackingType, setOfferPubBackingType] = useState<OfferBackingType>('product');
+  const [offerPubBackingId, setOfferPubBackingId] = useState<string>(products[0]?.id || '');
+  const [offerPubKind, setOfferPubKind] = useState<MarketOfferKind>('discount');
+  const [offerPubTitle, setOfferPubTitle] = useState('');
+  const [offerPubBenefitValue, setOfferPubBenefitValue] = useState('');
+  const [offerPubCondition, setOfferPubCondition] = useState('社区实名成员可领，每人限领 1 份');
+  const [offerPubQuota, setOfferPubQuota] = useState('50');
+  const [offerPubExpires, setOfferPubExpires] = useState('2026-06-30 截止');
+  const [offerPubCode, setOfferPubCode] = useState('');
+  const [offerPubSummary, setOfferPubSummary] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [reviewResult, setReviewResult] = useState<MarketListingReviewResult | null>(null);
   const [publishedSuccess, setPublishedSuccess] = useState(false);
@@ -839,7 +897,9 @@ export function PlazaMarketView({
         ? recruitPubSource
         : publishTab === 'product'
           ? crowdfundPubSource
-          : 'event';
+          : publishTab === 'offer'
+            ? 'offer'
+            : 'event';
 
   useEffect(() => {
     if (openRubricSignal && openRubricSignal > 0) {
@@ -848,16 +908,10 @@ export function PlazaMarketView({
   }, [openRubricSignal]);
 
   useEffect(() => {
-    if (openSubmitSignal && openSubmitSignal > 0) {
-      setPublishTab(SECTION_META[activeSection].defaultPublishTab);
-      if (isUnifiedServicesSection(activeSection) && serviceProviderFilter !== 'all') {
-        setSvcProviderType(serviceProviderFilter);
-      }
-      setReviewResult(null);
-      setPublishedSuccess(false);
-      setSubmitOpen(true);
+    if (openSubmitSignal && openSubmitSignal > 0 && onGoPublishInFeed) {
+      onGoPublishInFeed();
     }
-    // Only open when signal counter increments
+    // Redirect any legacy market submit signal to Feed composer mount drawer
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSubmitSignal]);
 
@@ -1048,6 +1102,18 @@ export function PlazaMarketView({
     [events, myMemberZoneIds],
   );
 
+  const visiblePoolOffers = useMemo(
+    () =>
+      offers.filter((offer) =>
+        canViewWithVisibility(
+          offer.sourceZoneId,
+          offer.visibility,
+          offer.issuerExpertId === 'human_me',
+        ),
+      ),
+    [offers, myMemberZoneIds],
+  );
+
   const filteredEvents = useMemo(() => {
     return visiblePoolEvents.filter((ev) => {
       if (!normalizedQuery) return true;
@@ -1080,6 +1146,7 @@ export function PlazaMarketView({
     postByExpertId,
     postByEventId,
     postByCommunityId,
+    postByOfferId,
   } = useMemo(() => {
     const byProject = new Map<string, CommunityPost>();
     const byAgent = new Map<string, CommunityPost>();
@@ -1087,6 +1154,7 @@ export function PlazaMarketView({
     const byExpert = new Map<string, CommunityPost>();
     const byEvent = new Map<string, CommunityPost>();
     const byCommunity = new Map<string, CommunityPost>();
+    const byOffer = new Map<string, CommunityPost>();
     for (const post of communityPosts) {
       if (post.linkedProjectId && !byProject.has(post.linkedProjectId)) {
         byProject.set(post.linkedProjectId, post);
@@ -1106,6 +1174,9 @@ export function PlazaMarketView({
       if (post.linkedCommunityId && !byCommunity.has(post.linkedCommunityId)) {
         byCommunity.set(post.linkedCommunityId, post);
       }
+      if (post.linkedOfferId && !byOffer.has(post.linkedOfferId)) {
+        byOffer.set(post.linkedOfferId, post);
+      }
     }
     return {
       postByProjectId: byProject,
@@ -1114,6 +1185,7 @@ export function PlazaMarketView({
       postByExpertId: byExpert,
       postByEventId: byEvent,
       postByCommunityId: byCommunity,
+      postByOfferId: byOffer,
     };
   }, [communityPosts]);
 
@@ -1338,6 +1410,121 @@ export function PlazaMarketView({
     return sortedEvents.filter((ev) => ev.format === eventFormatFilter);
   }, [eventFormatFilter, sortedEvents]);
 
+  // Unified Entity-Backed Offer Catalog (折扣 / 抵扣 / Token 积分 -> 必须绑定真实产品 / 项目 / 服务)
+  const offerBackingCandidatesByType = useMemo<
+    Record<OfferBackingType, OfferBackingCandidate[]>
+  >(
+    () => ({
+      product: products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        subtitle: p.tagline,
+        url: p.websiteUrl,
+      })),
+      project: projects.map((p) => ({
+        id: p.id,
+        name: p.title,
+        subtitle: `${p.publisher} · $${p.budgetUsd}`,
+      })),
+      service: unifiedServiceCatalog.map((s) => ({
+        id: s.entityId,
+        name: s.identity.name,
+        subtitle: `${s.identity.typeBadgeLabel} · ${s.identity.providerName}`,
+      })),
+    }),
+    [products, projects, unifiedServiceCatalog],
+  );
+
+  useEffect(() => {
+    const list = offerBackingCandidatesByType[offerPubBackingType] || [];
+    if (!list.some((item) => item.id === offerPubBackingId)) {
+      setOfferPubBackingId(list[0]?.id || '');
+    }
+  }, [offerBackingCandidatesByType, offerPubBackingType, offerPubBackingId]);
+
+  const unifiedOfferCatalog = useMemo(
+    () =>
+      buildUnifiedOfferCatalog({
+        offers: visiblePoolOffers,
+        zoneMap,
+        postByOfferId,
+        itemAiReviews,
+      }),
+    [visiblePoolOffers, zoneMap, postByOfferId, itemAiReviews],
+  );
+
+  const visibleOfferOfferings = useMemo(() => {
+    if (activeSection !== 'offer') return [];
+    return queryOfferOfferings(unifiedOfferCatalog, {
+      offerKind: offerKindFilter,
+      backingType: offerBackingFilter,
+      keyword: searchKeyword,
+      sortMode,
+    });
+  }, [
+    activeSection,
+    unifiedOfferCatalog,
+    offerKindFilter,
+    offerBackingFilter,
+    searchKeyword,
+    sortMode,
+  ]);
+
+  const offerFacetCounts = useMemo(() => {
+    if (activeSection !== 'offer') return null;
+    return computeOfferFacetCounts(unifiedOfferCatalog, {
+      offerKind: offerKindFilter,
+      backingType: offerBackingFilter,
+      keyword: searchKeyword,
+    });
+  }, [activeSection, unifiedOfferCatalog, offerKindFilter, offerBackingFilter, searchKeyword]);
+
+  const handleInspectOfferBacking = (offering: OfferOffering) => {
+    if (offering.backingType === 'product') {
+      const prod = productMap.get(offering.backingEntityId);
+      if (prod) {
+        setShowcaseTarget(buildShowcaseFromProductProject(prod));
+        return;
+      }
+      onChangeSection('crowdfund');
+      return;
+    }
+    if (offering.backingType === 'project') {
+      const proj = projectMap.get(offering.backingEntityId);
+      if (proj) {
+        setShowcaseTarget(buildShowcaseFromZoneProject(proj));
+        return;
+      }
+      onChangeSection('recruit');
+      return;
+    }
+    const ag = agentMap.get(offering.backingEntityId);
+    if (ag) {
+      setPreviewAgentSite(ag);
+      return;
+    }
+    const ex = expertMap.get(offering.backingEntityId);
+    if (ex) {
+      onInspectCreatorGroup({
+        creatorName: ex.name,
+        creatorRole: ex.title,
+        creatorTags: ex.creatorTags,
+        expertId: ex.id,
+      });
+      return;
+    }
+    const z = zoneMap.get(offering.backingEntityId);
+    if (z) {
+      onInspectCreatorGroup({
+        creatorName: z.name,
+        creatorRole: `主理人 ${z.principalName}`,
+        zoneId: z.id,
+      });
+      return;
+    }
+    onChangeSection('services');
+  };
+
   const openSubmitModal = (preset?: PublishModalTab | MarketListingReviewType) => {
     if (
       preset === 'service' ||
@@ -1359,7 +1546,7 @@ export function PlazaMarketView({
       }
     } else {
       setPublishTab(
-        preset === 'project' || preset === 'product' || preset === 'event'
+        preset === 'project' || preset === 'product' || preset === 'event' || preset === 'offer'
           ? preset
           : sectionMeta.defaultPublishTab,
       );
@@ -1597,6 +1784,24 @@ export function PlazaMarketView({
           agenda: [`满 ${threshold} 人自动成团生效`],
         };
       }
+    } else if (publishTab === 'offer') {
+      const candidates = offerBackingCandidatesByType[offerPubBackingType] || [];
+      const backing = candidates.find((c) => c.id === offerPubBackingId) || candidates[0];
+      titleForLog = offerPubTitle.trim() || '未命名优惠';
+      payload = {
+        offerKind: offerPubKind,
+        title: offerPubTitle.trim(),
+        benefitValue: offerPubBenefitValue.trim(),
+        conditionLabel: offerPubCondition.trim(),
+        totalQuota: Math.max(5, Number(offerPubQuota) || 50),
+        expiresAtLabel: offerPubExpires.trim(),
+        couponCode: offerPubCode.trim(),
+        backingType: offerPubBackingType,
+        backingEntityId: backing?.id || '',
+        backingEntityName: backing?.name || '',
+        backingUrl: backing?.url || '',
+        summary: offerPubSummary.trim(),
+      };
     } else {
       const agendaList = evAgenda
         .split(/\n|;|；/)
@@ -1827,6 +2032,30 @@ export function PlazaMarketView({
       }
       setCrowdfundSourceFilter('all');
       onChangeSection('crowdfund');
+    } else if (publishTab === 'offer') {
+      const candidates = offerBackingCandidatesByType[offerPubBackingType] || [];
+      const backing = candidates.find((c) => c.id === offerPubBackingId) || candidates[0];
+      if (backing && onPublishOffer) {
+        createdId = onPublishOffer({
+          title: offerPubTitle.trim(),
+          summary: offerPubSummary.trim(),
+          offerKind: offerPubKind,
+          benefitValue: offerPubBenefitValue.trim(),
+          conditionLabel: offerPubCondition.trim(),
+          couponCode: offerPubCode.trim() || undefined,
+          backingType: offerPubBackingType,
+          backingEntityId: backing.id,
+          backingEntityName: backing.name,
+          backingUrl: backing.url,
+          sourceZoneId: resolvedTargetZoneId,
+          totalQuota: Math.max(5, Number(offerPubQuota) || 50),
+          expiresAtLabel: offerPubExpires.trim(),
+          visibility: publishVisibility,
+        });
+      }
+      setOfferKindFilter('all');
+      setOfferBackingFilter('all');
+      onChangeSection('offer');
     } else {
       const agendaList = evAgenda
         .split(/\n|;|；/)
@@ -1858,7 +2087,7 @@ export function PlazaMarketView({
 
   // Eligible existing 交流 posts for 1-click quick publishing into 招募 / 众筹 / 活动
   const quickImportPosts = useMemo(() => {
-    if (publishTab === 'service') return [];
+    if (publishTab === 'service' || publishTab === 'offer') return [];
     const publicNonSupplyPosts = communityPosts.filter(
       (p) => p.type !== 'agn_recommend' && (p.type !== 'service_promo' || Boolean(p.linkedCommunityId)),
     );
@@ -2233,6 +2462,10 @@ export function PlazaMarketView({
       setEvTitle('');
       setEvSummary('');
       setEvAgenda('');
+      setOfferPubTitle('');
+      setOfferPubBenefitValue('');
+      setOfferPubCode('');
+      setOfferPubSummary('');
     }
     setSelectedSourcePostId(null);
     setSubmitOpen(false);
@@ -2251,77 +2484,299 @@ export function PlazaMarketView({
           embeddedInThreeColumn ? 'w-full space-y-5' : 'w-full py-4 space-y-5'
         }
       >
-        {/* Unified Single-Row Topbar: Sort Tabs (Left) + Inline Search & AI Match (Right) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200/75">
-            <div
-              className="flex items-center gap-5 overflow-x-auto min-w-0 clean-scroll"
-              role="tablist"
-              aria-label="排序方式"
-            >
-              {MARKET_SORT_OPTIONS.map((opt) => {
-                const active = sortMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setSortMode(opt.id)}
-                    title={opt.hint}
-                    className={`pb-2.5 pt-1 text-[13px] whitespace-nowrap shrink-0 cursor-pointer border-b-2 -mb-px transition-colors ${
-                      active
-                        ? 'border-slate-900 text-slate-950 font-semibold'
-                        : 'border-transparent text-slate-500 hover:text-slate-900 font-normal'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+        {/* Top Search + AI Match Bar → Primary Business Category Tabs → Quiet Secondary Sort/Utility Row */}
+        <section className="space-y-3.5">
+          {/* Layer 1: Clean Rounded Search & AI Match Bar */}
+          <form
+            onSubmit={handleAiMatch}
+            className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] focus-within:border-slate-300 focus-within:shadow-[0_4px_16px_-6px_rgba(15,23,42,0.1)] transition-all px-4 py-2.5 space-y-2"
+          >
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+                placeholder={sectionMeta.searchPlaceholder}
+                className="flex-1 min-w-0 bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              />
+              {searchKeyword && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchKeyword('');
+                    setMatchResult(null);
+                  }}
+                  aria-label="清空搜索"
+                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0 mb-1.5">
-              {/* AI-Native Service Major Category Dropdown (全部大类 / Agents / FDE / 社区); custom categories are searched via keyword */}
-              {isServicesView && activeServiceFacetCounts && (
-                <select
-                  aria-label="服务大类筛选"
-                  value={serviceProviderFilter}
-                  onChange={(e) =>
-                    setServiceProviderFilter(e.target.value as 'all' | ServiceProviderType)
-                  }
-                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-slate-400 focus:outline-none cursor-pointer"
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="flex items-center gap-3 text-xs text-slate-500 min-w-0">
+                <button
+                  type="submit"
+                  disabled={!searchKeyword.trim() || matching}
+                  className="inline-flex items-center gap-1.5 text-slate-700 hover:text-slate-950 disabled:opacity-45 font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                  title="输入需求后点击，由 AI 跨市场撮合最优供给"
                 >
-                  {UNIFIED_PROVIDER_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}（{activeServiceFacetCounts.providerTypeCounts[opt.id] ?? 0}）
-                    </option>
-                  ))}
-                </select>
-              )}
+                  {matching ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                  )}
+                  <span>AI 撮合</span>
+                  <span className="text-[10px] font-mono font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                    ai
+                  </span>
+                </button>
+                <span className="h-3 w-px bg-slate-200 shrink-0 hidden sm:inline-block" aria-hidden="true" />
+                <span className="text-[11px] text-slate-400 hidden sm:inline truncate">
+                  市场由动态挂载与自建站经 @市场准入评审官 自动沉淀
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!searchKeyword.trim() || matching}
+                aria-label="搜索或发起 AI 撮合"
+                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-600 disabled:opacity-45 inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+              >
+                <Search className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </form>
+
+          {/* Layer 2: Primary Horizontal Category Tabs (最顶部核心分类切换) */}
+          <div className="border-b border-slate-200/75">
+            <div
+              className="flex items-center gap-6 overflow-x-auto min-w-0 clean-scroll"
+              role="tablist"
+              aria-label="业务分类切换"
+            >
+              {isServicesView &&
+                activeServiceFacetCounts &&
+                UNIFIED_PROVIDER_TYPE_OPTIONS.map((opt) => {
+                  const active = serviceProviderFilter === opt.id;
+                  const count = activeServiceFacetCounts.providerTypeCounts[opt.id] ?? 0;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() =>
+                        setServiceProviderFilter(opt.id as 'all' | ServiceProviderType)
+                      }
+                      className={`relative pb-2.5 pt-1 text-[14px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? 'text-slate-950 font-bold'
+                          : 'text-slate-500 hover:text-slate-900 font-normal'
+                      }`}
+                    >
+                      <span>{opt.id === 'all' ? '全部服务' : opt.label}</span>
+                      <span className="ml-1 font-mono tabular-nums text-[11px] font-normal text-slate-400">
+                        {count}
+                      </span>
+                      {active && (
+                        <span className="absolute left-0 right-0 bottom-0 h-[2.5px] rounded-full bg-slate-950" />
+                      )}
+                    </button>
+                  );
+                })}
+
+              {activeSection === 'recruit' &&
+                recruitFacetCounts &&
+                RECRUIT_SOURCE_OPTIONS.map((opt) => {
+                  const active = recruitSourceFilter === opt.id;
+                  const count = recruitFacetCounts.sourceCounts[opt.id] ?? 0;
+                  const tabLabel =
+                    opt.id === 'all'
+                      ? '全部招募'
+                      : opt.id === 'project'
+                        ? '项目招募'
+                        : opt.id === 'product'
+                          ? '产品招募'
+                          : '社区招募';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() =>
+                        setRecruitSourceFilter(opt.id as 'all' | RecruitSourceType)
+                      }
+                      className={`relative pb-2.5 pt-1 text-[14px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? 'text-slate-950 font-bold'
+                          : 'text-slate-500 hover:text-slate-900 font-normal'
+                      }`}
+                    >
+                      <span>{tabLabel}</span>
+                      <span className="ml-1 font-mono tabular-nums text-[11px] font-normal text-slate-400">
+                        {count}
+                      </span>
+                      {active && (
+                        <span className="absolute left-0 right-0 bottom-0 h-[2.5px] rounded-full bg-slate-950" />
+                      )}
+                    </button>
+                  );
+                })}
+
+              {activeSection === 'crowdfund' &&
+                crowdfundFacetCounts &&
+                CROWDFUND_SOURCE_OPTIONS.map((opt) => {
+                  const active = crowdfundSourceFilter === opt.id;
+                  const count = crowdfundFacetCounts.sourceCounts[opt.id] ?? 0;
+                  const tabLabel =
+                    opt.id === 'all'
+                      ? '全部众筹'
+                      : opt.id === 'product'
+                        ? '产品众筹'
+                        : '活动成团';
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() =>
+                        setCrowdfundSourceFilter(opt.id as 'all' | CrowdfundSourceType)
+                      }
+                      className={`relative pb-2.5 pt-1 text-[14px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? 'text-slate-950 font-bold'
+                          : 'text-slate-500 hover:text-slate-900 font-normal'
+                      }`}
+                    >
+                      <span>{tabLabel}</span>
+                      <span className="ml-1 font-mono tabular-nums text-[11px] font-normal text-slate-400">
+                        {count}
+                      </span>
+                      {active && (
+                        <span className="absolute left-0 right-0 bottom-0 h-[2.5px] rounded-full bg-slate-950" />
+                      )}
+                    </button>
+                  );
+                })}
+
+              {activeSection === 'event' &&
+                (
+                  [
+                    { id: 'all', label: '全部活动', count: sortedEvents.length },
+                    {
+                      id: 'online_live',
+                      label: '线上直播',
+                      count: sortedEvents.filter((ev) => ev.format === 'online_live').length,
+                    },
+                    {
+                      id: 'offline_meetup',
+                      label: '线下交流',
+                      count: sortedEvents.filter((ev) => ev.format === 'offline_meetup').length,
+                    },
+                    {
+                      id: 'workshop_training',
+                      label: '实战工作坊',
+                      count: sortedEvents.filter((ev) => ev.format === 'workshop_training').length,
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = eventFormatFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() =>
+                        setEventFormatFilter(opt.id as 'all' | CommunityEventFormat)
+                      }
+                      className={`relative pb-2.5 pt-1 text-[14px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? 'text-slate-950 font-bold'
+                          : 'text-slate-500 hover:text-slate-900 font-normal'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="ml-1 font-mono tabular-nums text-[11px] font-normal text-slate-400">
+                        {opt.count}
+                      </span>
+                      {active && (
+                        <span className="absolute left-0 right-0 bottom-0 h-[2.5px] rounded-full bg-slate-950" />
+                      )}
+                    </button>
+                  );
+                })}
+
+              {activeSection === 'offer' &&
+                offerFacetCounts &&
+                OFFER_KIND_OPTIONS.map((opt) => {
+                  const active = offerKindFilter === opt.id;
+                  const count = offerFacetCounts.kindCounts[opt.id] ?? 0;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setOfferKindFilter(opt.id as 'all' | MarketOfferKind)}
+                      className={`relative pb-2.5 pt-1 text-[14px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? 'text-slate-950 font-bold'
+                          : 'text-slate-500 hover:text-slate-900 font-normal'
+                      }`}
+                    >
+                      <span>{opt.id === 'all' ? '全部优惠' : opt.label}</span>
+                      <span className="ml-1 font-mono tabular-nums text-[11px] font-normal text-slate-400">
+                        {count}
+                      </span>
+                      {active && (
+                        <span className="absolute left-0 right-0 bottom-0 h-[2.5px] rounded-full bg-slate-950" />
+                      )}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+
+          {/* Layer 3: Subordinate Secondary Sort & Auxiliary Controls (二级弱化栏) */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11.5px] text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+              <div className="flex items-center gap-2.5" role="group" aria-label="排序方式">
+                <span className="text-slate-400 shrink-0">排序</span>
+                {MARKET_SORT_OPTIONS.map((opt) => {
+                  const active = sortMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSortMode(opt.id)}
+                      title={opt.hint}
+                      className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        active
+                          ? 'text-slate-800 font-semibold'
+                          : 'text-slate-400 hover:text-slate-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               {activeSection === 'recruit' && recruitFacetCounts && (
                 <>
-                  <select
-                    aria-label="招募发起主体筛选"
-                    value={recruitSourceFilter}
-                    onChange={(e) =>
-                      setRecruitSourceFilter(e.target.value as 'all' | RecruitSourceType)
-                    }
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-slate-400 focus:outline-none cursor-pointer"
-                  >
-                    {RECRUIT_SOURCE_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}（{recruitFacetCounts.sourceCounts[opt.id] ?? 0}）
-                      </option>
-                    ))}
-                  </select>
+                  <span className="h-3 w-px bg-slate-200 shrink-0" aria-hidden="true" />
                   <select
                     aria-label="招募对象筛选"
                     value={recruitTargetFilter}
                     onChange={(e) =>
                       setRecruitTargetFilter(e.target.value as 'all' | RecruitTargetAudience)
                     }
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-slate-400 focus:outline-none cursor-pointer"
+                    className="h-6 rounded-md border border-slate-200/80 bg-transparent px-1.5 text-[11.5px] text-slate-600 hover:border-slate-300 focus:outline-none cursor-pointer"
                   >
                     {RECRUIT_TARGET_OPTIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -2331,84 +2786,71 @@ export function PlazaMarketView({
                   </select>
                 </>
               )}
-              {activeSection === 'crowdfund' && crowdfundFacetCounts && (
-                <select
-                  aria-label="众筹标的筛选"
-                  value={crowdfundSourceFilter}
-                  onChange={(e) =>
-                    setCrowdfundSourceFilter(e.target.value as 'all' | CrowdfundSourceType)
-                  }
-                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-slate-400 focus:outline-none cursor-pointer"
-                >
-                  {CROWDFUND_SOURCE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}（{crowdfundFacetCounts.sourceCounts[opt.id] ?? 0}）
-                    </option>
-                  ))}
-                </select>
-              )}
-              {activeSection === 'event' && (
-                <select
-                  aria-label="活动形式筛选"
-                  value={eventFormatFilter}
-                  onChange={(e) =>
-                    setEventFormatFilter(e.target.value as 'all' | CommunityEventFormat)
-                  }
-                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-slate-300 focus:border-slate-400 focus:outline-none cursor-pointer"
-                >
-                  <option value="all">全部形式（{sortedEvents.length}）</option>
-                  <option value="online_live">
-                    线上直播（{sortedEvents.filter((ev) => ev.format === 'online_live').length}）
-                  </option>
-                  <option value="offline_meetup">
-                    线下交流（{sortedEvents.filter((ev) => ev.format === 'offline_meetup').length}）
-                  </option>
-                  <option value="workshop_training">
-                    实战工作坊（
-                    {sortedEvents.filter((ev) => ev.format === 'workshop_training').length}）
-                  </option>
-                </select>
+
+              {activeSection === 'offer' && offerFacetCounts && (
+                <>
+                  <span className="h-3 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+                  <select
+                    aria-label="关联支撑标的筛选"
+                    value={offerBackingFilter}
+                    onChange={(e) =>
+                      setOfferBackingFilter(e.target.value as 'all' | OfferBackingType)
+                    }
+                    className="h-6 rounded-md border border-slate-200/80 bg-transparent px-1.5 text-[11.5px] text-slate-600 hover:border-slate-300 focus:outline-none cursor-pointer"
+                  >
+                    {OFFER_BACKING_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}（{offerFacetCounts.backingCounts[opt.id] ?? 0}）
+                      </option>
+                    ))}
+                  </select>
+                </>
               )}
 
-              {activeSection !== 'event' && (
-                <button
-                  type="button"
-                  onClick={() => setOnlyWithSite((prev) => !prev)}
-                  title="仅看已配置 Site 主页的条目"
-                  className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                    onlyWithSite
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-950'
-                  }`}
-                >
-                  <Globe className="w-3.5 h-3.5 shrink-0" />
-                  <span>带站点</span>
-                </button>
-              )}
-              <div className="relative w-44 sm:w-56 focus-within:w-64 transition-[width] duration-150">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchKeyword}
-                  onChange={(e) => setSearchKeyword(e.target.value)}
-                  placeholder={sectionMeta.searchPlaceholder}
-                  className="w-full h-8 rounded-lg border border-slate-200 bg-white pl-8 pr-7 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
-                />
-                {searchKeyword && (
+              {activeSection !== 'event' && activeSection !== 'offer' && (
+                <>
+                  <span className="h-3 w-px bg-slate-200 shrink-0" aria-hidden="true" />
                   <button
                     type="button"
-                    onClick={() => {
-                      setSearchKeyword('');
-                      setMatchResult(null);
-                    }}
-                    aria-label="清空搜索"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    onClick={() => setOnlyWithSite((prev) => !prev)}
+                    title="仅看已配置 Site 主页的条目"
+                    className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      onlyWithSite
+                        ? 'text-blue-700 font-semibold'
+                        : 'text-slate-400 hover:text-slate-700'
+                    }`}
                   >
-                    <X className="w-3 h-3" />
+                    <Globe className="w-3 h-3 shrink-0" />
+                    <span>仅看带站点</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            {(onGoPublishInFeed || onOpenMySite) && (
+              <div className="flex items-center gap-3 shrink-0">
+                {onGoPublishInFeed && (
+                  <button
+                    type="button"
+                    onClick={onGoPublishInFeed}
+                    className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-blue-700 whitespace-nowrap cursor-pointer transition-colors"
+                  >
+                    <span>去动态挂载发布</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                )}
+                {onOpenMySite && (
+                  <button
+                    type="button"
+                    onClick={onOpenMySite}
+                    className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-900 whitespace-nowrap cursor-pointer transition-colors"
+                  >
+                    <span>我的 Site</span>
+                    <ArrowUpRight className="w-3 h-3" />
                   </button>
                 )}
               </div>
-            </div>
+            )}
           </div>
 
           {/* AI Match Result Panel */}
@@ -2658,13 +3100,26 @@ export function PlazaMarketView({
                   <p className="text-xs text-slate-500">
                     {onlyWithSite ? '暂无匹配且已配置 Site 的招募' : '暂无匹配的招募'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => openSubmitModal('project')}
-                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
-                  >
-                    发布招募 →
-                  </button>
+                  <div className="flex items-center justify-center gap-4 text-xs">
+                    {onGoPublishInFeed && (
+                      <button
+                        type="button"
+                        onClick={onGoPublishInFeed}
+                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        去动态挂载招募 →
+                      </button>
+                    )}
+                    {onOpenMySite && (
+                      <button
+                        type="button"
+                        onClick={onOpenMySite}
+                        className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
+                      >
+                        在我的 Site 配置 →
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -2861,18 +3316,31 @@ export function PlazaMarketView({
                   <p className="text-xs text-slate-500">
                     {onlyWithSite
                       ? '暂无配置 Site 主页的匹配服务'
-                      : '暂无匹配的服务，可切换大类、调整关键词或直接发布'}
+                      : '暂无匹配的服务，可切换大类或前往动态 / Site 挂载服务'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => openSubmitModal('service')}
-                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
-                  >
-                    发布服务 →
-                  </button>
+                  <div className="flex items-center justify-center gap-4 text-xs">
+                    {onGoPublishInFeed && (
+                      <button
+                        type="button"
+                        onClick={onGoPublishInFeed}
+                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        去动态挂载服务 →
+                      </button>
+                    )}
+                    {onOpenMySite && (
+                      <button
+                        type="button"
+                        onClick={onOpenMySite}
+                        className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
+                      >
+                        前往我的 Site 上架 →
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {visibleServiceOfferings.map((offering: ServiceOffering) => {
                     const handleInspectPrimary = () => {
                       if (offering.source.type === 'agent') {
@@ -3043,16 +3511,29 @@ export function PlazaMarketView({
               {visibleCrowdfundOfferings.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
                   <p className="text-xs text-slate-500">暂无匹配的产品众筹或成团活动</p>
-                  <button
-                    type="button"
-                    onClick={() => openSubmitModal('product')}
-                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
-                  >
-                    发起众筹 →
-                  </button>
+                  <div className="flex items-center justify-center gap-4 text-xs">
+                    {onGoPublishInFeed && (
+                      <button
+                        type="button"
+                        onClick={onGoPublishInFeed}
+                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        去动态挂载众筹活动 →
+                      </button>
+                    )}
+                    {onOpenMySite && (
+                      <button
+                        type="button"
+                        onClick={onOpenMySite}
+                        className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
+                      >
+                        前往我的 Site 配置 →
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {visibleCrowdfundOfferings.map((offering: CrowdfundOffering) => {
                     const sourceZone = offering.sourceZoneId
                       ? zoneMap.get(offering.sourceZoneId)
@@ -3223,13 +3704,26 @@ export function PlazaMarketView({
               {visibleEvents.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
                   <p className="text-xs text-slate-500">暂无匹配的活动</p>
-                  <button
-                    type="button"
-                    onClick={() => openSubmitModal('event')}
-                    className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
-                  >
-                    发布新活动 →
-                  </button>
+                  <div className="flex items-center justify-center gap-4 text-xs">
+                    {onGoPublishInFeed && (
+                      <button
+                        type="button"
+                        onClick={onGoPublishInFeed}
+                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        去动态挂载活动 →
+                      </button>
+                    )}
+                    {onOpenMySite && (
+                      <button
+                        type="button"
+                        onClick={onOpenMySite}
+                        className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
+                      >
+                        前往我的 Site 配置 →
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -3262,163 +3756,168 @@ export function PlazaMarketView({
                       summary: ev.summary,
                     };
                     return (
-                      <article
+                      <EventOfferingCard
                         key={ev.id}
-                        className="rounded-xl border border-slate-200/90 bg-white p-4 hover:border-slate-300 transition-colors space-y-2.5"
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
-                              <span className="font-semibold text-slate-800">
-                                {EVENT_FORMAT_LABELS[ev.format]}
+                        event={ev}
+                        aiEval={aiEval}
+                        publisher={publisher}
+                        sourceZoneName={sourceZone?.name}
+                        visibility={vis}
+                        linkedPost={linkedPost}
+                        onInspectHost={() =>
+                          onInspectCreatorGroup({
+                            creatorName: publisher.name,
+                            creatorRole: publisher.role,
+                            expertId: publisher.expertId,
+                            zoneId: sourceZone?.id,
+                          })
+                        }
+                        onToggleLike={() => onInteractMarketPost('like', target)}
+                        onToggleBookmark={() => onInteractMarketPost('bookmark', target)}
+                        onSubmitComment={(content, rating) =>
+                          onInteractMarketPost('comment', target, { content, rating })
+                        }
+                        onJumpToPost={onJumpToPost}
+                        visibilityUpgradeAction={
+                          isMine && vis !== 'public' && onUpdateOpportunityVisibility ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateOpportunityVisibility('event', ev.id, 'public')
+                              }
+                              className="text-[11px] font-semibold text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                            >
+                              转为全网公开
+                            </button>
+                          ) : undefined
+                        }
+                        primaryAction={
+                          requiresJoinFirst && sourceZone ? (
+                            <button
+                              type="button"
+                              onClick={() => openCommunityAction(sourceZone, 'apply')}
+                              className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-indigo-700 hover:bg-indigo-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <KeyRound className="w-3.5 h-3.5" />
+                              <span>先加入「{sourceZone.name}」</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isFull}
+                              onClick={() => onToggleRegisterEvent(ev.id)}
+                              className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-40 ${
+                                ev.registeredByMe
+                                  ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                              }`}
+                            >
+                              <UserCheck className="w-3.5 h-3.5" />
+                              <span>
+                                {ev.registeredByMe
+                                  ? '已报名'
+                                  : isFull
+                                    ? '名额已满'
+                                    : '立即报名'}
                               </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-1">
-                                <CalendarDays className="w-3 h-3 text-slate-400" />
-                                <span>{ev.startTimeLabel}</span>
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3 h-3 text-slate-400" />
-                                <span>{ev.location}</span>
-                              </span>
-                              {ev.crowdfundThreshold && ev.crowdfundThreshold >= 2 && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span
-                                    className={`font-semibold ${
-                                      ev.registeredCount >= ev.crowdfundThreshold
-                                        ? 'text-emerald-700'
-                                        : 'text-amber-700'
-                                    }`}
-                                  >
-                                    {ev.registeredCount >= ev.crowdfundThreshold
-                                      ? `满 ${ev.crowdfundThreshold} 人已生效`
-                                      : `满 ${ev.crowdfundThreshold} 人生效（差 ${
-                                          ev.crowdfundThreshold - ev.registeredCount
-                                        } 人）`}
-                                  </span>
-                                </>
-                              )}
-                              {vis === 'community_only' && sourceZone && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
-                                    <Lock className="w-3 h-3 shrink-0" />
-                                    <span>仅「{sourceZone.name}」可见</span>
-                                  </span>
-                                </>
-                              )}
-                              {vis === 'public_preview_members_only' && sourceZone && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className="inline-flex items-center gap-1 font-semibold text-indigo-700">
-                                    <KeyRound className="w-3 h-3 shrink-0" />
-                                    <span>仅「{sourceZone.name}」成员可报名</span>
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            <h3 className="text-[15px] font-bold text-slate-950 leading-snug">
-                              {ev.title}
-                            </h3>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <div className="font-mono tabular-nums text-base font-bold text-slate-950 leading-tight">
-                              {ev.isFree ? '免费' : `¥${ev.priceCny}`}
-                            </div>
-                            <div className="font-mono tabular-nums text-[11px] text-slate-400 mt-0.5">
-                              已报 {ev.registeredCount}/{ev.capacity}
-                            </div>
-                          </div>
-                        </div>
-
-                        <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
-                          {ev.summary}
-                        </p>
-
-                        {ev.agenda.length > 0 && (
-                          <div className="text-[11px] text-slate-500 truncate pt-1 border-t border-slate-100">
-                            <span className="font-semibold text-slate-700 mr-1.5">议程</span>
-                            {ev.agenda.slice(0, 3).join(' · ')}
-                          </div>
-                        )}
-
-                        <MarketCardByline
-                          label="主办方"
-                          publisher={publisher}
-                          communityName={sourceZone?.name}
-                          linkedPost={linkedPost}
-                          onInspectPublisher={() =>
-                            onInspectCreatorGroup({
-                              creatorName: publisher.name,
-                              creatorRole: publisher.role,
-                              expertId: publisher.expertId,
-                              zoneId: sourceZone?.id,
-                            })
-                          }
-                          onJumpToPost={onJumpToPost}
-                          extraSlot={
-                            isMine && vis !== 'public' && onUpdateOpportunityVisibility ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onUpdateOpportunityVisibility('event', ev.id, 'public')
-                                }
-                                className="text-[11px] font-semibold text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
-                              >
-                                转为全网公开
-                              </button>
-                            ) : undefined
-                          }
-                        />
-
-                        <MarketCardSocialFooter
-                          aiEval={aiEval}
-                          linkedPost={linkedPost}
-                          onToggleLike={() => onInteractMarketPost('like', target)}
-                          onToggleBookmark={() => onInteractMarketPost('bookmark', target)}
-                          onSubmitComment={(content, rating) =>
-                            onInteractMarketPost('comment', target, { content, rating })
-                          }
-                          onJumpToPost={onJumpToPost}
-                          primaryAction={
-                            requiresJoinFirst && sourceZone ? (
-                              <button
-                                type="button"
-                                onClick={() => openCommunityAction(sourceZone, 'apply')}
-                                className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-indigo-700 hover:bg-indigo-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
-                              >
-                                <KeyRound className="w-3.5 h-3.5" />
-                                <span>先加入「{sourceZone.name}」</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isFull}
-                                onClick={() => onToggleRegisterEvent(ev.id)}
-                                className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-40 ${
-                                  ev.registeredByMe
-                                    ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                                    : 'bg-slate-900 hover:bg-slate-800 text-white'
-                                }`}
-                              >
-                                <UserCheck className="w-3.5 h-3.5" />
-                                <span>
-                                  {ev.registeredByMe
-                                    ? '已报名'
-                                    : isFull
-                                      ? '名额已满'
-                                      : '立即报名'}
-                                </span>
-                              </button>
-                            )
-                          }
-                        />
-                      </article>
+                            </button>
+                          )
+                        }
+                      />
                     );
                   })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Section 5: 市场 · 优惠（折扣 / 抵扣 / Token 积分，强绑定产品/项目/服务） */}
+          {activeSection === 'offer' && (
+            <div className="space-y-2.5">
+              {visibleOfferOfferings.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center space-y-2">
+                  <p className="text-sm font-medium text-slate-700">暂无匹配的优惠权益</p>
+                  <p className="text-xs text-slate-500">
+                    每条优惠须绑定真实产品、项目或服务；请前往「动态」挂载发布或在「我的 Site」配置上架。
+                  </p>
+                  <div className="pt-1 flex items-center justify-center gap-4 text-xs">
+                    {onGoPublishInFeed && (
+                      <button
+                        type="button"
+                        onClick={onGoPublishInFeed}
+                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        去动态挂载优惠 →
+                      </button>
+                    )}
+                    {onOpenMySite && (
+                      <button
+                        type="button"
+                        onClick={onOpenMySite}
+                        className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
+                      >
+                        前往我的 Site 配置 →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                  {visibleOfferOfferings.map((offering) => (
+                    <OfferOfferingCard
+                      key={offering.id}
+                      offering={offering}
+                      onInspectBacking={() => handleInspectOfferBacking(offering)}
+                      onToggleLike={() => onInteractMarketPost('like', offering.interactionTarget)}
+                      onToggleBookmark={() =>
+                        onInteractMarketPost('bookmark', offering.interactionTarget)
+                      }
+                      onSubmitComment={(content, rating) =>
+                        onInteractMarketPost('comment', offering.interactionTarget, {
+                          content,
+                          rating,
+                        })
+                      }
+                      onJumpToPost={onJumpToPost}
+                      primaryAction={
+                        <div className="inline-flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleInspectOfferBacking(offering)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-950 whitespace-nowrap cursor-pointer transition-colors"
+                          >
+                            <span>{offering.backingActionLabel}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={offering.claimedByMe || offering.isSoldOut}
+                            onClick={() => onClaimOffer?.(offering.entityId)}
+                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:cursor-default ${
+                              offering.claimedByMe
+                                ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : offering.isSoldOut
+                                  ? 'bg-slate-100 text-slate-400'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                            }`}
+                          >
+                            {offering.claimedByMe ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>已领取</span>
+                              </>
+                            ) : offering.isSoldOut ? (
+                              <span>已领完</span>
+                            ) : (
+                              <>
+                                <Tag className="w-3.5 h-3.5" />
+                                <span>领取优惠</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      }
+                    />
+                  ))}
                 </div>
               )}
             </div>
@@ -3426,16 +3925,16 @@ export function PlazaMarketView({
         </section>
       </div>
 
-      {/* Modal 1: Autonomous AI Gatekeeper Submission & Live Verdict */}
+      {/* Modal 1 disabled: Market is a pure directory fed by Feed mounts & Indie Sites */}
       <ModalShell
-        open={submitOpen}
+        open={false}
         title="发布到市场 · AI 自动评审"
-        subtitle="发布服务、招募、众筹或活动，经 @市场准入评审官 评分（≥ 75 分自动上架，配置 Site 主页优先展示）。"
+        subtitle="发布服务、招募、众筹、活动或优惠，经 @市场准入评审官 评分（≥ 75 分自动上架，配置 Site 主页优先展示）。"
         onClose={resetFormAndClose}
         maxWidthClass="max-w-xl"
       >
           <form onSubmit={handleSubmitForAiReview} className="space-y-4">
-            {/* 4-Tab Unified Market Publish Switcher */}
+            {/* 5-Tab Unified Market Publish Switcher */}
             <div className="border-b border-slate-200 pb-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
@@ -3444,6 +3943,7 @@ export function PlazaMarketView({
                     { id: 'project', label: '招募' },
                     { id: 'product', label: '众筹' },
                     { id: 'event', label: '活动' },
+                    { id: 'offer', label: '优惠' },
                   ] as { id: PublishModalTab; label: string }[]
                 ).map((tab) => {
                   const active = publishTab === tab.id;
@@ -3473,7 +3973,8 @@ export function PlazaMarketView({
             {/* Unified Visibility Scope Picker for Opportunity listings */}
             {((publishTab === 'project' && recruitPubSource !== 'community') ||
               publishTab === 'product' ||
-              publishTab === 'event') && (
+              publishTab === 'event' ||
+              publishTab === 'offer') && (
               <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-800">可见范围与归属社区</span>
@@ -3864,6 +4365,32 @@ export function PlazaMarketView({
               </div>
             )}
 
+            {publishTab === 'offer' && (
+              <UnifiedOfferPublishForm
+                backingType={offerPubBackingType}
+                onChangeBackingType={setOfferPubBackingType}
+                backingEntityId={offerPubBackingId}
+                onChangeBackingEntityId={setOfferPubBackingId}
+                candidatesByType={offerBackingCandidatesByType}
+                offerKind={offerPubKind}
+                onChangeOfferKind={setOfferPubKind}
+                title={offerPubTitle}
+                onChangeTitle={setOfferPubTitle}
+                benefitValue={offerPubBenefitValue}
+                onChangeBenefitValue={setOfferPubBenefitValue}
+                conditionLabel={offerPubCondition}
+                onChangeConditionLabel={setOfferPubCondition}
+                totalQuota={offerPubQuota}
+                onChangeTotalQuota={setOfferPubQuota}
+                expiresAtLabel={offerPubExpires}
+                onChangeExpiresAtLabel={setOfferPubExpires}
+                couponCode={offerPubCode}
+                onChangeCouponCode={setOfferPubCode}
+                summary={offerPubSummary}
+                onChangeSummary={setOfferPubSummary}
+              />
+            )}
+
 
             {/* Live AI Agent Gatekeeper Verdict Report */}
             {reviewResult && (
@@ -4000,9 +4527,11 @@ export function PlazaMarketView({
                       ? '重点核验产品可用性、众筹支持目标、预计交付节点与早鸟内测回报机制，确保支持者权益清晰透明。'
                       : activeSection === 'event'
                         ? '重点核验活动时间、地点、议程深度与主办方背景，按领域推荐高价值直播、交流与实战工作坊。'
-                        : activeSection === 'agents'
-                          ? '重点核验 Agent 的业务服务类目、运行底座、能力边界与历史验收单数，确保任务输入输出清晰可验收。'
-                          : '重点核验专家（AIBuilder / OPC / FDE）的业务服务方向、实战履历、专长领域与当前可承接档期。'}
+                        : activeSection === 'offer'
+                          ? '强制核验每条折扣、抵扣或 Token 积分是否绑定真实已上架的产品、项目或服务，拒绝无实体支撑的纯引流广告券。'
+                          : activeSection === 'agents'
+                            ? '重点核验 Agent 的业务服务类目、运行底座、能力边界与历史验收单数，确保任务输入输出清晰可验收。'
+                            : '重点核验专家（AIBuilder / OPC / FDE）的业务服务方向、实战履历、专长领域与当前可承接档期。'}
               </p>
             </div>
 

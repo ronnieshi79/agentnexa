@@ -18,6 +18,7 @@ import type {
   EntitySiteMode,
   EntitySiteTheme,
   EntitySiteVersion,
+  SiteMountedOfferingRef,
 } from '../../types/agentnexus';
 import {
   ENTITY_SITE_KIND_LABELS,
@@ -30,6 +31,11 @@ import {
   sanitizeSiteSlug,
 } from '../../utils/entitySite';
 import type { EntitySiteConfigSeed } from './EntitySiteConfigModal';
+import {
+  SiteStorefrontPanel,
+  type SiteStorefrontCatalog,
+  type SiteStorefrontHandlers,
+} from './SiteStorefrontPanel';
 
 export interface EmbeddedSiteWorkspaceProps {
   seed: EntitySiteConfigSeed;
@@ -37,6 +43,21 @@ export interface EmbeddedSiteWorkspaceProps {
   canEdit: boolean;
   onSave?: (config: Omit<EntitySiteConfig, 'updatedAt'> & { versionNote?: string }) => void;
   onRestoreVersion?: (entityKey: string, versionId: string) => void;
+  /** Optional Indie Site storefront catalog + handlers for live mounted products/services/offers/events */
+  storefront?: {
+    catalog: SiteStorefrontCatalog;
+    handlers?: SiteStorefrontHandlers;
+    onToggleMount?: (
+      entityKey: string,
+      ref: SiteMountedOfferingRef,
+      mode?: 'toggle' | 'add',
+      fallbackMeta?: {
+        entityKind: EntitySiteConfig['entityKind'];
+        entityId: string;
+        ownerName: string;
+      },
+    ) => void;
+  };
   /** Viewport height class for the embedded iframe canvas */
   frameHeightClass?: string;
 }
@@ -49,6 +70,7 @@ export function EmbeddedSiteWorkspace({
   canEdit,
   onSave,
   onRestoreVersion,
+  storefront,
   frameHeightClass = 'h-[480px]',
 }: EmbeddedSiteWorkspaceProps) {
   const entityKey = buildEntitySiteKey(seed.entityKind, seed.entityId);
@@ -659,7 +681,7 @@ export function EmbeddedSiteWorkspace({
         </div>
       )}
 
-      {/* Embedded Live Web Page Frame */}
+      {/* Embedded Live Web Page Frame + Indie Site Storefront */}
       <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
         <iframe
           title={`${seed.title} 内嵌站点`}
@@ -668,6 +690,37 @@ export function EmbeddedSiteWorkspace({
           referrerPolicy="no-referrer"
           className={`w-full ${frameHeightClass} bg-white border-0 block`}
         />
+        {storefront && (
+          <SiteStorefrontPanel
+            site={
+              site || {
+                entityKey,
+                entityKind: seed.entityKind,
+                entityId: seed.entityId,
+                slug: sanitizeSiteSlug(seed.defaultSlug, seed.entityKind),
+                mode: 'standard',
+                published: true,
+                showNativeTrustBar: true,
+                vibeTheme: 'editorial',
+                updatedAt: '未配置',
+                mountedOfferings: [],
+              }
+            }
+            catalog={storefront.catalog}
+            handlers={storefront.handlers}
+            canManage={canEdit && Boolean(storefront.onToggleMount)}
+            onToggleMount={
+              storefront.onToggleMount
+                ? (ref) =>
+                    storefront.onToggleMount?.(entityKey, ref, 'toggle', {
+                      entityKind: seed.entityKind,
+                      entityId: seed.entityId,
+                      ownerName: seed.title,
+                    })
+                : undefined
+            }
+          />
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   AccountAuthModal,
   AccountProfileModal,
@@ -25,7 +25,6 @@ export default function App() {
   const store = useAgentNexusStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [marketSubmitSignal, setMarketSubmitSignal] = useState(0);
   const [accountModalTab, setAccountModalTab] = useState<AccountModalTab | null>(null);
 
   const [teamBreadcrumbCtx, setTeamBreadcrumbCtx] = useState<{
@@ -90,6 +89,7 @@ export default function App() {
         market_opp_recruit: '招募',
         market_opp_crowdfund: '众筹',
         market_opp_event: '活动',
+        market_opp_offer: '优惠',
       };
       const marketLabel = marketTabLabels[store.activeCommunityTab];
       if (marketLabel) {
@@ -258,18 +258,6 @@ export default function App() {
           breadcrumbs={breadcrumbs}
           centerContent={topHeaderCenterContent}
           alignMaxWidthClass={store.activeView !== 'chat' ? WORKSPACE_SHELL_MAX_WIDTH : undefined}
-          rightActions={
-            store.activeView === 'community' && store.activeCommunityTab.startsWith('market_') ? (
-              <button
-                type="button"
-                onClick={() => setMarketSubmitSignal((n) => n + 1)}
-                className="inline-flex items-center gap-1 h-7 px-3 rounded-md bg-slate-900 hover:bg-slate-800 text-[11.5px] font-semibold text-white whitespace-nowrap cursor-pointer transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>发布</span>
-              </button>
-            ) : undefined
-          }
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebarCollapse={() => setSidebarCollapsed((v) => !v)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -547,6 +535,7 @@ export default function App() {
               humanExperts={store.humanExperts}
               zoneProjects={store.zoneProjects}
               communityEvents={store.communityEvents}
+              marketOffers={store.marketOffers}
               communityPosts={store.communityPosts}
               communityProducts={store.communityProducts}
               topicSeed={store.communityTopicSeed}
@@ -559,9 +548,10 @@ export default function App() {
               onToggleJoinZone={store.toggleJoinZone}
               onToggleFollowEntity={store.toggleFollowEntity}
               onToggleMarketListing={store.toggleMarketListing}
-              openSubmitSignal={marketSubmitSignal}
               onCreatePost={store.createCommunityPost}
               onPublishProduct={store.publishCommunityProduct}
+              onPublishOffer={store.publishMarketOffer}
+              onClaimOffer={store.claimMarketOffer}
               onApplyProductOpportunity={store.applyProductOpportunity}
               onPublishExpertService={store.publishExpertService}
               onToggleUpvoteProduct={store.toggleUpvoteProduct}
@@ -582,6 +572,8 @@ export default function App() {
               onJumpToKanban={store.openKanbanForProject}
               entitySites={store.entitySites}
               onSaveEntitySite={store.saveEntitySite}
+              onToggleEntitySiteMount={store.toggleEntitySiteMount}
+              onOpenMySite={() => setAccountModalTab('site')}
             />
           )}
         </main>
@@ -701,6 +693,36 @@ export default function App() {
         entitySites={store.entitySites}
         onSaveEntitySite={store.saveEntitySite}
         onRestoreEntitySiteVersion={store.restoreEntitySiteVersion}
+        storefront={{
+          catalog: {
+            products: store.communityProducts,
+            projects: store.zoneProjects,
+            events: store.communityEvents,
+            offers: store.marketOffers,
+            agents: store.agents,
+            humanExperts: store.humanExperts,
+            zones: store.zones,
+          },
+          handlers: {
+            onClaimOffer: store.claimMarketOffer,
+            onToggleRegisterEvent: (eventId) => store.toggleRegisterCommunityEvent(eventId),
+            onToggleUpvoteProduct: store.toggleUpvoteProduct,
+            onOpenHumanDm: (exp) => {
+              setAccountModalTab(null);
+              store.openHumanDm(exp.id);
+            },
+            onStartNegotiation: (ag) => {
+              setAccountModalTab(null);
+              store.startOrOpenNegotiation(ag.id, true);
+            },
+            onJumpToFeed: () => {
+              setAccountModalTab(null);
+              store.setActiveView('community');
+              store.setActiveCommunityTab('social_all');
+            },
+          },
+          onToggleMount: store.toggleEntitySiteMount,
+        }}
         onClose={() => setAccountModalTab(null)}
         onLogout={store.logoutAccount}
       />

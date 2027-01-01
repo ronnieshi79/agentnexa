@@ -1,4 +1,5 @@
 import type {
+  CommunityEvent,
   CommunityProduct,
   CommunityZone,
   EntitySiteConfig,
@@ -7,7 +8,9 @@ import type {
   EntitySiteVersion,
   ExpertAgent,
   HumanExpert,
+  MarketOffer,
   ProjectWorkspace,
+  SiteMountedOfferingRef,
   ZoneProjectOpportunity,
 } from '../types/agentnexus';
 
@@ -356,6 +359,8 @@ export function buildDefaultEntitySites(input: {
   humanExperts: HumanExpert[];
   agents?: ExpertAgent[];
   workspaces?: ProjectWorkspace[];
+  events?: CommunityEvent[];
+  offers?: MarketOffer[];
 }): Record<string, EntitySiteConfig> {
   const sites: Record<string, EntitySiteConfig> = {};
 
@@ -363,6 +368,13 @@ export function buildDefaultEntitySites(input: {
   if (firstProduct) {
     const slug = sanitizeSiteSlug(firstProduct.name, 'project-hub');
     const key = buildEntitySiteKey('project', firstProduct.id);
+    const linkedOffers = (input.offers || [])
+      .filter((o) => o.backingType === 'product' && o.backingEntityId === firstProduct.id)
+      .slice(0, 2);
+    const productMounts: SiteMountedOfferingRef[] = [
+      { kind: 'product', entityId: firstProduct.id },
+      ...linkedOffers.map((o): SiteMountedOfferingRef => ({ kind: 'offer', entityId: o.id })),
+    ];
     const v1Html = generateVibeSiteHtml({
       title: firstProduct.name,
       tagline: firstProduct.tagline,
@@ -396,6 +408,7 @@ export function buildDefaultEntitySites(input: {
         vibePrompt: '深色工程风产品官网，突出架构亮点与开源/共创进展',
         customHtml: v2Html,
         showNativeTrustBar: true,
+        mountedOfferings: productMounts,
         updatedAt: '今天 14:20',
       },
       v1Html,
@@ -483,6 +496,13 @@ export function buildDefaultEntitySites(input: {
       theme: 'studio',
       vibePrompt: '工作室展厅风社区主页，清晰呈现常驻方向与资源支持',
     });
+    const zoneEvents = (input.events || []).filter((e) => e.zoneId === firstPrivateZone.id).slice(0, 1);
+    const zoneProjectsList = input.zoneProjects.filter((p) => p.zoneId === firstPrivateZone.id).slice(0, 1);
+    const communityMounts: SiteMountedOfferingRef[] = [
+      { kind: 'service', entityId: firstPrivateZone.id },
+      ...zoneEvents.map((e): SiteMountedOfferingRef => ({ kind: 'event', entityId: e.id })),
+      ...zoneProjectsList.map((p): SiteMountedOfferingRef => ({ kind: 'recruit', entityId: p.id })),
+    ];
     sites[key] = attachSeedVersions(
       {
         entityKey: key,
@@ -495,6 +515,7 @@ export function buildDefaultEntitySites(input: {
         vibePrompt: '工作室展厅风社区主页，清晰呈现常驻方向、资源支持与共创氛围',
         customHtml: v2Html,
         showNativeTrustBar: true,
+        mountedOfferings: communityMounts,
         updatedAt: '今天 14:20',
       },
       v1Html,
@@ -528,6 +549,17 @@ export function buildDefaultEntitySites(input: {
       theme: 'editorial',
       vibePrompt: '极简个人 OPC 主页，展示代表能力与协作方式',
     });
+    const personalMounts: SiteMountedOfferingRef[] = [];
+    if (firstProduct) personalMounts.push({ kind: 'product', entityId: firstProduct.id });
+    const firstOffer = input.offers?.[0];
+    if (firstOffer) personalMounts.push({ kind: 'offer', entityId: firstOffer.id });
+    const firstEvent = input.events?.[0];
+    if (firstEvent) personalMounts.push({ kind: 'event', entityId: firstEvent.id });
+    const firstAgent = (input.agents || []).find((a) => a.isListedInMarket);
+    if (firstAgent) personalMounts.push({ kind: 'service', entityId: firstAgent.id });
+    if (input.zoneProjects[0]) {
+      personalMounts.push({ kind: 'recruit', entityId: input.zoneProjects[0].id });
+    }
     sites[key] = attachSeedVersions(
       {
         entityKey: key,
@@ -540,6 +572,7 @@ export function buildDefaultEntitySites(input: {
         vibePrompt: '极简个人 OPC 主页，展示主攻方向、代表能力与协作方式',
         customHtml: v2Html,
         showNativeTrustBar: true,
+        mountedOfferings: personalMounts,
         updatedAt: '今天 14:20',
       },
       v1Html,

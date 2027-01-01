@@ -29,6 +29,12 @@ import {
   EntitySiteConfigModal,
   type EntitySiteConfigSeed,
 } from './EntitySiteConfigModal';
+import {
+  SiteStorefrontPanel,
+  type SiteStorefrontCatalog,
+  type SiteStorefrontHandlers,
+} from './SiteStorefrontPanel';
+import type { SiteMountedOfferingRef } from '../../types/agentnexus';
 
 export interface CreatorPreviewTarget {
   creatorName: string;
@@ -49,6 +55,20 @@ interface CreatorGroupPreviewModalProps {
   spaceApplications: SpaceJoinApplication[];
   entitySites?: Record<string, EntitySiteConfig>;
   onSaveSiteConfig?: (config: Omit<EntitySiteConfig, 'updatedAt'>) => void;
+  storefront?: {
+    catalog: SiteStorefrontCatalog;
+    handlers?: SiteStorefrontHandlers;
+    onToggleMount?: (
+      entityKey: string,
+      ref: SiteMountedOfferingRef,
+      mode?: 'toggle' | 'add',
+      fallbackMeta?: {
+        entityKind: EntitySiteConfig['entityKind'];
+        entityId: string;
+        ownerName: string;
+      },
+    ) => void;
+  };
   onClose: () => void;
   onEnterAiGroupChat: (zoneId: string) => void;
   onToggleJoinZone: (zoneId: string) => void;
@@ -64,6 +84,7 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
   spaceApplications,
   entitySites = {},
   onSaveSiteConfig,
+  storefront,
   onClose,
   onEnterAiGroupChat,
   onToggleJoinZone,
@@ -324,8 +345,8 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
           )}
 
           {activeVibeCfg?.customHtml ? (
-            <div className="bg-white">
-              <div className="px-5 py-2 border-b border-slate-100 bg-white flex items-center justify-between gap-2 text-xs">
+            <div className="bg-white max-h-[76vh] overflow-y-auto">
+              <div className="px-5 py-2 border-b border-slate-100 bg-white flex items-center justify-between gap-2 text-xs sticky top-0 z-10">
                 <button
                   type="button"
                   onClick={() => setActiveVibeKey(null)}
@@ -343,8 +364,31 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
                 srcDoc={activeVibeCfg.customHtml}
                 sandbox="allow-scripts"
                 referrerPolicy="no-referrer"
-                className="w-full h-[58vh] min-h-[380px] border-0 bg-white"
+                className="w-full h-[46vh] min-h-[320px] border-0 bg-white block"
               />
+              {storefront && (
+                <SiteStorefrontPanel
+                  site={activeVibeCfg}
+                  catalog={storefront.catalog}
+                  handlers={storefront.handlers}
+                  canManage={Boolean(
+                    storefront.onToggleMount &&
+                      (activeVibeCfg.entityKind === 'personal'
+                        ? isPersonalOwner
+                        : privateGroups.some(
+                            (z) =>
+                              z.id === activeVibeCfg.entityId &&
+                              (z.createdByMe || z.isCurrentUserPrincipal),
+                          )),
+                  )}
+                  onToggleMount={
+                    storefront.onToggleMount
+                      ? (ref) => storefront.onToggleMount?.(activeVibeCfg.entityKey, ref, 'toggle')
+                      : undefined
+                  }
+                  compact
+                />
+              )}
             </div>
           ) : (
             <div className="max-h-[70vh] space-y-4 overflow-y-auto px-5 py-4">
@@ -358,6 +402,48 @@ export const CreatorGroupPreviewModal: React.FC<CreatorGroupPreviewModalProps> =
                   <span>{submittedNotice}</span>
                 </div>
               )}
+
+              {/* Live Indie Site Storefront for Personal or Primary Community Site */}
+              {storefront &&
+                (() => {
+                  const primarySiteCfg =
+                    (personalSiteKey ? entitySites[personalSiteKey] : undefined) ||
+                    (privateGroups[0]
+                      ? entitySites[buildEntitySiteKey('community', privateGroups[0].id)]
+                      : undefined);
+                  if (!primarySiteCfg) return null;
+                  const canEditPrimary =
+                    Boolean(storefront.onToggleMount) &&
+                    (primarySiteCfg.entityKind === 'personal'
+                      ? isPersonalOwner
+                      : Boolean(
+                          privateGroups[0]?.createdByMe || privateGroups[0]?.isCurrentUserPrincipal,
+                        ));
+                  if (
+                    (!primarySiteCfg.mountedOfferings ||
+                      primarySiteCfg.mountedOfferings.length === 0) &&
+                    !canEditPrimary
+                  ) {
+                    return null;
+                  }
+                  return (
+                    <div className="rounded-xl border border-slate-200/85 overflow-hidden">
+                      <SiteStorefrontPanel
+                        site={primarySiteCfg}
+                        catalog={storefront.catalog}
+                        handlers={storefront.handlers}
+                        canManage={canEditPrimary}
+                        onToggleMount={
+                          storefront.onToggleMount
+                            ? (ref) =>
+                                storefront.onToggleMount?.(primarySiteCfg.entityKey, ref, 'toggle')
+                            : undefined
+                        }
+                        compact
+                      />
+                    </div>
+                  );
+                })()}
 
           <div>
             <div className="mb-2 flex items-center justify-between">

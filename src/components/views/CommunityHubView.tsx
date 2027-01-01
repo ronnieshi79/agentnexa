@@ -9,6 +9,7 @@ import {
   Package,
   Rocket,
   ShieldCheck,
+  Tag,
   UserCheck,
 } from 'lucide-react';
 import type {
@@ -28,14 +29,17 @@ import type {
   EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
+  MarketOffer,
   ProductRecruitMode,
   ProjectApplicationAiAssessment,
   ProjectApplicationKind,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
   PublishExpertServiceInput,
+  PublishMarketOfferInput,
   ServiceMarketSection,
   ServiceMode,
+  SiteMountedOfferingRef,
   SpaceJoinApplication,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
@@ -79,6 +83,7 @@ interface CommunityHubViewProps {
   humanExperts: HumanExpert[];
   zoneProjects: ZoneProjectOpportunity[];
   communityEvents: CommunityEvent[];
+  marketOffers?: MarketOffer[];
   communityPosts: CommunityPost[];
   communityProducts: CommunityProduct[];
   topicSeed: 'all' | CommunityPostType | null;
@@ -111,8 +116,11 @@ interface CommunityHubViewProps {
     linkedProductId?: string;
     linkedExpertId?: string;
     linkedCommunityId?: string;
+    linkedOfferId?: string;
   }) => string | void;
   onPublishProduct: (input: PublishCommunityProductInput) => string;
+  onPublishOffer?: (input: PublishMarketOfferInput) => string;
+  onClaimOffer?: (offerId: string) => void;
   onApplyProductOpportunity?: (productId: string, mode: ProductRecruitMode, note: string) => void;
   onPublishExpertService?: (input: PublishExpertServiceInput) => string;
   onToggleUpvoteProduct: (productId: string) => void;
@@ -167,6 +175,17 @@ interface CommunityHubViewProps {
   onJumpToKanban: (projectId?: string) => void;
   entitySites?: Record<string, EntitySiteConfig>;
   onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'>) => void;
+  onToggleEntitySiteMount?: (
+    entityKey: string,
+    ref: SiteMountedOfferingRef,
+    mode?: 'toggle' | 'add',
+    fallbackMeta?: {
+      entityKind: EntitySiteConfig['entityKind'];
+      entityId: string;
+      ownerName: string;
+    },
+  ) => void;
+  onOpenMySite?: () => void;
 }
 
 const MARKET_TAB_TO_SECTION: Partial<Record<CommunityHubTab, ServiceMarketSection>> = {
@@ -174,6 +193,7 @@ const MARKET_TAB_TO_SECTION: Partial<Record<CommunityHubTab, ServiceMarketSectio
   market_opp_recruit: 'recruit',
   market_opp_crowdfund: 'crowdfund',
   market_opp_event: 'event',
+  market_opp_offer: 'offer',
   // Legacy tab aliases map cleanly to unified services view
   market_srv_communities: 'services',
   market_srv_agents: 'services',
@@ -185,6 +205,7 @@ const SECTION_TO_MARKET_TAB: Record<ServiceMarketSection, CommunityHubTab> = {
   recruit: 'market_opp_recruit',
   crowdfund: 'market_opp_crowdfund',
   event: 'market_opp_event',
+  offer: 'market_opp_offer',
   communities: 'market_services',
   agents: 'market_services',
   partners: 'market_services',
@@ -205,6 +226,7 @@ export function CommunityHubView({
   humanExperts,
   zoneProjects,
   communityEvents,
+  marketOffers = [],
   communityPosts,
   communityProducts,
   topicSeed,
@@ -221,6 +243,8 @@ export function CommunityHubView({
   openSubmitSignal,
   onCreatePost,
   onPublishProduct,
+  onPublishOffer,
+  onClaimOffer,
   onApplyProductOpportunity,
   onPublishExpertService,
   onToggleUpvoteProduct,
@@ -241,9 +265,12 @@ export function CommunityHubView({
   onJumpToKanban,
   entitySites,
   onSaveEntitySite,
+  onToggleEntitySiteMount,
+  onOpenMySite,
 }: CommunityHubViewProps) {
   const [previewTarget, setPreviewTarget] = useState<CreatorPreviewTarget | null>(null);
   const [localRubricSignal, setLocalRubricSignal] = useState(0);
+  const [feedMountSignal, setFeedMountSignal] = useState(0);
   const [focusPostSignal, setFocusPostSignal] = useState<{
     postId: string;
     seq: number;
@@ -282,6 +309,7 @@ export function CommunityHubView({
     { id: 'market_opp_recruit', label: '招募', icon: Rocket },
     { id: 'market_opp_crowdfund', label: '众筹', icon: Package },
     { id: 'market_opp_event', label: '活动', icon: CalendarDays },
+    { id: 'market_opp_offer', label: '优惠', icon: Tag },
   ];
 
   const activeMarketSection = MARKET_TAB_TO_SECTION[activeTab];
@@ -317,9 +345,16 @@ export function CommunityHubView({
         cta: '查看准入标准与评审记录 →',
       };
     }
+    if (activeTab === 'market_opp_offer') {
+      return {
+        title: 'AI 评审 · 优惠',
+        desc: '核验折扣、抵扣与 Token 积分是否绑定真实产品、项目或服务支撑，杜绝空壳广告券。',
+        cta: '查看准入标准与评审记录 →',
+      };
+    }
     return {
       title: '市场 AI 准入评审',
-      desc: '统一核验服务、招募、众筹与活动四类协作标的。',
+      desc: '统一核验服务、招募、众筹、活动与优惠五类市场标的。',
       cta: '查看准入标准与评审记录 →',
     };
   }, [activeTab, isServicesTabActive]);
@@ -347,6 +382,7 @@ export function CommunityHubView({
       if (target.kind === 'product') return p.linkedProductId === target.entityId;
       if (target.kind === 'expert') return p.linkedExpertId === target.entityId;
       if (target.kind === 'community') return p.linkedCommunityId === target.entityId;
+      if (target.kind === 'offer') return p.linkedOfferId === target.entityId;
       return p.linkedEventId === target.entityId;
     });
 
@@ -355,7 +391,7 @@ export function CommunityHubView({
       const postType: Exclude<CommunityPostType, 'project'> =
         target.kind === 'agent'
           ? 'agn_recommend'
-          : target.kind === 'product'
+          : target.kind === 'product' || target.kind === 'offer'
             ? 'product'
             : target.kind === 'expert'
               ? 'service_promo'
@@ -367,13 +403,19 @@ export function CommunityHubView({
         type: postType,
         title: target.title,
         content: target.summary,
-        tags: target.kind === 'community' ? ['社区招募', 'AI准入已通过'] : ['服务市场', 'AI准入已通过'],
+        tags:
+          target.kind === 'community'
+            ? ['社区招募', 'AI准入已通过']
+            : target.kind === 'offer'
+              ? ['优惠权益', 'AI准入已通过']
+              : ['服务市场', 'AI准入已通过'],
         linkedProjectId: target.kind === 'project' ? target.entityId : undefined,
         linkedAgentId: target.kind === 'agent' ? target.entityId : undefined,
         linkedProductId: target.kind === 'product' ? target.entityId : undefined,
         linkedExpertId: target.kind === 'expert' ? target.entityId : undefined,
         linkedEventId: target.kind === 'event' ? target.entityId : undefined,
         linkedCommunityId: target.kind === 'community' ? target.entityId : undefined,
+        linkedOfferId: target.kind === 'offer' ? target.entityId : undefined,
       });
       if (typeof createdId === 'string') {
         postId = createdId;
@@ -540,6 +582,7 @@ export function CommunityHubView({
               humanExperts={humanExperts}
               projects={zoneProjects}
               events={communityEvents}
+              offers={marketOffers}
               zones={allZones}
               joinedZoneIds={joinedZoneIds}
               spaceApplications={spaceApplications}
@@ -547,6 +590,8 @@ export function CommunityHubView({
               openSubmitSignal={openSubmitSignal}
               onToggleUpvoteProduct={onToggleUpvoteProduct}
               onPublishProduct={onPublishProduct}
+              onPublishOffer={onPublishOffer}
+              onClaimOffer={onClaimOffer}
               onApplyProductOpportunity={onApplyProductOpportunity}
               onPublishExpertService={onPublishExpertService}
               onPublishZoneProject={onPublishZoneProject}
@@ -568,6 +613,11 @@ export function CommunityHubView({
               onJumpToPost={handleJumpToPost}
               entitySites={entitySites}
               onSaveEntitySite={onSaveEntitySite}
+              onGoPublishInFeed={() => {
+                onChangeTab('social_all');
+                setFeedMountSignal((n) => n + 1);
+              }}
+              onOpenMySite={onOpenMySite}
             />
           ) : (
             <CommunityDiscoverView
@@ -588,6 +638,12 @@ export function CommunityHubView({
               communityEvents={communityEvents}
               communityPosts={communityPosts}
               communityProducts={communityProducts}
+              marketOffers={marketOffers}
+              onPublishOffer={onPublishOffer}
+              onClaimOffer={onClaimOffer}
+              onPublishExpertService={onPublishExpertService}
+              onToggleEntitySiteMount={onToggleEntitySiteMount}
+              openMountSignal={feedMountSignal}
               topicSeed={topicSeed}
               onClearTopicSeed={onClearTopicSeed}
               focusPostSignal={focusPostSignal}
@@ -634,6 +690,29 @@ export function CommunityHubView({
         spaceApplications={spaceApplications}
         entitySites={entitySites}
         onSaveSiteConfig={onSaveEntitySite}
+        storefront={{
+          catalog: {
+            products: communityProducts,
+            projects: zoneProjects,
+            events: communityEvents,
+            offers: marketOffers || [],
+            agents: allAgents,
+            humanExperts,
+            zones: allZones,
+          },
+          handlers: {
+            onClaimOffer,
+            onToggleRegisterEvent: (eventId) => onToggleRegisterEvent(eventId),
+            onToggleUpvoteProduct,
+            onOpenHumanDm: (exp) => onOpenHumanDm(exp.id),
+            onStartNegotiation: (ag) => onStartNegotiation(ag.id),
+            onJumpToMarket: (sec) => {
+              setPreviewTarget(null);
+              if (sec) onChangeTab(SECTION_TO_MARKET_TAB[sec]);
+            },
+          },
+          onToggleMount: onToggleEntitySiteMount,
+        }}
         onClose={() => setPreviewTarget(null)}
         onEnterAiGroupChat={onEnterAiGroupChat}
         onToggleJoinZone={onToggleJoinZone}

@@ -6,7 +6,10 @@ import type {
   HumanExpert,
 } from '../../types/agentnexus';
 import { buildEntitySiteKey, formatFreeDomainUrl, sanitizeSiteSlug } from '../../utils/entitySite';
-import { EmbeddedSiteWorkspace } from '../community/EmbeddedSiteWorkspace';
+import {
+  EmbeddedSiteWorkspace,
+  type EmbeddedSiteWorkspaceProps,
+} from '../community/EmbeddedSiteWorkspace';
 import { PRINCIPAL_ROLE_META } from '../shared/EntityIdentity';
 
 export type AccountModalTab = 'profile' | 'site';
@@ -89,6 +92,7 @@ interface AccountProfileModalProps {
   entitySites: Record<string, EntitySiteConfig>;
   onSaveEntitySite: (config: Omit<EntitySiteConfig, 'updatedAt'> & { versionNote?: string }) => void;
   onRestoreEntitySiteVersion: (entityKey: string, versionId: string) => void;
+  storefront?: EmbeddedSiteWorkspaceProps['storefront'];
   onClose: () => void;
   onLogout: () => void;
 }
@@ -101,6 +105,7 @@ export function AccountProfileModal({
   entitySites,
   onSaveEntitySite,
   onRestoreEntitySiteVersion,
+  storefront,
   onClose,
   onLogout,
 }: AccountProfileModalProps) {
@@ -279,7 +284,8 @@ export function AccountProfileModal({
               canEdit={true}
               onSave={onSaveEntitySite}
               onRestoreVersion={onRestoreEntitySiteVersion}
-              frameHeightClass="h-[460px]"
+              storefront={storefront}
+              frameHeightClass="h-[440px]"
             />
           )}
         </div>

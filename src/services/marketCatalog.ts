@@ -10,6 +10,9 @@ import type {
   CommunityZone,
   ContentVisibility,
   EntitySiteConfig,
+  MarketOffer,
+  MarketOfferKind,
+  OfferBackingType,
   ProductRecruitMode,
   ZoneProjectOpportunity,
 } from '../types/agentnexus';
@@ -19,6 +22,7 @@ import {
   computeUserRatingSummary,
   evaluateCommunityService,
   evaluateEventService,
+  evaluateMarketOffer,
   evaluateProductService,
   evaluateProjectService,
   getSeedUserReviews,
@@ -746,3 +750,219 @@ export function computeCrowdfundFacetCounts(
 
   return { sourceCounts };
 }
+
+export const OFFER_KIND_OPTIONS: { id: 'all' | MarketOfferKind; label: string }[] = [
+  { id: 'all', label: '全部优惠' },
+  { id: 'discount', label: '折扣' },
+  { id: 'deduction', label: '抵扣' },
+  { id: 'token_credit', label: 'Token 积分' },
+];
+
+export const OFFER_BACKING_OPTIONS: { id: 'all' | OfferBackingType; label: string }[] = [
+  { id: 'all', label: '全部标的' },
+  { id: 'product', label: '产品' },
+  { id: 'project', label: '项目' },
+  { id: 'service', label: '服务' },
+];
+
+export const OFFER_KIND_META: Record<
+  MarketOfferKind,
+  { label: string; badgeClassName: string }
+> = {
+  discount: { label: '折扣', badgeClassName: 'text-rose-700' },
+  deduction: { label: '抵扣', badgeClassName: 'text-amber-700' },
+  token_credit: { label: 'Token 积分', badgeClassName: 'text-violet-700' },
+};
+
+export const OFFER_BACKING_META: Record<
+  OfferBackingType,
+  { label: string; actionLabel: string }
+> = {
+  product: { label: '产品', actionLabel: '查看产品' },
+  project: { label: '项目', actionLabel: '查看项目' },
+  service: { label: '服务', actionLabel: '查看服务' },
+};
+
+export interface OfferOffering {
+  id: string;
+  entityId: string;
+  offerKind: MarketOfferKind;
+  offerKindLabel: string;
+  offerKindClassName: string;
+  backingType: OfferBackingType;
+  backingTypeLabel: string;
+  backingActionLabel: string;
+  backingEntityId: string;
+  backingEntityName: string;
+  backingUrl?: string;
+  title: string;
+  summary: string;
+  benefitValue: string;
+  conditionLabel: string;
+  couponCode: string;
+  issuerName: string;
+  issuerIdentity: string;
+  totalQuota: number;
+  claimedCount: number;
+  remainingQuota: number;
+  isSoldOut: boolean;
+  claimedByMe: boolean;
+  expiresAtLabel: string;
+  visibility: ContentVisibility;
+  sourceZoneId?: string;
+  sourceZoneName?: string;
+  isMine: boolean;
+  searchText: string;
+  baseEngagement: number;
+  aiEval: AiServiceEvaluation;
+  seedReviews: ServiceUserReview[];
+  linkedPost?: CommunityPost;
+  interactionTarget: ServiceInteractionTarget;
+  source: MarketOffer;
+}
+
+export function buildUnifiedOfferCatalog(input: {
+  offers: MarketOffer[];
+  zoneMap: Map<string, CommunityZone>;
+  postByOfferId: Map<string, CommunityPost>;
+  itemAiReviews: Record<string, MarketListingReviewResult>;
+}): OfferOffering[] {
+  const { offers, zoneMap, postByOfferId, itemAiReviews } = input;
+  return offers
+    .filter((offer) => Boolean(offer.backingEntityId?.trim() && offer.backingEntityName?.trim()))
+    .map((offer) => {
+      const linkedPost = postByOfferId.get(offer.id);
+      const aiEval = evaluateMarketOffer(offer, itemAiReviews[offer.id]);
+      const kindMeta = OFFER_KIND_META[offer.offerKind];
+      const backingMeta = OFFER_BACKING_META[offer.backingType];
+      const remainingQuota = Math.max(0, offer.totalQuota - offer.claimedCount);
+      const sourceZone =
+        offer.sourceZoneId && offer.sourceZoneId !== 'zone_public'
+          ? zoneMap.get(offer.sourceZoneId)
+          : undefined;
+
+      return {
+        id: `offer:${offer.id}`,
+        entityId: offer.id,
+        offerKind: offer.offerKind,
+        offerKindLabel: kindMeta.label,
+        offerKindClassName: kindMeta.badgeClassName,
+        backingType: offer.backingType,
+        backingTypeLabel: backingMeta.label,
+        backingActionLabel: backingMeta.actionLabel,
+        backingEntityId: offer.backingEntityId,
+        backingEntityName: offer.backingEntityName,
+        backingUrl: offer.backingUrl,
+        title: offer.title,
+        summary: offer.summary,
+        benefitValue: offer.benefitValue,
+        conditionLabel: offer.conditionLabel,
+        couponCode: offer.couponCode,
+        issuerName: offer.issuerName,
+        issuerIdentity: offer.issuerIdentity,
+        totalQuota: offer.totalQuota,
+        claimedCount: offer.claimedCount,
+        remainingQuota,
+        isSoldOut: remainingQuota <= 0,
+        claimedByMe: Boolean(offer.claimedByMe),
+        expiresAtLabel: offer.expiresAtLabel,
+        visibility: offer.visibility || 'public',
+        sourceZoneId: offer.sourceZoneId,
+        sourceZoneName: sourceZone?.name,
+        isMine: offer.issuerExpertId === 'human_me',
+        searchText: `优惠 ${kindMeta.label} ${backingMeta.label} ${offer.title} ${offer.summary} ${offer.benefitValue} ${offer.conditionLabel} ${offer.backingEntityName} ${offer.issuerName}`.toLowerCase(),
+        baseEngagement: offer.claimedCount,
+        aiEval,
+        seedReviews: getSeedUserReviews('offer', offer.id, offer.title),
+        linkedPost,
+        interactionTarget: {
+          kind: 'offer',
+          entityId: offer.id,
+          title: offer.title,
+          summary: `${offer.benefitValue} · ${offer.backingEntityName}`,
+        },
+        source: offer,
+      };
+    });
+}
+
+export function queryOfferOfferings(
+  catalog: OfferOffering[],
+  query: {
+    offerKind: 'all' | MarketOfferKind;
+    backingType: 'all' | OfferBackingType;
+    keyword: string;
+    sortMode: ServiceSortMode;
+  },
+): OfferOffering[] {
+  const kw = query.keyword.trim().toLowerCase();
+  const filtered = catalog.filter((item) => {
+    if (query.offerKind !== 'all' && item.offerKind !== query.offerKind) return false;
+    if (query.backingType !== 'all' && item.backingType !== query.backingType) return false;
+    if (kw && !item.searchText.includes(kw)) return false;
+    return true;
+  });
+
+  if (query.sortMode === 'latest') return filtered;
+
+  return [...filtered].sort((a, b) => {
+    const aRate = computeUserRatingSummary(a.seedReviews, a.linkedPost);
+    const bRate = computeUserRatingSummary(b.seedReviews, b.linkedPost);
+    if (query.sortMode === 'user_rating') {
+      if (bRate.avgRating !== aRate.avgRating) return bRate.avgRating - aRate.avgRating;
+      return b.aiEval.score - a.aiEval.score;
+    }
+    if (query.sortMode === 'engagement') {
+      const aEng = getPostEngagement(a.linkedPost) + a.baseEngagement;
+      const bEng = getPostEngagement(b.linkedPost) + b.baseEngagement;
+      if (bEng !== aEng) return bEng - aEng;
+      return b.aiEval.score - a.aiEval.score;
+    }
+    if (b.aiEval.score !== a.aiEval.score) return b.aiEval.score - a.aiEval.score;
+    return b.claimedCount - a.claimedCount;
+  });
+}
+
+export function computeOfferFacetCounts(
+  catalog: OfferOffering[],
+  input: {
+    offerKind: 'all' | MarketOfferKind;
+    backingType: 'all' | OfferBackingType;
+    keyword: string;
+  },
+): { kindCounts: Record<string, number>; backingCounts: Record<string, number> } {
+  const kw = input.keyword.trim().toLowerCase();
+  const basePool = catalog.filter((item) => {
+    if (kw && !item.searchText.includes(kw)) return false;
+    return true;
+  });
+
+  const backingPool =
+    input.backingType === 'all'
+      ? basePool
+      : basePool.filter((item) => item.backingType === input.backingType);
+
+  const kindCounts: Record<string, number> = {};
+  OFFER_KIND_OPTIONS.forEach((opt) => {
+    kindCounts[opt.id] =
+      opt.id === 'all'
+        ? backingPool.length
+        : backingPool.filter((item) => item.offerKind === opt.id).length;
+  });
+
+  const kindPool =
+    input.offerKind === 'all'
+      ? basePool
+      : basePool.filter((item) => item.offerKind === input.offerKind);
+
+  const backingCounts: Record<string, number> = {};
+  OFFER_BACKING_OPTIONS.forEach((opt) => {
+    backingCounts[opt.id] =
+      opt.id === 'all'
+        ? kindPool.length
+        : kindPool.filter((item) => item.backingType === opt.id).length;
+  });
+
+  return { kindCounts, backingCounts };
+}
+

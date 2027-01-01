@@ -10,6 +10,7 @@ export type CommunityHubTab =
   | 'market_opp_recruit'
   | 'market_opp_crowdfund'
   | 'market_opp_event'
+  | 'market_opp_offer'
   | 'market_srv_communities'
   | 'market_srv_agents'
   | 'market_srv_partners';
@@ -21,6 +22,7 @@ export type ServiceMarketSection =
   | 'recruit'
   | 'crowdfund'
   | 'event'
+  | 'offer'
   | 'communities'
   | 'agents'
   | 'partners';
@@ -1057,6 +1059,57 @@ export interface PublishCommunityEventInput {
   visibility?: ContentVisibility;
 }
 
+/** 优惠券类型：折扣 / 抵扣 / Token 积分 */
+export type MarketOfferKind = 'discount' | 'deduction' | 'token_credit';
+
+/** 优惠必须绑定的真实支撑主体：产品 / 项目 / 服务 */
+export type OfferBackingType = 'product' | 'project' | 'service';
+
+export interface MarketOffer {
+  id: string;
+  title: string;
+  summary: string;
+  offerKind: MarketOfferKind;
+  /** Concise benefit headline, e.g. "7 折" / "立减 $30" / "赠 500 万 Token" */
+  benefitValue: string;
+  /** Usage threshold / scope note */
+  conditionLabel: string;
+  /** Coupon / redemption code revealed upon claiming */
+  couponCode: string;
+  /** Mandatory backing entity — offers cannot be published without a real product/project/service */
+  backingType: OfferBackingType;
+  backingEntityId: string;
+  backingEntityName: string;
+  backingUrl?: string;
+  issuerName: string;
+  issuerIdentity: string;
+  issuerExpertId?: string;
+  sourceZoneId?: string;
+  totalQuota: number;
+  claimedCount: number;
+  claimedByMe?: boolean;
+  expiresAtLabel: string;
+  visibility?: ContentVisibility;
+  createdAt: string;
+}
+
+export interface PublishMarketOfferInput {
+  title: string;
+  summary: string;
+  offerKind: MarketOfferKind;
+  benefitValue: string;
+  conditionLabel: string;
+  couponCode?: string;
+  backingType: OfferBackingType;
+  backingEntityId: string;
+  backingEntityName: string;
+  backingUrl?: string;
+  sourceZoneId?: string;
+  totalQuota: number;
+  expiresAtLabel: string;
+  visibility?: ContentVisibility;
+}
+
 export interface CommunityComment {
   id: string;
   authorName: string;
@@ -1081,11 +1134,19 @@ export interface CommunityComment {
  */
 export type CommunityPostFormat = 'article' | 'video' | 'topic';
 
+export type SiteMountedOfferingKind = 'product' | 'service' | 'recruit' | 'event' | 'offer';
+
+export interface SiteMountedOfferingRef {
+  kind: SiteMountedOfferingKind;
+  entityId: string;
+}
+
 /**
- * 交流动态底部可选挂载的静态底层承载体（群 / 项目 / 空间站点，纯影响力展示与引流，不带交易/报价条款）
+ * 交流动态底部可选挂载的底层实体（站点 / 社区 / 项目 / 产品 / 服务 / 招募 / 活动 / 优惠）
+ * 支持在信息流卡片内直接交互，并可选由 AI 评审官同步沉淀至市场与个人站点。
  */
 export interface CommunityPostMount {
-  kind: 'project' | 'community' | 'site';
+  kind: 'project' | 'community' | 'site' | 'product' | 'service' | 'recruit' | 'event' | 'offer';
   id: string;
   title: string;
   subtitle?: string;
@@ -1097,6 +1158,16 @@ export interface CommunityPostMount {
   siteEntityKind?: EntitySiteOwnerKind;
   siteSlug?: string;
   siteMode?: EntitySiteMode;
+  /** Concise metric or benefit highlight (e.g. "7 折", "$2,400", "满 15 人生效") */
+  metricLabel?: string;
+  /** Backing entity note for offers or provider note for services */
+  backingLabel?: string;
+  /** Service provider subtype when kind === 'service' */
+  serviceProviderType?: 'agent' | 'expert' | 'community';
+  /** Whether this mounted offering was synced into the Market directory via AI Gatekeeper */
+  marketSynced?: boolean;
+  /** AI Gatekeeper evaluation score when synced to Market */
+  marketScore?: number;
 }
 
 export interface CommunityPost {
@@ -1139,6 +1210,8 @@ export interface CommunityPost {
   linkedExpertId?: string;
   /** Present when this feed post references a Community */
   linkedCommunityId?: string;
+  /** Present when this feed post references a Market Offer */
+  linkedOfferId?: string;
   /** Creator identity tags for public community filtering (e.g. AI 媒体 / 社群主理 / FDE / AIBuilder / OPC) */
   creatorTags?: string[];
   /** Optional region or domain tag for public community filtering */
@@ -1216,6 +1289,8 @@ export interface EntitySiteConfig {
   customHtml?: string;
   showNativeTrustBar: boolean;
   updatedAt: string;
+  /** Indie-site storefront mounts: live references to products, services, recruits, events, offers */
+  mountedOfferings?: SiteMountedOfferingRef[];
   /** 站点历史版本（最新在前） */
   versions?: EntitySiteVersion[];
   /** 当前生效的版本 ID */

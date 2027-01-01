@@ -136,7 +136,8 @@ export type MarketListingReviewType =
   | 'product'
   | 'event'
   | 'community'
-  | 'expert';
+  | 'expert'
+  | 'offer';
 
 export interface MarketListingRubricCheck {
   criterion: string;

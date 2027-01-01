@@ -3,6 +3,8 @@ import type {
   CommunityPresenceMode,
   CommunityProductCategory,
   CommunityZone,
+  MarketOfferKind,
+  OfferBackingType,
   ProductRecruitMode,
   ServiceMode,
 } from '../../types/agentnexus';
@@ -775,3 +777,246 @@ export function UnifiedCrowdfundPublishForm({
     </div>
   );
 }
+
+export interface OfferBackingCandidate {
+  id: string;
+  name: string;
+  subtitle?: string;
+  url?: string;
+}
+
+const OFFER_BACKING_TABS: { id: OfferBackingType; label: string }[] = [
+  { id: 'product', label: '产品' },
+  { id: 'project', label: '项目' },
+  { id: 'service', label: '服务' },
+];
+
+const OFFER_KIND_TABS: { id: MarketOfferKind; label: string; placeholder: string }[] = [
+  { id: 'discount', label: '折扣', placeholder: '例：年付 7 折 / 首月 5 折' },
+  { id: 'deduction', label: '抵扣', placeholder: '例：立减 $30 / 抵扣 ¥200' },
+  { id: 'token_credit', label: 'Token 积分', placeholder: '例：赠 500 万 Token / 2000 积分' },
+];
+
+export interface UnifiedOfferPublishFormProps {
+  backingType: OfferBackingType;
+  onChangeBackingType: (next: OfferBackingType) => void;
+  backingEntityId: string;
+  onChangeBackingEntityId: (id: string) => void;
+  candidatesByType: Record<OfferBackingType, OfferBackingCandidate[]>;
+  offerKind: MarketOfferKind;
+  onChangeOfferKind: (next: MarketOfferKind) => void;
+  title: string;
+  onChangeTitle: (val: string) => void;
+  benefitValue: string;
+  onChangeBenefitValue: (val: string) => void;
+  conditionLabel: string;
+  onChangeConditionLabel: (val: string) => void;
+  totalQuota: string;
+  onChangeTotalQuota: (val: string) => void;
+  expiresAtLabel: string;
+  onChangeExpiresAtLabel: (val: string) => void;
+  couponCode: string;
+  onChangeCouponCode: (val: string) => void;
+  summary: string;
+  onChangeSummary: (val: string) => void;
+}
+
+export function UnifiedOfferPublishForm({
+  backingType,
+  onChangeBackingType,
+  backingEntityId,
+  onChangeBackingEntityId,
+  candidatesByType,
+  offerKind,
+  onChangeOfferKind,
+  title,
+  onChangeTitle,
+  benefitValue,
+  onChangeBenefitValue,
+  conditionLabel,
+  onChangeConditionLabel,
+  totalQuota,
+  onChangeTotalQuota,
+  expiresAtLabel,
+  onChangeExpiresAtLabel,
+  couponCode,
+  onChangeCouponCode,
+  summary,
+  onChangeSummary,
+}: UnifiedOfferPublishFormProps) {
+  const candidates = candidatesByType[backingType] || [];
+  const activeKindMeta = OFFER_KIND_TABS.find((k) => k.id === offerKind) || OFFER_KIND_TABS[0];
+
+  return (
+    <div className="space-y-3.5">
+      {/* Mandatory Backing Entity Selector */}
+      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-xs font-semibold text-slate-800">
+            关联支撑主体（必填）*
+          </label>
+          <span className="text-[11px] text-slate-500">
+            优惠必须绑定已上架的真实产品、项目或服务
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5">
+          {OFFER_BACKING_TABS.map((tab) => {
+            const count = (candidatesByType[tab.id] || []).length;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onChangeBackingType(tab.id)}
+                className={`h-8 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                  backingType === tab.id
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {tab.label}（{count}）
+              </button>
+            );
+          })}
+        </div>
+
+        {candidates.length > 0 ? (
+          <select
+            required
+            value={backingEntityId}
+            onChange={(e) => onChangeBackingEntityId(e.target.value)}
+            className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+          >
+            {candidates.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+                {item.subtitle ? ` · ${item.subtitle}` : ''}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <p className="text-[11.5px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
+            当前没有可绑定的{OFFER_BACKING_TABS.find((t) => t.id === backingType)?.label}，请切换其他支撑类型或先发布对应主体后再发放优惠。
+          </p>
+        )}
+      </div>
+
+      {/* Offer Kind + Benefit Value + Quota */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">优惠类型 *</label>
+          <div className="grid grid-cols-3 gap-1">
+            {OFFER_KIND_TABS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeOfferKind(opt.id)}
+                className={`h-9 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                  offerKind === opt.id
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {opt.label === 'Token 积分' ? 'Token' : opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            优惠额度 / 面值 *
+          </label>
+          <input
+            type="text"
+            required
+            value={benefitValue}
+            onChange={(e) => onChangeBenefitValue(e.target.value)}
+            placeholder={activeKindMeta.placeholder}
+            className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">发放份数 *</label>
+          <input
+            type="number"
+            min={5}
+            max={5000}
+            required
+            value={totalQuota}
+            onChange={(e) => onChangeTotalQuota(e.target.value)}
+            className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono tabular-nums text-slate-900 focus:border-slate-400 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Title */}
+      <div>
+        <label className="block text-xs font-semibold text-slate-700 mb-1">优惠标题 *</label>
+        <input
+          type="text"
+          required
+          value={title}
+          onChange={(e) => onChangeTitle(e.target.value)}
+          placeholder="例：FlowCanvas Pro 年付 7 折社区专享券"
+          className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+        />
+      </div>
+
+      {/* Condition + Expiry + Optional Code */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="sm:col-span-1">
+          <label className="block text-xs font-semibold text-slate-700 mb-1">使用条件 *</label>
+          <input
+            type="text"
+            required
+            value={conditionLabel}
+            onChange={(e) => onChangeConditionLabel(e.target.value)}
+            placeholder="例：新订阅 Pro 可用，每人限 1 份"
+            className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">有效期 *</label>
+          <input
+            type="text"
+            required
+            value={expiresAtLabel}
+            onChange={(e) => onChangeExpiresAtLabel(e.target.value)}
+            placeholder="例：2026-06-30 截止"
+            className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            兑换码（留空自动生成）
+          </label>
+          <input
+            type="text"
+            value={couponCode}
+            onChange={(e) => onChangeCouponCode(e.target.value)}
+            placeholder="例：FLOW-NEXUS30"
+            className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono uppercase text-slate-900 focus:border-slate-400 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Summary */}
+      <div>
+        <label className="block text-xs font-semibold text-slate-700 mb-1">
+          推广说明与核销方式 *
+        </label>
+        <textarea
+          required
+          rows={2}
+          value={summary}
+          onChange={(e) => onChangeSummary(e.target.value)}
+          placeholder="说明该优惠可抵扣的具体版本/能力，以及领取后的兑换入口或核销步骤"
+          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+        />
+      </div>
+    </div>
+  );
+}
+

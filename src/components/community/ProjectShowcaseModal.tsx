@@ -29,6 +29,12 @@ import {
   sanitizeSiteSlug,
 } from '../../utils/entitySite';
 import { EntitySiteConfigModal } from './EntitySiteConfigModal';
+import {
+  SiteStorefrontPanel,
+  type SiteStorefrontCatalog,
+  type SiteStorefrontHandlers,
+} from './SiteStorefrontPanel';
+import type { SiteMountedOfferingRef } from '../../types/agentnexus';
 
 export interface ProjectShowcaseTarget {
   id: string;
@@ -113,6 +119,20 @@ interface ProjectShowcaseModalProps {
   zones: CommunityZone[];
   siteConfig?: EntitySiteConfig;
   onSaveSiteConfig?: (config: Omit<EntitySiteConfig, 'updatedAt'>) => void;
+  storefront?: {
+    catalog: SiteStorefrontCatalog;
+    handlers?: SiteStorefrontHandlers;
+    onToggleMount?: (
+      entityKey: string,
+      ref: SiteMountedOfferingRef,
+      mode?: 'toggle' | 'add',
+      fallbackMeta?: {
+        entityKind: EntitySiteConfig['entityKind'];
+        entityId: string;
+        ownerName: string;
+      },
+    ) => void;
+  };
   onClose: () => void;
   onJumpToMarketSection?: (section: ServiceMarketSection) => void;
   onOpenProjectChat?: (workspaceId: string) => void;
@@ -125,6 +145,7 @@ export function ProjectShowcaseModal({
   zones,
   siteConfig,
   onSaveSiteConfig,
+  storefront,
   onClose,
   onJumpToMarketSection,
   onOpenProjectChat,
@@ -276,14 +297,28 @@ export function ProjectShowcaseModal({
 
           {/* Body: Sandboxed Vibe Site OR Clean Standard Homepage */}
           {hasVibeSite && viewMode === 'vibe' ? (
-            <div className="bg-white">
+            <div className="bg-white max-h-[72vh] overflow-y-auto">
               <iframe
                 title={`${target.title} 自由站点`}
                 srcDoc={siteConfig!.customHtml!}
                 sandbox="allow-scripts"
                 referrerPolicy="no-referrer"
-                className="w-full h-[58vh] min-h-[380px] border-0 bg-white"
+                className="w-full h-[46vh] min-h-[320px] border-0 bg-white block"
               />
+              {storefront && siteConfig && (
+                <SiteStorefrontPanel
+                  site={siteConfig}
+                  catalog={storefront.catalog}
+                  handlers={storefront.handlers}
+                  canManage={Boolean(target.isMine && storefront.onToggleMount)}
+                  onToggleMount={
+                    storefront.onToggleMount
+                      ? (ref) => storefront.onToggleMount?.(siteConfig.entityKey, ref, 'toggle')
+                      : undefined
+                  }
+                  compact
+                />
+              )}
             </div>
           ) : (
             <div className="px-6 py-5 space-y-5 max-h-[65vh] overflow-y-auto clean-scroll">
@@ -352,6 +387,28 @@ export function ProjectShowcaseModal({
                   </ul>
                 </div>
               )}
+
+              {/* Project Site Mounted Storefront (优惠 / 活动 / 服务 / 产品 / 招募) */}
+              {storefront &&
+                siteConfig &&
+                ((siteConfig.mountedOfferings && siteConfig.mountedOfferings.length > 0) ||
+                  Boolean(target.isMine && storefront.onToggleMount)) && (
+                  <div className="rounded-xl border border-slate-200/85 overflow-hidden">
+                    <SiteStorefrontPanel
+                      site={siteConfig}
+                      catalog={storefront.catalog}
+                      handlers={storefront.handlers}
+                      canManage={Boolean(target.isMine && storefront.onToggleMount)}
+                      onToggleMount={
+                        storefront.onToggleMount
+                          ? (ref) =>
+                              storefront.onToggleMount?.(siteConfig.entityKey, ref, 'toggle')
+                          : undefined
+                      }
+                      compact
+                    />
+                  </div>
+                )}
 
               {/* External Website / Demo (strictly validated http/https) */}
               {safeExternalUrl && (
