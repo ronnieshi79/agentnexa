@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  CommunityProduct,
   CommunityZone,
   EntitySiteConfig,
   ProjectKind,
@@ -52,6 +51,9 @@ export interface ProjectShowcaseTarget {
   highlights?: string[];
   sourceZoneId?: string;
   linkedWorkspaceId?: string;
+  /** Optional 1:N back-reference when this temporary project was derived from a static Product */
+  derivedFromProductId?: string;
+  derivedFromProductName?: string;
   /** Whether this project has active market opportunities to jump to */
   marketSection?: ServiceMarketSection;
   marketCtaLabel?: string;
@@ -59,10 +61,10 @@ export interface ProjectShowcaseTarget {
 }
 
 export const PROJECT_KIND_META: Record<ProjectKind, { label: string; cls: string }> = {
-  delivery: { label: '交付型项目', cls: 'text-blue-700' },
-  product: { label: '产品型项目', cls: 'text-emerald-700' },
-  open_source: { label: '开源项目', cls: 'text-indigo-700' },
-  venture: { label: '孵化型项目', cls: 'text-violet-700' },
+  delivery: { label: '临时交付项目', cls: 'text-blue-700' },
+  product: { label: '产品迭代项目', cls: 'text-emerald-700' },
+  open_source: { label: '开源共建项目', cls: 'text-indigo-700' },
+  venture: { label: '孵化验证项目', cls: 'text-violet-700' },
 };
 
 export function buildShowcaseFromZoneProject(proj: ZoneProjectOpportunity): ProjectShowcaseTarget {
@@ -75,7 +77,7 @@ export function buildShowcaseFromZoneProject(proj: ZoneProjectOpportunity): Proj
       `预计 ${proj.durationDays} 天交付 · 需求角色：${proj.requiredRoles.join(' / ')}`,
     summary: proj.summary,
     ownerName: proj.publisher,
-    ownerRole: '项目发起方',
+    ownerRole: '临时协作项目发起方',
     versionLabel: proj.versionLabel,
     pricingOrBudgetLabel: `预算参考 $${proj.budgetUsd.toLocaleString('en-US')}`,
     cycleOrSlotsLabel: `周期 ${proj.durationDays} 天`,
@@ -83,34 +85,11 @@ export function buildShowcaseFromZoneProject(proj: ZoneProjectOpportunity): Proj
     highlights: proj.highlights && proj.highlights.length > 0 ? proj.highlights : proj.requiredRoles,
     sourceZoneId: proj.zoneId !== 'zone_public' ? proj.zoneId : undefined,
     linkedWorkspaceId: proj.linkedWorkspaceId,
+    derivedFromProductId: proj.derivedFromProductId,
+    derivedFromProductName: proj.derivedFromProductName,
     marketSection: 'recruit',
-    marketCtaLabel: '前往「市场 · 机会 → 招募合伙」响应',
+    marketCtaLabel: '前往「市场 · 招募」响应协作',
     isMine: proj.direction === 'published_by_me',
-  };
-}
-
-export function buildShowcaseFromProductProject(prod: CommunityProduct): ProjectShowcaseTarget {
-  const hasCrowdfund =
-    prod.recruitModes?.includes('crowdfunding') || prod.recruitModes?.includes('beta_tester');
-  return {
-    id: prod.id,
-    title: prod.name,
-    projectKind: prod.category === 'open_source' ? 'open_source' : 'product',
-    tagline: prod.tagline,
-    summary: prod.summary,
-    ownerName: prod.creatorName,
-    ownerHandle: prod.creatorHandle,
-    ownerRole: prod.creatorTags.slice(0, 2).join(' · ') || '项目主理人',
-    pricingOrBudgetLabel: prod.pricingModel,
-    cycleOrSlotsLabel: prod.recruitSlots ? `开放共创/体验 ${prod.recruitSlots} 席` : '持续迭代中',
-    websiteUrl: prod.websiteUrl,
-    highlights: prod.highlights,
-    sourceZoneId: prod.sourceZoneId,
-    marketSection: hasCrowdfund ? 'crowdfund' : 'recruit',
-    marketCtaLabel: hasCrowdfund
-      ? '前往「市场 · 机会 → 众筹体验」参与'
-      : '前往「市场 · 机会 → 招募合伙」申请共创',
-    isMine: prod.creatorExpertId === 'human_me',
   };
 }
 
@@ -213,6 +192,14 @@ export function ProjectShowcaseModal({
                   <>
                     <span aria-hidden="true">·</span>
                     <span>{target.cycleOrSlotsLabel}</span>
+                  </>
+                )}
+                {target.derivedFromProductName && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-medium text-emerald-700">
+                      派生自产品：{target.derivedFromProductName}
+                    </span>
                   </>
                 )}
               </div>
@@ -428,7 +415,7 @@ export function ProjectShowcaseModal({
 
               {/* Boundary Hint */}
               <div className="rounded-lg bg-slate-50 border border-slate-200/70 px-3.5 py-2.5 text-[11.5px] text-slate-500 leading-relaxed">
-                当前展示为项目对外主页（不含内部研发群聊与私密任务看板）。如需参与交付、联创分销或早鸟众筹，请前往「市场 · 机会」提交撮合申请，录用后自动开放对内协作空间。
+                项目是任务驱动的临时动态协作空间（含内部异构 Agent 群聊与工作看板，交付完结后归档）。如需参与交付或共建，请前往「市场 · 招募」提交申请，录用后自动开放内部协作空间。
               </div>
             </div>
           )}

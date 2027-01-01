@@ -82,11 +82,13 @@ import type {
   CommunityZone,
   ComputeNode,
   ContentVisibility,
+  DeriveProjectFromProductInput,
   EntitySiteConfig,
   ExpertAgent,
   ExpertRelationType,
   HumanExpert,
   LeasePeriod,
+  MarketOffer,
   MarketSkill,
   NodeCliEntry,
   NodeLeaseBillingCycle,
@@ -96,7 +98,9 @@ import type {
   ProjectArtifact,
   ProjectLifecycleStatus,
   ProjectWorkspace,
+  PublishCommunityProductInput,
   SettlementRecord,
+  SiteMountedOfferingRef,
   SkillKind,
   SkillOrigin,
   SpaceJoinApplication,
@@ -344,9 +348,25 @@ interface MyTeamViewProps {
   onSendGroupAnnouncement?: (zoneId: string, content: string) => void;
   onJumpToCommunityResources?: (zoneId: string) => void;
   communityProducts?: CommunityProduct[];
+  marketOffers?: MarketOffer[];
+  onPublishProduct?: (input: PublishCommunityProductInput) => string;
+  onDeriveProjectFromProduct?: (input: DeriveProjectFromProductInput) => string;
+  onToggleUpvoteProduct?: (productId: string) => void;
+  onClaimOffer?: (offerId: string) => void;
+  onJumpToKanban?: (workspaceId?: string) => void;
   entitySites?: Record<string, EntitySiteConfig>;
   onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'> & { versionNote?: string }) => void;
   onRestoreEntitySiteVersion?: (entityKey: string, versionId: string) => void;
+  onToggleEntitySiteMount?: (
+    entityKey: string,
+    ref: SiteMountedOfferingRef,
+    mode?: 'toggle' | 'add',
+    fallbackMeta?: {
+      entityKind: EntitySiteConfig['entityKind'];
+      entityId: string;
+      ownerName: string;
+    },
+  ) => void;
   onOpenMySite?: () => void;
 }
 
@@ -480,9 +500,17 @@ export function MyTeamView({
   onCreatePost,
   onSendGroupAnnouncement,
   onJumpToCommunityResources,
+  communityProducts = [],
+  marketOffers = [],
+  onPublishProduct,
+  onDeriveProjectFromProduct,
+  onToggleUpvoteProduct,
+  onClaimOffer,
+  onJumpToKanban,
   entitySites = {},
   onSaveEntitySite,
   onRestoreEntitySiteVersion,
+  onToggleEntitySiteMount,
   onOpenMySite,
 }: MyTeamViewProps) {
   const [teamSection, setTeamSection] = useState<TeamSectionTab>('agents');
@@ -1720,6 +1748,9 @@ export function MyTeamView({
                 allAgents={allAgents}
                 humanExperts={humanExperts}
                 communityPosts={communityPosts}
+                communityProducts={communityProducts}
+                marketOffers={marketOffers}
+                workspaces={workspaces}
                 zoneProjects={zoneProjects}
                 communityEvents={communityEvents}
                 spaceApplications={spaceApplications}
@@ -1733,7 +1764,12 @@ export function MyTeamView({
                 onOpenHumanDm={onOpenHumanDm}
                 onClaimZoneProject={onClaimZoneProject}
                 onEnterProjectChat={onEnterProjectChat}
+                onJumpToKanban={onJumpToKanban}
                 onOpenMarket={onJumpToMarket}
+                onPublishProduct={onPublishProduct}
+                onDeriveProjectFromProduct={onDeriveProjectFromProduct}
+                onToggleUpvoteProduct={onToggleUpvoteProduct}
+                onClaimOffer={onClaimOffer}
                 onUpdateOpportunityVisibility={onUpdateOpportunityVisibility}
                 onToggleRegisterEvent={onToggleRegisterEvent}
                 onToggleJoinZone={onToggleJoinZone}
@@ -1749,6 +1785,7 @@ export function MyTeamView({
                 entitySites={entitySites}
                 onSaveEntitySite={onSaveEntitySite}
                 onRestoreEntitySiteVersion={onRestoreEntitySiteVersion}
+                onToggleEntitySiteMount={onToggleEntitySiteMount}
               />
             ) : teamSection === 'nodes' || teamSection === 'nodes_purchase' ? (
               <SpaceNodesPanel

@@ -10,6 +10,7 @@ import {
   FolderKanban,
   Globe,
   MessageSquare,
+  Package,
   Plus,
   Receipt,
   Share2,
@@ -196,7 +197,9 @@ export function SpaceProjectsPanel({
           isManagedByMe: w.role === 'leading',
           managedLabel: '我管理',
           memberLabel: '我参与',
-          meta: `${projTaskCount} 任务 · ${projArtCount} 产物`,
+          meta: w.derivedFromProductName
+            ? `派生自 ${w.derivedFromProductName} · ${projTaskCount} 任务`
+            : `${projTaskCount} 任务 · ${projArtCount} 产物`,
           archived: isArchived,
         };
       }),
@@ -417,6 +420,8 @@ export function SpaceProjectsPanel({
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                    <span className="font-semibold text-slate-700">临时动态协作空间</span>
+                    <span aria-hidden="true">·</span>
                     <span>负责人：{leadName}</span>
                     <span aria-hidden="true">·</span>
                     <span>状态：{LIFECYCLE_LABEL[lifecycleStatus]}</span>
@@ -428,6 +433,18 @@ export function SpaceProjectsPanel({
                     )}
                   </div>
                   <p className="text-sm text-slate-800 leading-relaxed">{project.goal}</p>
+                  {project.derivedFromProductName && (
+                    <div className="pt-1 flex items-center gap-1.5 text-xs text-blue-800">
+                      <Package className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                      <span>
+                        派生自静态产品：
+                        <strong className="font-semibold">{project.derivedFromProductName}</strong>
+                      </span>
+                      <span className="text-slate-400">
+                        · 阶段交付完结归档后，底层产品资产仍在原站点/社区持续沉淀
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {isManager && onUpdateProjectLifecycle && (

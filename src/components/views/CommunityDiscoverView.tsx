@@ -56,9 +56,9 @@ import {
   type MyCommentsFilter,
 } from '../community/MyCommentsPanel';
 import { PostAdminMenu } from '../community/PostAdminMenu';
+import { ProductAssetModal } from '../community/ProductAssetModal';
 import {
   ProjectShowcaseModal,
-  buildShowcaseFromProductProject,
   buildShowcaseFromZoneProject,
   type ProjectShowcaseTarget,
 } from '../community/ProjectShowcaseModal';
@@ -85,10 +85,12 @@ import type {
   CommunityProduct,
   CommunityProductCategory,
   CommunityZone,
+  DeriveProjectFromProductInput,
   EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
   MarketOffer,
+  ProjectWorkspace,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
   PublishExpertServiceInput,
@@ -178,7 +180,10 @@ interface CommunityDiscoverViewProps {
   onJumpToKanban: (projectId?: string) => void;
   onOpenHumanDm?: (expertId: string) => void;
   communityProducts?: CommunityProduct[];
+  workspaces?: ProjectWorkspace[];
   onPublishProduct?: (input: PublishCommunityProductInput) => string;
+  onDeriveProjectFromProduct?: (input: DeriveProjectFromProductInput) => string;
+  onOpenProjectChat?: (workspaceId: string) => void;
   onToggleUpvoteProduct?: (productId: string) => void;
   marketOffers?: MarketOffer[];
   onPublishOffer?: (input: PublishMarketOfferInput) => string;
@@ -329,7 +334,10 @@ export function CommunityDiscoverView({
   onJumpToKanban,
   onOpenHumanDm,
   communityProducts = [],
+  workspaces = [],
   onPublishProduct,
+  onDeriveProjectFromProduct,
+  onOpenProjectChat,
   onToggleUpvoteProduct,
   marketOffers = [],
   onPublishOffer,
@@ -359,6 +367,11 @@ export function CommunityDiscoverView({
   };
   const [formatFilter, setFormatFilter] = useState<'all' | CommunityPostFormat>('all');
   const [showcaseTarget, setShowcaseTarget] = useState<ProjectShowcaseTarget | null>(null);
+  const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  const activeProduct = useMemo(
+    () => (activeProductId ? communityProducts.find((p) => p.id === activeProductId) || null : null),
+    [activeProductId, communityProducts],
+  );
   const [previewAgentSite, setPreviewAgentSite] = useState<ExpertAgent | null>(null);
   const [copiedOfferId, setCopiedOfferId] = useState<string | null>(null);
   const [favoritesSubFilter, setFavoritesSubFilter] = useState<'all' | 'bookmarks' | 'likes'>('all');
@@ -617,7 +630,7 @@ export function CommunityDiscoverView({
         id: prod.id,
         title: prod.name,
         subtitle: prod.tagline,
-        projectKindLabel: prod.category === 'open_source' ? '开源项目' : '产品型项目',
+        projectKindLabel: prod.category === 'open_source' ? '开源产品' : '静态产品',
         sourceProductId: prod.id,
         sourceZoneId: prod.sourceZoneId,
         websiteUrl: prod.websiteUrl,
@@ -628,7 +641,7 @@ export function CommunityDiscoverView({
         id: proj.id,
         title: proj.title,
         subtitle: proj.tagline || `预计 ${proj.durationDays} 天交付`,
-        projectKindLabel: '交付型项目',
+        projectKindLabel: '临时协作项目',
         sourceZoneId: proj.zoneId !== 'zone_public' ? proj.zoneId : undefined,
         websiteUrl: proj.websiteUrl,
       });
@@ -1768,7 +1781,7 @@ export function CommunityDiscoverView({
                                   return;
                                 }
                                 if (liveProduct) {
-                                  setShowcaseTarget(buildShowcaseFromProductProject(liveProduct));
+                                  setActiveProductId(liveProduct.id);
                                   return;
                                 }
                                 const matchedProj = liveRecruit || projectMap.get(res.id);
@@ -2022,10 +2035,10 @@ export function CommunityDiscoverView({
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                                       <span className="font-semibold text-slate-600">
-                                        挂载项目主页
+                                        挂载临时项目
                                       </span>
                                       <span aria-hidden="true">·</span>
-                                      <span>交付型项目</span>
+                                      <span>临时协作项目</span>
                                       <span aria-hidden="true">·</span>
                                       <span>{linkedProj.publisher}</span>
                                     </div>
@@ -2035,33 +2048,31 @@ export function CommunityDiscoverView({
                                   </div>
                                 </div>
                                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 group-hover:text-blue-700 shrink-0">
-                                  <span>项目主页</span>
+                                  <span>协作详情</span>
                                   <ArrowUpRight className="w-3.5 h-3.5" />
                                 </span>
                               </button>
                             )}
 
-                            {/* Legacy Linked Product-Project → Lightweight Static Project Homepage Mount */}
+                            {/* Legacy Linked Static Product → Dedicated ProductAssetModal */}
                             {!post.mountedResource && linkedProduct && (
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setShowcaseTarget(buildShowcaseFromProductProject(linkedProduct))
-                                }
+                                onClick={() => setActiveProductId(linkedProduct.id)}
                                 className="w-full text-left rounded-lg bg-[#FAFAFA] hover:bg-slate-50 border border-slate-200/80 hover:border-slate-300 px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors group"
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                  <FolderKanban className="w-4 h-4 text-emerald-700 shrink-0" />
+                                  <Package className="w-4 h-4 text-blue-700 shrink-0" />
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                                       <span className="font-semibold text-slate-600">
-                                        挂载项目主页
+                                        挂载静态产品
                                       </span>
                                       <span aria-hidden="true">·</span>
                                       <span>
                                         {linkedProduct.category === 'open_source'
-                                          ? '开源项目'
-                                          : '产品型项目'}
+                                          ? '开源产品'
+                                          : '静态产品'}
                                       </span>
                                       <span aria-hidden="true">·</span>
                                       <span>{linkedProduct.pricingModel}</span>
@@ -2075,7 +2086,7 @@ export function CommunityDiscoverView({
                                   </div>
                                 </div>
                                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 group-hover:text-blue-700 shrink-0">
-                                  <span>项目主页</span>
+                                  <span>查看产品</span>
                                   <ArrowUpRight className="w-3.5 h-3.5" />
                                 </span>
                               </button>
@@ -3145,6 +3156,10 @@ export function CommunityDiscoverView({
             onToggleUpvoteProduct,
             onOpenHumanDm: (exp) => onOpenHumanDm?.(exp.id),
             onStartNegotiation: (ag) => onStartNegotiation(ag.id),
+            onInspectProduct: (prod) => {
+              setShowcaseTarget(null);
+              setActiveProductId(prod.id);
+            },
             onJumpToMarket: (sec) => {
               setShowcaseTarget(null);
               if (sec) onJumpToMarketSection?.(sec);
@@ -3153,6 +3168,7 @@ export function CommunityDiscoverView({
           onToggleMount: onToggleEntitySiteMount,
         }}
         onClose={() => setShowcaseTarget(null)}
+        onOpenProjectChat={onOpenProjectChat}
         onJumpToMarketSection={(sec) => {
           setShowcaseTarget(null);
           onJumpToMarketSection?.(sec);
@@ -3171,6 +3187,43 @@ export function CommunityDiscoverView({
               zoneId: z.id,
             });
           }
+        }}
+      />
+
+      <ProductAssetModal
+        product={activeProduct}
+        zones={zones}
+        offers={marketOffers}
+        workspaces={workspaces}
+        zoneProjects={zoneProjects}
+        onClose={() => setActiveProductId(null)}
+        onToggleUpvote={onToggleUpvoteProduct}
+        onClaimOffer={onClaimOffer}
+        onInspectCommunity={(zoneId) => {
+          const z = zones.find((item) => item.id === zoneId);
+          setActiveProductId(null);
+          if (z && onInspectCreatorGroup) {
+            onInspectCreatorGroup({
+              creatorName: z.principalName,
+              creatorRole: `${z.name} · 主理人`,
+              zoneId: z.id,
+            });
+          }
+        }}
+        onInspectCreator={(prod) => {
+          setActiveProductId(null);
+          onInspectCreatorGroup?.({
+            creatorName: prod.creatorName,
+            creatorRole: `${prod.creatorHandle} · 产品维护者`,
+            zoneId: prod.sourceZoneId,
+          });
+        }}
+        onDeriveProject={onDeriveProjectFromProduct}
+        onOpenProjectChat={onOpenProjectChat}
+        onJumpToKanban={onJumpToKanban}
+        onJumpToMarketSection={(sec) => {
+          setActiveProductId(null);
+          onJumpToMarketSection?.(sec);
         }}
       />
 

@@ -26,6 +26,7 @@ import type {
   CommunityResourceProfile,
   CommunityZone,
   ContentVisibility,
+  DeriveProjectFromProductInput,
   EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
@@ -33,6 +34,7 @@ import type {
   ProductRecruitMode,
   ProjectApplicationAiAssessment,
   ProjectApplicationKind,
+  ProjectWorkspace,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
   PublishExpertServiceInput,
@@ -51,6 +53,7 @@ import {
   PlazaMarketView,
   type MarketPostInteractionTarget,
 } from '../community/PlazaMarketView';
+import { ProductAssetModal } from '../community/ProductAssetModal';
 import {
   CenteredWorkspaceShell,
   RailNavButton,
@@ -86,6 +89,7 @@ interface CommunityHubViewProps {
   marketOffers?: MarketOffer[];
   communityPosts: CommunityPost[];
   communityProducts: CommunityProduct[];
+  workspaces?: ProjectWorkspace[];
   topicSeed: 'all' | CommunityPostType | null;
   onClearTopicSeed: () => void;
   followedEntityKeys: string[];
@@ -119,6 +123,7 @@ interface CommunityHubViewProps {
     linkedOfferId?: string;
   }) => string | void;
   onPublishProduct: (input: PublishCommunityProductInput) => string;
+  onDeriveProjectFromProduct?: (input: DeriveProjectFromProductInput) => string;
   onPublishOffer?: (input: PublishMarketOfferInput) => string;
   onClaimOffer?: (offerId: string) => void;
   onApplyProductOpportunity?: (productId: string, mode: ProductRecruitMode, note: string) => void;
@@ -229,6 +234,7 @@ export function CommunityHubView({
   marketOffers = [],
   communityPosts,
   communityProducts,
+  workspaces = [],
   topicSeed,
   onClearTopicSeed,
   followedEntityKeys,
@@ -243,6 +249,7 @@ export function CommunityHubView({
   openSubmitSignal,
   onCreatePost,
   onPublishProduct,
+  onDeriveProjectFromProduct,
   onPublishOffer,
   onClaimOffer,
   onApplyProductOpportunity,
@@ -269,6 +276,14 @@ export function CommunityHubView({
   onOpenMySite,
 }: CommunityHubViewProps) {
   const [previewTarget, setPreviewTarget] = useState<CreatorPreviewTarget | null>(null);
+  const [previewProductId, setPreviewProductId] = useState<string | null>(null);
+  const previewProduct = useMemo(
+    () =>
+      previewProductId
+        ? communityProducts.find((p) => p.id === previewProductId) || null
+        : null,
+    [communityProducts, previewProductId],
+  );
   const [localRubricSignal, setLocalRubricSignal] = useState(0);
   const [feedMountSignal, setFeedMountSignal] = useState(0);
   const [focusPostSignal, setFocusPostSignal] = useState<{
@@ -577,6 +592,7 @@ export function CommunityHubView({
               onChangeSection={(sec) => onChangeTab(SECTION_TO_MARKET_TAB[sec])}
               communityPosts={communityPosts}
               products={communityProducts}
+              workspaces={workspaces}
               agents={allAgents}
               privateAgents={privateAgents}
               humanExperts={humanExperts}
@@ -590,6 +606,7 @@ export function CommunityHubView({
               openSubmitSignal={openSubmitSignal}
               onToggleUpvoteProduct={onToggleUpvoteProduct}
               onPublishProduct={onPublishProduct}
+              onDeriveProjectFromProduct={onDeriveProjectFromProduct}
               onPublishOffer={onPublishOffer}
               onClaimOffer={onClaimOffer}
               onApplyProductOpportunity={onApplyProductOpportunity}
@@ -638,6 +655,7 @@ export function CommunityHubView({
               communityEvents={communityEvents}
               communityPosts={communityPosts}
               communityProducts={communityProducts}
+              workspaces={workspaces}
               marketOffers={marketOffers}
               onPublishOffer={onPublishOffer}
               onClaimOffer={onClaimOffer}
@@ -659,6 +677,8 @@ export function CommunityHubView({
               onToggleFollowEntity={onToggleFollowEntity}
               onCreatePost={onCreatePost}
               onPublishProduct={onPublishProduct}
+              onDeriveProjectFromProduct={onDeriveProjectFromProduct}
+              onOpenProjectChat={onOpenProjectChat}
               onToggleUpvoteProduct={onToggleUpvoteProduct}
               onInspectCreatorGroup={setPreviewTarget}
               onOpenHumanDm={onOpenHumanDm}
@@ -706,6 +726,15 @@ export function CommunityHubView({
             onToggleUpvoteProduct,
             onOpenHumanDm: (exp) => onOpenHumanDm(exp.id),
             onStartNegotiation: (ag) => onStartNegotiation(ag.id),
+            onInspectProduct: (prod) => {
+              setPreviewTarget(null);
+              setPreviewProductId(prod.id);
+            },
+            onCreateProduct: onPublishProduct,
+            onDeriveProject: (prod) => {
+              setPreviewTarget(null);
+              setPreviewProductId(prod.id);
+            },
             onJumpToMarket: (sec) => {
               setPreviewTarget(null);
               if (sec) onChangeTab(SECTION_TO_MARKET_TAB[sec]);
@@ -718,6 +747,24 @@ export function CommunityHubView({
         onToggleJoinZone={onToggleJoinZone}
         onApplyToJoinZone={onApplyToJoinZone}
         onOpenHumanDm={onOpenHumanDm}
+      />
+
+      <ProductAssetModal
+        product={previewProduct}
+        zones={allZones}
+        offers={marketOffers}
+        workspaces={workspaces}
+        zoneProjects={zoneProjects}
+        onClose={() => setPreviewProductId(null)}
+        onToggleUpvote={onToggleUpvoteProduct}
+        onClaimOffer={onClaimOffer}
+        onDeriveProject={onDeriveProjectFromProduct}
+        onOpenProjectChat={onOpenProjectChat}
+        onJumpToKanban={onJumpToKanban}
+        onJumpToMarketSection={(sec) => {
+          setPreviewProductId(null);
+          onChangeTab(SECTION_TO_MARKET_TAB[sec]);
+        }}
       />
     </CenteredWorkspaceShell>
   );

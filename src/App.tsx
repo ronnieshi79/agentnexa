@@ -512,9 +512,16 @@ export default function App() {
                 store.openCommunityManage(zoneId, 'resources')
               }
               communityProducts={store.communityProducts}
+              marketOffers={store.marketOffers}
+              onPublishProduct={store.publishCommunityProduct}
+              onDeriveProjectFromProduct={store.deriveProjectFromProduct}
+              onToggleUpvoteProduct={store.toggleUpvoteProduct}
+              onClaimOffer={store.claimMarketOffer}
+              onJumpToKanban={store.openKanbanForProject}
               entitySites={store.entitySites}
               onSaveEntitySite={store.saveEntitySite}
               onRestoreEntitySiteVersion={store.restoreEntitySiteVersion}
+              onToggleEntitySiteMount={store.toggleEntitySiteMount}
               onOpenMySite={() => setAccountModalTab('site')}
             />
           )}
@@ -538,6 +545,7 @@ export default function App() {
               marketOffers={store.marketOffers}
               communityPosts={store.communityPosts}
               communityProducts={store.communityProducts}
+              workspaces={store.workspaces}
               topicSeed={store.communityTopicSeed}
               onClearTopicSeed={store.clearCommunityTopicSeed}
               followedEntityKeys={store.followedEntityKeys}
@@ -550,6 +558,7 @@ export default function App() {
               onToggleMarketListing={store.toggleMarketListing}
               onCreatePost={store.createCommunityPost}
               onPublishProduct={store.publishCommunityProduct}
+              onDeriveProjectFromProduct={store.deriveProjectFromProduct}
               onPublishOffer={store.publishMarketOffer}
               onClaimOffer={store.claimMarketOffer}
               onApplyProductOpportunity={store.applyProductOpportunity}
@@ -707,6 +716,7 @@ export default function App() {
             onClaimOffer: store.claimMarketOffer,
             onToggleRegisterEvent: (eventId) => store.toggleRegisterCommunityEvent(eventId),
             onToggleUpvoteProduct: store.toggleUpvoteProduct,
+            onCreateProduct: store.publishCommunityProduct,
             onOpenHumanDm: (exp) => {
               setAccountModalTab(null);
               store.openHumanDm(exp.id);

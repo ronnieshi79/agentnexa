@@ -5,6 +5,7 @@ import {
   Calendar,
   Check,
   Copy,
+  FolderKanban,
   Layers,
   MessageSquare,
   Package,
@@ -20,11 +21,13 @@ import {
 import type {
   CommunityEvent,
   CommunityProduct,
+  CommunityProductCategory,
   CommunityZone,
   EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
   MarketOffer,
+  PublishCommunityProductInput,
   SiteMountedOfferingKind,
   SiteMountedOfferingRef,
   ZoneProjectOpportunity,
@@ -47,6 +50,8 @@ export interface SiteStorefrontHandlers {
   onOpenHumanDm?: (expert: HumanExpert, context?: string) => void;
   onStartNegotiation?: (agent: ExpertAgent) => void;
   onInspectProduct?: (product: CommunityProduct) => void;
+  onCreateProduct?: (input: PublishCommunityProductInput) => string;
+  onDeriveProject?: (product: CommunityProduct) => void;
   onInspectProject?: (project: ZoneProjectOpportunity) => void;
   onInspectZone?: (zone: CommunityZone) => void;
   onJumpToFeed?: () => void;
@@ -117,8 +122,40 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
   compact = false,
 }) => {
   const [manageOpen, setManageOpen] = useState(false);
-  const [pickerTab, setPickerTab] = useState<SiteMountedOfferingKind>('offer');
+  const [pickerTab, setPickerTab] = useState<SiteMountedOfferingKind>('product');
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
+  const [creatingProduct, setCreatingProduct] = useState(false);
+  const [newProdName, setNewProdName] = useState('');
+  const [newProdTagline, setNewProdTagline] = useState('');
+  const [newProdPricing, setNewProdPricing] = useState<'开源免费' | 'Freemium' | '商业订阅'>('Freemium');
+  const [newProdVersion, setNewProdVersion] = useState('v1.0');
+  const [newProdCategory, setNewProdCategory] = useState<CommunityProductCategory>('dev_tool');
+  const [newProdUrl, setNewProdUrl] = useState('');
+
+  const handleQuickCreateProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!handlers?.onCreateProduct || !newProdName.trim()) return;
+    handlers.onCreateProduct({
+      name: newProdName.trim(),
+      tagline: newProdTagline.trim() || '挂载于自建站点的静态产品资产',
+      summary:
+        newProdTagline.trim() ||
+        `${newProdName.trim()} 作为长期维护的产品组件上架于当前站点橱窗，支持直接体验与按需派生协作项目。`,
+      category: newProdCategory,
+      ownerKind: site.entityKind === 'community' ? 'community' : 'personal',
+      sourceZoneId: site.entityKind === 'community' ? site.entityId : undefined,
+      versionLabel: newProdVersion.trim() || 'v1.0',
+      pricingModel: newProdPricing,
+      websiteUrl: newProdUrl.trim() || undefined,
+      creatorTags: ['站点产品'],
+      visibility: 'public',
+      skipAutoPost: true,
+    });
+    setNewProdName('');
+    setNewProdTagline('');
+    setNewProdUrl('');
+    setCreatingProduct(false);
+  };
 
   const mountedRefs = site.mountedOfferings || [];
 
@@ -314,39 +351,155 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                 })
               ))}
 
-            {pickerTab === 'product' &&
-              (catalog.products.length === 0 ? (
-                <div className="py-3 text-xs text-slate-400">暂无可挂载的产品</div>
-              ) : (
-                catalog.products.map((prod) => {
-                  const checked = isMounted('product', prod.id);
-                  return (
-                    <button
-                      key={prod.id}
-                      type="button"
-                      onClick={() => onToggleMount({ kind: 'product', entityId: prod.id })}
-                      className="w-full py-2 flex items-center justify-between gap-3 text-left hover:bg-white/70 px-1.5 transition-colors cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">
-                          {prod.name}
-                        </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          {prod.tagline} · {prod.pricingModel}
-                        </div>
+            {pickerTab === 'product' && (
+              <div className="space-y-1">
+                {handlers?.onCreateProduct && (
+                  <div className="py-2 px-1.5 border-b border-slate-200/70">
+                    {!creatingProduct ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-500">
+                          产品为长期静态资产，可直接在本站点货架新建上架
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCreatingProduct(true)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>新建静态产品上架</span>
+                        </button>
                       </div>
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
-                          checked ? 'text-emerald-700' : 'text-slate-500'
-                        }`}
+                    ) : (
+                      <form onSubmit={handleQuickCreateProduct} className="space-y-2 py-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-slate-800">
+                            新建静态产品并挂载到本站点
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCreatingProduct(false)}
+                            className="text-[11px] text-slate-400 hover:text-slate-700 cursor-pointer"
+                          >
+                            取消
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            required
+                            value={newProdName}
+                            onChange={(e) => setNewProdName(e.target.value)}
+                            placeholder="产品名称（如 AgentEval Studio）"
+                            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                          />
+                          <input
+                            type="text"
+                            value={newProdTagline}
+                            onChange={(e) => setNewProdTagline(e.target.value)}
+                            placeholder="一句话定位 / 核心价值"
+                            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          <select
+                            value={newProdCategory}
+                            onChange={(e) =>
+                              setNewProdCategory(e.target.value as CommunityProductCategory)
+                            }
+                            aria-label="产品类型"
+                            className="h-8 px-2 rounded-md border border-slate-200 bg-white text-xs text-slate-800"
+                          >
+                            <option value="dev_tool">开发工具</option>
+                            <option value="agent_platform">Agent 平台</option>
+                            <option value="productivity">效率工具</option>
+                            <option value="vertical_ai">垂直行业 AI</option>
+                            <option value="open_source">开源产品</option>
+                          </select>
+                          <input
+                            type="text"
+                            value={newProdVersion}
+                            onChange={(e) => setNewProdVersion(e.target.value)}
+                            placeholder="版本（如 v1.0）"
+                            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400"
+                          />
+                          <select
+                            value={newProdPricing}
+                            onChange={(e) =>
+                              setNewProdPricing(
+                                e.target.value as '开源免费' | 'Freemium' | '商业订阅',
+                              )
+                            }
+                            aria-label="定价方式"
+                            className="h-8 px-2 rounded-md border border-slate-200 bg-white text-xs text-slate-800"
+                          >
+                            <option value="Freemium">Freemium</option>
+                            <option value="开源免费">开源免费</option>
+                            <option value="商业订阅">商业订阅</option>
+                          </select>
+                          <input
+                            type="url"
+                            value={newProdUrl}
+                            onChange={(e) => setNewProdUrl(e.target.value)}
+                            placeholder="演示链接（可选）"
+                            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                          />
+                        </div>
+                        <div className="flex justify-end">
+                          <button
+                            type="submit"
+                            className="h-7 px-3 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                          >
+                            创建并上架
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                {catalog.products.length === 0 ? (
+                  <div className="py-3 text-xs text-slate-400">暂无可挂载的产品</div>
+                ) : (
+                  catalog.products.map((prod) => {
+                    const checked = isMounted('product', prod.id);
+                    return (
+                      <button
+                        key={prod.id}
+                        type="button"
+                        onClick={() => onToggleMount({ kind: 'product', entityId: prod.id })}
+                        className="w-full py-2 flex items-center justify-between gap-3 text-left hover:bg-white/70 px-1.5 transition-colors cursor-pointer"
                       >
-                        {checked ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                        <span>{checked ? '已挂载' : '挂载'}</span>
-                      </span>
-                    </button>
-                  );
-                })
-              ))}
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 truncate">
+                            {prod.name}
+                            {prod.versionLabel && (
+                              <span className="ml-1.5 font-mono text-[11px] font-normal text-slate-400">
+                                {prod.versionLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {prod.tagline} · {prod.pricingModel}
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                            checked ? 'text-emerald-700' : 'text-slate-500'
+                          }`}
+                        >
+                          {checked ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Plus className="w-3.5 h-3.5" />
+                          )}
+                          <span>{checked ? '已挂载' : '挂载'}</span>
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
 
             {pickerTab === 'service' && (
               <>
@@ -660,7 +813,13 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                     <Package className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-400 flex-wrap">
-                        <span className="font-semibold text-blue-700">{KIND_LABELS.product}</span>
+                        <span className="font-semibold text-blue-700">静态产品</span>
+                        {prod.versionLabel && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono text-slate-600">{prod.versionLabel}</span>
+                          </>
+                        )}
                         <span aria-hidden="true">·</span>
                         <span>{prod.pricingModel}</span>
                         {prod.recruitReward && (
@@ -690,6 +849,16 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                       >
                         <ThumbsUp className="w-3 h-3" />
                         <span>{prod.upvotes}</span>
+                      </button>
+                    )}
+                    {canManage && handlers?.onDeriveProject && (
+                      <button
+                        type="button"
+                        onClick={() => handlers.onDeriveProject?.(prod)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      >
+                        <FolderKanban className="w-3.5 h-3.5 text-slate-500" />
+                        <span>派生项目</span>
                       </button>
                     )}
                     {handlers?.onInspectProduct && (

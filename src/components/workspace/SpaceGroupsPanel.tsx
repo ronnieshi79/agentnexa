@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowUpRight,
   Blocks,
@@ -7,16 +7,20 @@ import {
   Check,
   Copy,
   Cpu,
+  FolderKanban,
   Globe,
   HardDrive,
   KeyRound,
   Lock,
   LogOut,
   MessageSquare,
+  Package,
   Pin,
+  Plus,
   Power,
   RefreshCw,
   Rocket,
+  ThumbsUp,
   Trash2,
   UserMinus,
   Users,
@@ -27,15 +31,22 @@ import type {
   CommunityEvent,
   CommunityEventFormat,
   CommunityPost,
+  CommunityProduct,
+  CommunityProductCategory,
   CommunityResourceAccessLevel,
   CommunityResourceGrant,
   CommunityZone,
   ComputeNode,
   ContentVisibility,
+  DeriveProjectFromProductInput,
   EntitySiteConfig,
   ExpertAgent,
   HumanExpert,
+  MarketOffer,
   MarketSkill,
+  ProjectWorkspace,
+  PublishCommunityProductInput,
+  SiteMountedOfferingRef,
   SpaceJoinApplication,
   SpaceMemberRole,
   StorageVolume,
@@ -47,6 +58,7 @@ import {
   sanitizeSiteSlug,
 } from '../../utils/entitySite';
 import { EmbeddedSiteWorkspace } from '../community/EmbeddedSiteWorkspace';
+import { ProductAssetModal } from '../community/ProductAssetModal';
 import { EntityTitleDropdown, type EntitySwitcherItem } from './FlatEntitySwitcher';
 
 interface SpaceGroupsPanelProps {
@@ -55,6 +67,9 @@ interface SpaceGroupsPanelProps {
   allAgents: ExpertAgent[];
   humanExperts: HumanExpert[];
   communityPosts: CommunityPost[];
+  communityProducts?: CommunityProduct[];
+  marketOffers?: MarketOffer[];
+  workspaces?: ProjectWorkspace[];
   zoneProjects: ZoneProjectOpportunity[];
   communityEvents: CommunityEvent[];
   spaceApplications?: SpaceJoinApplication[];
@@ -68,7 +83,12 @@ interface SpaceGroupsPanelProps {
   onOpenHumanDm?: (expertId: string) => void;
   onClaimZoneProject?: (oppId: string) => string;
   onEnterProjectChat?: (projectId: string) => void;
+  onJumpToKanban?: (workspaceId?: string) => void;
   onOpenMarket?: () => void;
+  onPublishProduct?: (input: PublishCommunityProductInput) => string;
+  onDeriveProjectFromProduct?: (input: DeriveProjectFromProductInput) => string;
+  onToggleUpvoteProduct?: (productId: string) => void;
+  onClaimOffer?: (offerId: string) => void;
   onUpdateOpportunityVisibility?: (
     kind: 'project' | 'event' | 'product',
     id: string,
@@ -97,9 +117,34 @@ interface SpaceGroupsPanelProps {
   entitySites?: Record<string, EntitySiteConfig>;
   onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'> & { versionNote?: string }) => void;
   onRestoreEntitySiteVersion?: (entityKey: string, versionId: string) => void;
+  onToggleEntitySiteMount?: (
+    entityKey: string,
+    ref: SiteMountedOfferingRef,
+    mode?: 'toggle' | 'add',
+    fallbackMeta?: {
+      entityKind: EntitySiteConfig['entityKind'];
+      entityId: string;
+      ownerName: string;
+    },
+  ) => void;
 }
 
-type CommunityTab = 'summary' | 'digest' | 'resources' | 'activities' | 'members' | 'site';
+type CommunityTab =
+  | 'summary'
+  | 'products'
+  | 'digest'
+  | 'resources'
+  | 'activities'
+  | 'members'
+  | 'site';
+
+const PRODUCT_CATEGORY_LABELS: Record<CommunityProductCategory, string> = {
+  dev_tool: '开发工具',
+  agent_platform: 'Agent 平台',
+  productivity: '效率工具',
+  vertical_ai: '垂直行业 AI',
+  open_source: '开源产品',
+};
 
 const ACCESS_LEVEL_LABELS: Record<CommunityResourceAccessLevel, string> = {
   owner_only: '仅主理层',
@@ -136,6 +181,9 @@ export function SpaceGroupsPanel({
   allAgents,
   humanExperts,
   communityPosts,
+  communityProducts = [],
+  marketOffers = [],
+  workspaces = [],
   zoneProjects,
   communityEvents,
   spaceApplications = [],
@@ -148,7 +196,12 @@ export function SpaceGroupsPanel({
   onStartNegotiation,
   onOpenHumanDm,
   onEnterProjectChat,
+  onJumpToKanban,
   onOpenMarket,
+  onPublishProduct,
+  onDeriveProjectFromProduct,
+  onToggleUpvoteProduct,
+  onClaimOffer,
   onUpdateOpportunityVisibility,
   onToggleRegisterEvent,
   onToggleJoinZone,
@@ -164,6 +217,7 @@ export function SpaceGroupsPanel({
   entitySites,
   onSaveEntitySite,
   onRestoreEntitySiteVersion,
+  onToggleEntitySiteMount,
 }: SpaceGroupsPanelProps) {
   const myZones = useMemo(
     () =>
@@ -181,6 +235,14 @@ export function SpaceGroupsPanel({
   );
   const [activeTab, setActiveTab] = useState<CommunityTab>('summary');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [inspectingProductId, setInspectingProductId] = useState<string | null>(null);
+  const [createProdOpen, setCreateProdOpen] = useState(false);
+  const [prodName, setProdName] = useState('');
+  const [prodTagline, setProdTagline] = useState('');
+  const [prodCategory, setProdCategory] = useState<CommunityProductCategory>('dev_tool');
+  const [prodVersion, setProdVersion] = useState('v1.0');
+  const [prodPricing, setProdPricing] = useState<'开源免费' | 'Freemium' | '商业订阅'>('Freemium');
+  const [prodDemoUrl, setProdDemoUrl] = useState('');
 
   useEffect(() => {
     if (selectedZoneSeed && myZones.some((z) => z.id === selectedZoneSeed)) {
@@ -237,6 +299,27 @@ export function SpaceGroupsPanel({
   const zoneEventList = useMemo(
     () => (zone ? communityEvents.filter((e) => e.zoneId === zone.id) : []),
     [communityEvents, zone],
+  );
+
+  const zoneProductList = useMemo(() => {
+    if (!zone) return [];
+    const commSiteKey = buildEntitySiteKey('community', zone.id);
+    const mountedProdIds = new Set(
+      (entitySites?.[commSiteKey]?.mountedOfferings || [])
+        .filter((ref) => ref.kind === 'product')
+        .map((ref) => ref.entityId),
+    );
+    return communityProducts.filter(
+      (p) => p.sourceZoneId === zone.id || mountedProdIds.has(p.id),
+    );
+  }, [communityProducts, entitySites, zone]);
+
+  const inspectingProduct = useMemo(
+    () =>
+      inspectingProductId
+        ? communityProducts.find((p) => p.id === inspectingProductId) || null
+        : null,
+    [communityProducts, inspectingProductId],
   );
 
   const zoneAgents = useMemo(() => {
@@ -310,9 +393,10 @@ export function SpaceGroupsPanel({
             {(
               [
                 { id: 'summary', label: '概要' },
+                { id: 'products', label: `产品 (${zoneProductList.length})` },
                 { id: 'digest', label: '精华沉淀' },
                 { id: 'resources', label: '共享资源' },
-                { id: 'activities', label: '项目与活动' },
+                { id: 'activities', label: '临时项目与活动' },
                 { id: 'members', label: '成员与 Agents' },
                 { id: 'site', label: 'Site' },
               ] as { id: CommunityTab; label: string }[]
@@ -387,12 +471,12 @@ export function SpaceGroupsPanel({
                   <div className="text-[11px] text-slate-400">含 {zoneAgents.length} 个 Agents</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500">精华沉淀</div>
+                  <div className="text-[11px] text-slate-500">静态产品</div>
                   <div className="mt-0.5 font-mono tabular-nums text-lg font-bold text-slate-950">
-                    {zonePosts.length}
+                    {zoneProductList.length}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    {zonePosts.filter((p) => p.pinned).length} 条置顶
+                    可挂载至社区 Site 橱窗
                   </div>
                 </div>
                 <div>
@@ -403,7 +487,7 @@ export function SpaceGroupsPanel({
                   <div className="text-[11px] text-slate-400">节点、存储与 Skills</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500">项目与活动</div>
+                  <div className="text-[11px] text-slate-500">临时项目与活动</div>
                   <div className="mt-0.5 font-mono tabular-nums text-lg font-bold text-slate-950">
                     {zoneProjectList.length + zoneEventList.length}
                   </div>
@@ -488,6 +572,249 @@ export function SpaceGroupsPanel({
             </section>
           </div>
         )}
+
+        {/* Tab 1.5: 社区静态产品货架（长期资产，与临时项目空间分离） */}
+        {activeTab === 'products' && (() => {
+          const commSiteKey = buildEntitySiteKey('community', zone.id);
+          const mountedSet = new Set(
+            (entitySites?.[commSiteKey]?.mountedOfferings || [])
+              .filter((ref) => ref.kind === 'product')
+              .map((ref) => ref.entityId),
+          );
+          const handleCreateCommunityProduct = (e: FormEvent) => {
+            e.preventDefault();
+            if (!onPublishProduct || !prodName.trim()) return;
+            onPublishProduct({
+              name: prodName.trim(),
+              tagline: prodTagline.trim() || `${zone.name} 社区静态产品资产`,
+              summary:
+                prodTagline.trim() ||
+                `由「${zone.name}」长期维护的静态产品组件，挂载于社区 Site，并可按需 1:N 派生临时协作项目。`,
+              category: prodCategory,
+              ownerKind: 'community',
+              sourceZoneId: zone.id,
+              versionLabel: prodVersion.trim() || 'v1.0',
+              pricingModel: prodPricing,
+              websiteUrl: prodDemoUrl.trim() || undefined,
+              creatorTags: [zone.shortCode || '社区产品'],
+              visibility: 'public',
+              skipAutoPost: true,
+            });
+            setProdName('');
+            setProdTagline('');
+            setProdDemoUrl('');
+            setCreateProdOpen(false);
+          };
+
+          return (
+            <div className="space-y-4 pb-8">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                    <Package className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                    <span>社区静态产品货架</span>
+                  </div>
+                  <p className="text-[11.5px] text-slate-500">
+                    产品是社区长期沉淀的静态组件，自动同步至社区 Site 橱窗；需要阶段迭代或发版时，可从任一产品按需派生 1~N 个临时协作项目。
+                  </p>
+                </div>
+                {isManager && onPublishProduct && (
+                  <button
+                    type="button"
+                    onClick={() => setCreateProdOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{createProdOpen ? '收起表单' : '上架静态产品'}</span>
+                  </button>
+                )}
+              </div>
+
+              {isManager && onPublishProduct && createProdOpen && (
+                <form
+                  onSubmit={handleCreateCommunityProduct}
+                  className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
+                >
+                  <div className="text-xs font-bold text-slate-900">
+                    新增社区静态产品（自动挂载至「{zone.name}」Site）
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      required
+                      value={prodName}
+                      onChange={(e) => setProdName(e.target.value)}
+                      placeholder="产品名称（如 FlowBench CLI）"
+                      className="h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                    />
+                    <input
+                      type="text"
+                      value={prodTagline}
+                      onChange={(e) => setProdTagline(e.target.value)}
+                      placeholder="一句话产品定位"
+                      className="h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <select
+                      value={prodCategory}
+                      onChange={(e) =>
+                        setProdCategory(e.target.value as CommunityProductCategory)
+                      }
+                      aria-label="产品类型"
+                      className="h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800"
+                    >
+                      <option value="dev_tool">开发工具</option>
+                      <option value="agent_platform">Agent 平台</option>
+                      <option value="productivity">效率工具</option>
+                      <option value="vertical_ai">垂直行业 AI</option>
+                      <option value="open_source">开源产品</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={prodVersion}
+                      onChange={(e) => setProdVersion(e.target.value)}
+                      placeholder="版本（如 v1.0）"
+                      className="h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400"
+                    />
+                    <select
+                      value={prodPricing}
+                      onChange={(e) =>
+                        setProdPricing(e.target.value as '开源免费' | 'Freemium' | '商业订阅')
+                      }
+                      aria-label="定价模式"
+                      className="h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800"
+                    >
+                      <option value="Freemium">Freemium</option>
+                      <option value="开源免费">开源免费</option>
+                      <option value="商业订阅">商业订阅</option>
+                    </select>
+                    <input
+                      type="url"
+                      value={prodDemoUrl}
+                      onChange={(e) => setProdDemoUrl(e.target.value)}
+                      placeholder="演示 / 文档 URL（可选）"
+                      className="h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCreateProdOpen(false)}
+                      className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 cursor-pointer"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="submit"
+                      className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      创建并上架到社区
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {zoneProductList.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white py-10 text-center text-xs text-slate-400">
+                  该社区尚未上架静态产品组件。{isManager ? '点击右上角「上架静态产品」即可添加。' : ''}
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/90 bg-white">
+                  {zoneProductList.map((prod) => {
+                    const isMountedOnSite = mountedSet.has(prod.id);
+                    const derivedCount = workspaces.filter(
+                      (w) => w.derivedFromProductId === prod.id,
+                    ).length;
+                    return (
+                      <div
+                        key={prod.id}
+                        className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                            <span className="font-semibold text-blue-700">
+                              {PRODUCT_CATEGORY_LABELS[prod.category]}
+                            </span>
+                            {prod.versionLabel && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono text-slate-700">{prod.versionLabel}</span>
+                              </>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span>{prod.pricingModel}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums">
+                              已派生 {derivedCount} 个临时项目
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setInspectingProductId(prod.id)}
+                            className="text-sm font-bold text-slate-950 hover:text-blue-700 text-left cursor-pointer"
+                          >
+                            {prod.name}
+                          </button>
+                          <p className="text-xs text-slate-600 line-clamp-2">{prod.tagline}</p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                          {onToggleUpvoteProduct && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleUpvoteProduct(prod.id)}
+                              className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-xs font-mono tabular-nums font-semibold cursor-pointer ${
+                                prod.upvotedByMe
+                                  ? 'border-blue-200 bg-blue-50 text-blue-700'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              <ThumbsUp className="w-3 h-3" />
+                              <span>{prod.upvotes}</span>
+                            </button>
+                          )}
+                          {isManager && onToggleEntitySiteMount && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onToggleEntitySiteMount(
+                                  commSiteKey,
+                                  { kind: 'product', entityId: prod.id },
+                                  'toggle',
+                                  {
+                                    entityKind: 'community',
+                                    entityId: zone.id,
+                                    ownerName: zone.name,
+                                  },
+                                )
+                              }
+                              className={`h-8 px-2.5 rounded-lg border text-xs font-medium whitespace-nowrap cursor-pointer ${
+                                isMountedOnSite
+                                  ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              {isMountedOnSite ? '已挂社区 Site' : '挂载到 Site'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setInspectingProductId(prod.id)}
+                            className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+                          >
+                            <FolderKanban className="w-3.5 h-3.5" />
+                            <span>详情 / 派生项目</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Tab 2: 精华沉淀 (Principal can pin/unpin & delete inline) */}
         {activeTab === 'digest' && (
@@ -1031,7 +1358,7 @@ export function SpaceGroupsPanel({
           </div>
         )}
 
-        {/* Tab 6: 社区内嵌 Site（内嵌 Web 页面 + 在线编辑 + 版本记录） */}
+        {/* Tab 6: 社区内嵌 Site（内嵌 Web 页面 + 实时产品/服务橱窗 + 在线编辑） */}
         {activeTab === 'site' && (
           <div className="pb-8">
             <EmbeddedSiteWorkspace
@@ -1051,10 +1378,55 @@ export function SpaceGroupsPanel({
               canEdit={isManager}
               onSave={onSaveEntitySite}
               onRestoreVersion={onRestoreEntitySiteVersion}
+              storefront={{
+                catalog: {
+                  products: communityProducts,
+                  projects: zoneProjects,
+                  events: communityEvents,
+                  offers: marketOffers,
+                  agents: allAgents,
+                  humanExperts,
+                  zones,
+                },
+                handlers: {
+                  onClaimOffer,
+                  onToggleRegisterEvent: onToggleRegisterEvent
+                    ? (eventId) => onToggleRegisterEvent(eventId)
+                    : undefined,
+                  onToggleUpvoteProduct,
+                  onOpenHumanDm: onOpenHumanDm
+                    ? (expert) => onOpenHumanDm(expert.id)
+                    : undefined,
+                  onStartNegotiation: onStartNegotiation
+                    ? (agent) => onStartNegotiation(agent.id)
+                    : undefined,
+                  onInspectProduct: (prod) => setInspectingProductId(prod.id),
+                  onCreateProduct: isManager ? onPublishProduct : undefined,
+                  onDeriveProject: (prod) => setInspectingProductId(prod.id),
+                  onJumpToMarket: onOpenMarket ? () => onOpenMarket() : undefined,
+                },
+                onToggleMount: isManager ? onToggleEntitySiteMount : undefined,
+              }}
             />
           </div>
         )}
       </div>
+
+      {/* Dedicated Static Product Asset Showcase & 1:N Project Derivation Modal */}
+      <ProductAssetModal
+        product={inspectingProduct}
+        zones={zones}
+        offers={marketOffers}
+        workspaces={workspaces}
+        zoneProjects={zoneProjects}
+        onClose={() => setInspectingProductId(null)}
+        onToggleUpvote={onToggleUpvoteProduct}
+        onClaimOffer={onClaimOffer}
+        onDeriveProject={onDeriveProjectFromProduct}
+        onOpenProjectChat={onEnterProjectChat}
+        onJumpToKanban={onJumpToKanban}
+        onJumpToMarketSection={onOpenMarket ? () => onOpenMarket() : undefined}
+      />
     </div>
   );
 }

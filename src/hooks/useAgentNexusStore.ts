@@ -143,6 +143,7 @@ import type {
   ProjectStageSlot,
   ProjectTaskType,
   ProjectWorkspace,
+  DeriveProjectFromProductInput,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
   PublishExpertServiceInput,
@@ -2471,13 +2472,23 @@ export function useAgentNexusStore() {
       const creatorName = account ? account.name : '林致远（我）';
       const creatorHandle = account ? `@${account.name}` : '@zhiyuan_opc';
       const resolvedVisibility: ContentVisibility = input.visibility || 'public';
+      const resolvedOwnerKind =
+        input.ownerKind || (input.sourceZoneId && input.sourceZoneId !== 'zone_public' ? 'community' : 'personal');
+      const hostZoneId =
+        resolvedOwnerKind === 'community' && input.sourceZoneId && input.sourceZoneId !== 'zone_public'
+          ? input.sourceZoneId
+          : undefined;
+      const hostZone = hostZoneId ? zones.find((z) => z.id === hostZoneId) : undefined;
+
       const newProduct: CommunityProduct = {
         id,
         name: cleanedName,
-        tagline: input.tagline.trim() || '面向 AI 时代的新一代效率与协作产品',
+        tagline: input.tagline.trim() || '面向 AI 时代的长周期产品与数字商品组件',
         summary: input.summary.trim() || input.tagline.trim() || cleanedName,
         category: input.category,
         pricingModel: input.pricingModel,
+        versionLabel: input.versionLabel?.trim() || 'v1.0',
+        ownerKind: resolvedOwnerKind,
         websiteUrl: input.websiteUrl?.trim() || undefined,
         creatorName,
         creatorHandle,
@@ -2485,58 +2496,202 @@ export function useAgentNexusStore() {
         creatorTags:
           input.creatorTags && input.creatorTags.length > 0
             ? input.creatorTags
-            : ['AIBuilder', '社区主理人'],
-        sourceZoneId: input.sourceZoneId,
+            : resolvedOwnerKind === 'community'
+              ? ['社区产品', 'AIBuilder']
+              : ['OPC 独立站', 'AIBuilder'],
+        sourceZoneId: hostZoneId,
         highlights: (input.highlights || []).map((h) => h.trim()).filter(Boolean),
         recruitModes:
           input.recruitModes && input.recruitModes.length > 0
             ? input.recruitModes
-            : ['co_builder', 'beta_tester'],
-        recruitReward: input.recruitReward?.trim() || '共创署名 · 早期免费权益与分佣合作',
-        recruitSlots: input.recruitSlots && input.recruitSlots > 0 ? input.recruitSlots : 10,
+            : undefined,
+        recruitReward: input.recruitReward?.trim() || undefined,
+        recruitSlots: input.recruitSlots && input.recruitSlots > 0 ? input.recruitSlots : undefined,
         visibility: resolvedVisibility,
         upvotes: 1,
         upvotedByMe: true,
         createdAt: '刚刚',
       };
       setCommunityProducts((prev) => [newProduct, ...prev]);
-      if (resolvedVisibility !== 'community_only') {
+
+      // Automatically mount the static Product onto its host Community Site or Personal OPC Site shelf
+      if (hostZone) {
+        toggleEntitySiteMount(
+          buildEntitySiteKey('community', hostZone.id),
+          { kind: 'product', entityId: id },
+          'add',
+          { entityKind: 'community', entityId: hostZone.id, ownerName: hostZone.name },
+        );
+      } else {
+        toggleEntitySiteMount(
+          buildEntitySiteKey('personal', 'human_me'),
+          { kind: 'product', entityId: id },
+          'add',
+          { entityKind: 'personal', entityId: 'human_me', ownerName: creatorName },
+        );
+      }
+
+      if (!input.skipAutoPost && resolvedVisibility !== 'community_only') {
         createCommunityPost({
-          zoneId: input.sourceZoneId || 'zone_public',
+          zoneId: hostZoneId || 'zone_public',
           type: 'product',
-          title: `【产品合作招募】${cleanedName}：${newProduct.tagline}`,
+          title: `【产品上架】${cleanedName}：${newProduct.tagline}`,
           content: `${newProduct.summary}${
-            newProduct.recruitReward ? `\n合作回报：${newProduct.recruitReward}` : ''
+            newProduct.recruitReward ? `\n合作权益：${newProduct.recruitReward}` : ''
           }`,
-          tags: ['产品招募', input.pricingModel],
+          tags: [hostZone ? `${hostZone.name}产品` : '站点产品', input.pricingModel],
           creatorTags: newProduct.creatorTags,
           linkedProductId: id,
         });
       }
-      const prodVisLabel =
-        resolvedVisibility === 'public'
-          ? '全网公开'
-          : resolvedVisibility === 'public_preview_members_only'
-            ? '公开展示 · 仅社区成员参与'
-            : '仅指定社区可见';
+
+      const hostLabel = hostZone ? `社区「${hostZone.name}」产品货架` : '我的个人 Site 橱窗';
       appendAssistantNotice({
         category: 'order',
         topic: 'product',
-        content: `已为你发布产品合作招募「${cleanedName}」（${prodVisLabel}），后续所有联创、分销、内测或众筹合作申请将统一汇总至 @Nexa 助理审批队列。`,
+        content: `已将静态产品「${cleanedName}」上架至${hostLabel}，随时可为其配置优惠券，或按需派生临时协作项目空间推进版本迭代。`,
         cards: [
           {
             id: `card_prod_pub_${Date.now().toString().slice(-5)}`,
             category: 'order',
             topic: 'product',
-            title: `产品合作已发布：${cleanedName}`,
-            detail: `${newProduct.tagline}｜合作回报：${newProduct.recruitReward}`,
-            metricLabel: `${prodVisLabel} · ${newProduct.recruitSlots} 席`,
+            title: `产品资产已上架：${cleanedName}`,
+            detail: `${newProduct.tagline}｜归属：${hostLabel}`,
+            metricLabel: `${newProduct.versionLabel || 'v1.0'} · ${input.pricingModel}`,
           },
         ],
       });
       return id;
     },
-    [account, appendAssistantNotice, createCommunityPost],
+    [account, appendAssistantNotice, createCommunityPost, toggleEntitySiteMount, zones],
+  );
+
+  const deriveProjectFromProduct = useCallback(
+    (input: DeriveProjectFromProductInput) => {
+      const product = communityProducts.find((p) => p.id === input.productId);
+      if (!product) return '';
+
+      const cleanedTitle =
+        input.title?.trim() || `${product.name} · 阶段迭代冲刺项目`;
+      const cleanedGoal =
+        input.goal?.trim() ||
+        `围绕静态产品「${product.name}」发起临时协作空间，组织异构 Agent 与专家推进阶段研发、验收与交付，完成后归档沉淀回产品。`;
+      const ts = nowTimeStr();
+      const newWorkspaceId = `ses_prod_${Date.now().toString().slice(-5)}`;
+      const defaultRoster = ['agent_pm_lin', 'agent_dev_us', 'agent_qa_peer'].filter((id) =>
+        agents.some((a) => a.id === id),
+      );
+      const initialAssignments: ProjectAgentAssignment[] = (
+        [
+          {
+            agentId: 'agent_pm_lin',
+            stages: ['planning'],
+            roleNote: '迭代范围拆解与需求规划',
+            handoffMode: 'manual',
+          },
+          {
+            agentId: 'agent_dev_us',
+            stages: ['development'],
+            roleNote: '核心功能研发与集成',
+            handoffMode: 'auto',
+          },
+          {
+            agentId: 'agent_qa_peer',
+            stages: ['testing'],
+            roleNote: '回归验收与上线校验',
+            handoffMode: 'manual',
+          },
+        ] as ProjectAgentAssignment[]
+      ).filter((a) => agents.some((ag) => ag.id === a.agentId));
+
+      const budget = Math.max(500, Math.round(input.budgetUsd ?? 2500));
+      const durationDays = Math.max(1, Math.round(input.durationDays ?? 10));
+      const roles =
+        input.requiredRoles && input.requiredRoles.length > 0
+          ? input.requiredRoles
+          : ['全栈工程师', 'AI Agent 编排'];
+
+      let linkedOppId: string | undefined;
+      if (input.publishRecruit) {
+        linkedOppId = `zproj_prod_${Date.now().toString().slice(-5)}`;
+        const opp: ZoneProjectOpportunity = {
+          id: linkedOppId,
+          zoneId: product.sourceZoneId || 'zone_public',
+          title: cleanedTitle,
+          projectKind: 'product',
+          derivedFromProductId: product.id,
+          derivedFromProductName: product.name,
+          publisher: account ? `${account.name}（我方发布）` : '我方项目团队',
+          summary: cleanedGoal,
+          budgetUsd: budget,
+          durationDays,
+          requiredRoles: roles,
+          serviceModePref: 'any',
+          direction: 'published_by_me',
+          status: 'open',
+          linkedWorkspaceId: newWorkspaceId,
+          postedAt: '刚刚',
+          visibility: 'public',
+          featuredInMarket: true,
+        };
+        setZoneProjects((prev) => [opp, ...prev]);
+      }
+
+      const newWorkspace: ProjectWorkspace = {
+        id: newWorkspaceId,
+        name: cleanedTitle,
+        goal: cleanedGoal,
+        projectKind: 'product',
+        derivedFromProductId: product.id,
+        derivedFromProductName: product.name,
+        role: 'leading',
+        lifecycleStatus: input.publishRecruit ? 'recruiting' : 'active',
+        backupArchiveEnabled: false,
+        sourceZoneId: product.sourceZoneId,
+        linkedOpportunityId: linkedOppId,
+        workspaceTier: '加密持久化工作区 (50GB)',
+        budgetCapUsd: budget,
+        spentUsd: 0,
+        hiredAgentIds: defaultRoster.length > 0 ? defaultRoster : ['agent_pm_lin'],
+      };
+
+      setWorkspaces((prev) => [newWorkspace, ...prev]);
+      setProjectAgentAssignments((prev) => ({
+        ...prev,
+        [newWorkspaceId]: initialAssignments,
+      }));
+      setProjectPipelines((prev) => ({
+        ...prev,
+        [newWorkspaceId]: syncSlotsFromAssignments(initialAssignments),
+      }));
+      setProjectTaskTypes((prev) => ({
+        ...prev,
+        [newWorkspaceId]: buildTaskTypesFromPack('engineering', initialAssignments),
+      }));
+      setAllMessages((prev) => [
+        ...prev,
+        {
+          id: `msg_derive_${Date.now()}`,
+          sessionId: newWorkspaceId,
+          senderType: 'butler',
+          senderId: 'butler',
+          senderName: '@Nexa',
+          senderHandle: '@Nexa',
+          senderRole: '异构协作调度管家',
+          senderAccent: '#2563eb',
+          content: `已基于静态产品「${product.name}」派生临时协作项目空间「${cleanedTitle}」（预算 $${budget.toLocaleString('en-US')} · 预计 ${durationDays} 天）。请直接在群内 @产品经理 或 @全栈研发 拆解本次迭代任务，交付完结后可将成果沉淀回产品货架。`,
+          timestamp: ts,
+        },
+      ]);
+
+      appendAssistantNotice({
+        category: 'general',
+        topic: 'project',
+        content: `已为产品「${product.name}」创建临时协作项目「${cleanedTitle}」并初始化异构 Agent 班底，可随时进入项目群推动交付。`,
+      });
+      return newWorkspaceId;
+    },
+    [account, agents, appendAssistantNotice, communityProducts],
   );
 
   const applyProductOpportunity = useCallback(
@@ -8488,6 +8643,7 @@ export function useAgentNexusStore() {
     clearCommunityTopicSeed: () => setCommunityTopicSeed(null),
     aiGroupMessages,
     publishCommunityProduct,
+    deriveProjectFromProduct,
     applyProductOpportunity,
     publishExpertService,
     toggleUpvoteProduct,

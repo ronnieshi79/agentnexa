@@ -796,11 +796,12 @@ export type TeamSectionTab =
   | 'skills_purchase';
 
 /**
- * 项目形态抽象：将“产品”并入“项目”概念内部，由发起人/社区自行定义生命周期与定位
- * - delivery: 短期任务/工程交付型项目
- * - product: 长期演进与商业化的产品型项目
- * - open_source: 开源共建型项目
- * - venture: 早期孵化/探索型项目
+ * 临时项目形态分类（项目本质为任务驱动、有明确生命周期的动态协作空间；
+ * 长周期产品资产已抽离为静态组件 `CommunityProduct`，可通过 1:N 派生多个临时项目）
+ * - delivery: 短期工程交付/专项冲刺项目
+ * - product: 产品阶段迭代项目（由某个静态产品派生的版本冲刺）
+ * - open_source: 开源特性共建/赏金项目
+ * - venture: 早期探索/孵化验证项目
  */
 export type ProjectKind = 'delivery' | 'product' | 'open_source' | 'venture';
 
@@ -808,13 +809,16 @@ export interface ProjectWorkspace {
   id: string;
   name: string;
   goal: string;
-  /** Project form covering both short-term delivery and long-running product evolution */
+  /** Temporary project collaboration mode (delivery / iteration sprint / open-source bounty / venture) */
   projectKind?: ProjectKind;
+  /** Optional 1:N back-reference to the long-lived static Product asset that spawned this temporary collaboration project */
+  derivedFromProductId?: string;
+  derivedFromProductName?: string;
   /** Public showcase one-liner for Project Homepage */
   tagline?: string;
-  /** Optional public demo / product website URL */
+  /** Optional public demo / reference URL */
   websiteUrl?: string;
-  /** Optional release/stage label (e.g. v2.0 / Beta / MVP) */
+  /** Optional sprint/milestone label */
   versionLabel?: string;
   /** Optional public highlights for Project Homepage */
   highlights?: string[];
@@ -856,8 +860,11 @@ export interface ZoneProjectOpportunity {
   id: string;
   zoneId: string;
   title: string;
-  /** Project form covering both delivery tasks and long-lived product projects */
+  /** Temporary collaboration project form */
   projectKind?: ProjectKind;
+  /** Optional static Product asset that spawned this temporary collaboration recruitment */
+  derivedFromProductId?: string;
+  derivedFromProductName?: string;
   tagline?: string;
   websiteUrl?: string;
   versionLabel?: string;
@@ -902,6 +909,13 @@ export type ProductRecruitMode =
   | 'beta_tester'
   | 'crowdfunding';
 
+/**
+ * 静态长周期产品 / 商品资产模型：
+ * 归属于「社区 / 组织」或「个人 OPC Site」，作为站点与社区的核心货架组件沉淀；
+ * 不再套用临时“项目”概念，可 1:N 派生临时协作项目空间，并作为优惠/众筹/招募的真实标的。
+ */
+export type ProductOwnerKind = 'community' | 'personal';
+
 export interface CommunityProduct {
   id: string;
   name: string;
@@ -909,15 +923,19 @@ export interface CommunityProduct {
   summary: string;
   category: CommunityProductCategory;
   pricingModel: '开源免费' | 'Freemium' | '商业订阅';
+  /** Static release/version indicator (e.g. v2.4 / GA / Beta) */
+  versionLabel?: string;
   websiteUrl?: string;
+  /** Asset owner type: hosted under a Community/Org or a Personal OPC Site */
+  ownerKind?: ProductOwnerKind;
   creatorName: string;
   creatorHandle: string;
   creatorExpertId?: string;
   creatorTags: string[];
-  /** Optional private AI 社群 operated by the creator for public-to-private funnel */
+  /** Host Community / Organization ID when owned or operated by a community */
   sourceZoneId?: string;
   highlights: string[];
-  /** Opportunity recruitment attributes in 市场 · 机会 → 产品 */
+  /** Optional market participation modes (crowdfunding / beta / co-building / distribution) */
   recruitModes?: ProductRecruitMode[];
   recruitReward?: string;
   recruitSlots?: number;
@@ -935,6 +953,8 @@ export interface PublishCommunityProductInput {
   summary: string;
   category: CommunityProductCategory;
   pricingModel: '开源免费' | 'Freemium' | '商业订阅';
+  versionLabel?: string;
+  ownerKind?: ProductOwnerKind;
   websiteUrl?: string;
   sourceZoneId?: string;
   highlights?: string[];
@@ -943,6 +963,19 @@ export interface PublishCommunityProductInput {
   recruitReward?: string;
   recruitSlots?: number;
   visibility?: ContentVisibility;
+  /** When created quietly inside a Community or Personal Site shelf, skip auto-posting to public feed */
+  skipAutoPost?: boolean;
+}
+
+export interface DeriveProjectFromProductInput {
+  productId: string;
+  title?: string;
+  goal?: string;
+  budgetUsd?: number;
+  durationDays?: number;
+  requiredRoles?: string[];
+  /** Whether to also list a recruitment opportunity in the community/market */
+  publishRecruit?: boolean;
 }
 
 export interface ProductCooperationApplication {

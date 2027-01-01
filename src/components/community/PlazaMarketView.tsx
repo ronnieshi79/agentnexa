@@ -57,7 +57,9 @@ import type {
   PrincipalRoleType,
   ProductRecruitMode,
   ProjectApplicationAiAssessment,
+  DeriveProjectFromProductInput,
   ProjectApplicationKind,
+  ProjectWorkspace,
   PublishCommunityEventInput,
   PublishCommunityProductInput,
   PublishExpertServiceInput,
@@ -123,9 +125,9 @@ import {
   OfferOfferingCard,
   RecruitOfferingCard,
 } from './MarketOfferingCards';
+import { ProductAssetModal } from './ProductAssetModal';
 import {
   ProjectShowcaseModal,
-  buildShowcaseFromProductProject,
   buildShowcaseFromZoneProject,
   type ProjectShowcaseTarget,
 } from './ProjectShowcaseModal';
@@ -150,6 +152,7 @@ interface PlazaMarketViewProps {
   onChangeSection: (section: ServiceMarketSection) => void;
   communityPosts: CommunityPost[];
   products: CommunityProduct[];
+  workspaces?: ProjectWorkspace[];
   agents: ExpertAgent[];
   privateAgents: ExpertAgent[];
   humanExperts: HumanExpert[];
@@ -161,6 +164,7 @@ interface PlazaMarketViewProps {
   spaceApplications?: SpaceJoinApplication[];
   onToggleUpvoteProduct: (productId: string) => void;
   onPublishProduct: (input: PublishCommunityProductInput) => string;
+  onDeriveProjectFromProduct?: (input: DeriveProjectFromProductInput) => string;
   onPublishOffer?: (input: PublishMarketOfferInput) => string;
   onClaimOffer?: (offerId: string) => void;
   onApplyProductOpportunity?: (productId: string, mode: ProductRecruitMode, note: string) => void;
@@ -761,6 +765,7 @@ export function PlazaMarketView({
   onChangeSection,
   communityPosts,
   products,
+  workspaces = [],
   agents,
   privateAgents,
   humanExperts,
@@ -772,6 +777,7 @@ export function PlazaMarketView({
   spaceApplications = [],
   onToggleUpvoteProduct,
   onPublishProduct,
+  onDeriveProjectFromProduct,
   onPublishOffer,
   onClaimOffer,
   onApplyProductOpportunity,
@@ -839,6 +845,11 @@ export function PlazaMarketView({
   const [publishVisibility, setPublishVisibility] = useState<ContentVisibility>('public');
   const [publishTargetZoneId, setPublishTargetZoneId] = useState('');
   const [showcaseTarget, setShowcaseTarget] = useState<ProjectShowcaseTarget | null>(null);
+  const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  const activeProduct = useMemo(
+    () => (activeProductId ? products.find((p) => p.id === activeProductId) || null : null),
+    [activeProductId, products],
+  );
   const [previewAgentSite, setPreviewAgentSite] = useState<ExpertAgent | null>(null);
   const [matching, setMatching] = useState(false);
   const [matchResult, setMatchResult] = useState<PlazaMarketMatchResult | null>(null);
@@ -1483,7 +1494,7 @@ export function PlazaMarketView({
     if (offering.backingType === 'product') {
       const prod = productMap.get(offering.backingEntityId);
       if (prod) {
-        setShowcaseTarget(buildShowcaseFromProductProject(prod));
+        setActiveProductId(prod.id);
         return;
       }
       onChangeSection('crowdfund');
@@ -2484,75 +2495,12 @@ export function PlazaMarketView({
           embeddedInThreeColumn ? 'w-full space-y-5' : 'w-full py-4 space-y-5'
         }
       >
-        {/* Top Search + AI Match Bar → Primary Business Category Tabs → Quiet Secondary Sort/Utility Row */}
-        <section className="space-y-3.5">
-          {/* Layer 1: Clean Rounded Search & AI Match Bar */}
-          <form
-            onSubmit={handleAiMatch}
-            className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] focus-within:border-slate-300 focus-within:shadow-[0_4px_16px_-6px_rgba(15,23,42,0.1)] transition-all px-4 py-2.5 space-y-2"
-          >
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
-                placeholder={sectionMeta.searchPlaceholder}
-                className="flex-1 min-w-0 bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
-              />
-              {searchKeyword && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchKeyword('');
-                    setMatchResult(null);
-                  }}
-                  aria-label="清空搜索"
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <div className="flex items-center gap-3 text-xs text-slate-500 min-w-0">
-                <button
-                  type="submit"
-                  disabled={!searchKeyword.trim() || matching}
-                  className="inline-flex items-center gap-1.5 text-slate-700 hover:text-slate-950 disabled:opacity-45 font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                  title="输入需求后点击，由 AI 跨市场撮合最优供给"
-                >
-                  {matching ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                  ) : (
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                  )}
-                  <span>AI 撮合</span>
-                  <span className="text-[10px] font-mono font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                    ai
-                  </span>
-                </button>
-                <span className="h-3 w-px bg-slate-200 shrink-0 hidden sm:inline-block" aria-hidden="true" />
-                <span className="text-[11px] text-slate-400 hidden sm:inline truncate">
-                  市场由动态挂载与自建站经 @市场准入评审官 自动沉淀
-                </span>
-              </div>
-
-              <button
-                type="submit"
-                disabled={!searchKeyword.trim() || matching}
-                aria-label="搜索或发起 AI 撮合"
-                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-900 hover:text-white text-slate-600 disabled:opacity-45 inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-              >
-                <Search className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </form>
-
-          {/* Layer 2: Primary Horizontal Category Tabs (最顶部核心分类切换) */}
-          <div className="border-b border-slate-200/75">
+        {/* Unified Single-Row Market Topbar: Primary Category Tabs (Left) + Search / Sort / Publish Links (Right) */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200/75">
+            {/* Left: Primary Business Category Tabs */}
             <div
-              className="flex items-center gap-6 overflow-x-auto min-w-0 clean-scroll"
+              className="flex items-center gap-5 overflow-x-auto min-w-0 clean-scroll"
               role="tablist"
               aria-label="业务分类切换"
             >
@@ -2740,117 +2688,145 @@ export function PlazaMarketView({
                   );
                 })}
             </div>
-          </div>
 
-          {/* Layer 3: Subordinate Secondary Sort & Auxiliary Controls (二级弱化栏) */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11.5px] text-slate-400">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
-              <div className="flex items-center gap-2.5" role="group" aria-label="排序方式">
-                <span className="text-slate-400 shrink-0">排序</span>
-                {MARKET_SORT_OPTIONS.map((opt) => {
-                  const active = sortMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setSortMode(opt.id)}
-                      title={opt.hint}
-                      className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                        active
-                          ? 'text-slate-800 font-semibold'
-                          : 'text-slate-400 hover:text-slate-700'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Right: Subordinate Sort + Filters + Inline Search/AI-Match + Feed/Site Redirect Links */}
+            <div className="flex flex-wrap items-center gap-2 pb-2 text-[11.5px] text-slate-500 shrink-0">
+              {/* Quiet Sort Selector (二级排序，弱化收敛) */}
+              <select
+                aria-label="排序方式"
+                value={sortMode}
+                onChange={(e) => setSortMode(e.target.value as MarketSortMode)}
+                className="h-7 rounded-md border border-transparent hover:border-slate-200 bg-transparent px-1.5 text-[11.5px] font-medium text-slate-500 hover:text-slate-900 focus:border-slate-300 focus:bg-white focus:outline-none cursor-pointer transition-colors"
+              >
+                {MARKET_SORT_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    排序：{opt.label}
+                  </option>
+                ))}
+              </select>
 
               {activeSection === 'recruit' && recruitFacetCounts && (
-                <>
-                  <span className="h-3 w-px bg-slate-200 shrink-0" aria-hidden="true" />
-                  <select
-                    aria-label="招募对象筛选"
-                    value={recruitTargetFilter}
-                    onChange={(e) =>
-                      setRecruitTargetFilter(e.target.value as 'all' | RecruitTargetAudience)
-                    }
-                    className="h-6 rounded-md border border-slate-200/80 bg-transparent px-1.5 text-[11.5px] text-slate-600 hover:border-slate-300 focus:outline-none cursor-pointer"
-                  >
-                    {RECRUIT_TARGET_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}（{recruitFacetCounts.targetCounts[opt.id] ?? 0}）
-                      </option>
-                    ))}
-                  </select>
-                </>
+                <select
+                  aria-label="招募对象筛选"
+                  value={recruitTargetFilter}
+                  onChange={(e) =>
+                    setRecruitTargetFilter(e.target.value as 'all' | RecruitTargetAudience)
+                  }
+                  className="h-7 rounded-md border border-transparent hover:border-slate-200 bg-transparent px-1.5 text-[11.5px] text-slate-500 hover:text-slate-900 focus:border-slate-300 focus:bg-white focus:outline-none cursor-pointer transition-colors"
+                >
+                  {RECRUIT_TARGET_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}（{recruitFacetCounts.targetCounts[opt.id] ?? 0}）
+                    </option>
+                  ))}
+                </select>
               )}
 
               {activeSection === 'offer' && offerFacetCounts && (
-                <>
-                  <span className="h-3 w-px bg-slate-200 shrink-0" aria-hidden="true" />
-                  <select
-                    aria-label="关联支撑标的筛选"
-                    value={offerBackingFilter}
-                    onChange={(e) =>
-                      setOfferBackingFilter(e.target.value as 'all' | OfferBackingType)
-                    }
-                    className="h-6 rounded-md border border-slate-200/80 bg-transparent px-1.5 text-[11.5px] text-slate-600 hover:border-slate-300 focus:outline-none cursor-pointer"
-                  >
-                    {OFFER_BACKING_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}（{offerFacetCounts.backingCounts[opt.id] ?? 0}）
-                      </option>
-                    ))}
-                  </select>
-                </>
+                <select
+                  aria-label="关联支撑标的筛选"
+                  value={offerBackingFilter}
+                  onChange={(e) =>
+                    setOfferBackingFilter(e.target.value as 'all' | OfferBackingType)
+                  }
+                  className="h-7 rounded-md border border-transparent hover:border-slate-200 bg-transparent px-1.5 text-[11.5px] text-slate-500 hover:text-slate-900 focus:border-slate-300 focus:bg-white focus:outline-none cursor-pointer transition-colors"
+                >
+                  {OFFER_BACKING_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}（{offerFacetCounts.backingCounts[opt.id] ?? 0}）
+                    </option>
+                  ))}
+                </select>
               )}
 
               {activeSection !== 'event' && activeSection !== 'offer' && (
-                <>
-                  <span className="h-3 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => setOnlyWithSite((prev) => !prev)}
+                  title="仅看已配置 Site 主页的条目"
+                  className={`inline-flex items-center gap-1 h-7 px-2 rounded-md whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    onlyWithSite
+                      ? 'bg-blue-50 text-blue-700 font-semibold'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                >
+                  <Globe className="w-3 h-3 shrink-0" />
+                  <span>带站点</span>
+                </button>
+              )}
+
+              {/* Compact Inline Search & AI Match */}
+              <form
+                onSubmit={handleAiMatch}
+                className="relative flex items-center w-40 sm:w-48 focus-within:w-56 transition-[width] duration-150 h-7 rounded-full border border-slate-200/90 bg-white focus-within:border-slate-400 px-2.5 gap-1.5"
+              >
+                <Search className="w-3 h-3 text-slate-400 shrink-0" />
+                <input
+                  type="text"
+                  value={searchKeyword}
+                  onChange={(e) => setSearchKeyword(e.target.value)}
+                  placeholder="搜索 / AI 撮合..."
+                  title={sectionMeta.searchPlaceholder}
+                  className="flex-1 min-w-0 bg-transparent text-[11.5px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                />
+                {searchKeyword && (
                   <button
                     type="button"
-                    onClick={() => setOnlyWithSite((prev) => !prev)}
-                    title="仅看已配置 Site 主页的条目"
-                    className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                      onlyWithSite
-                        ? 'text-blue-700 font-semibold'
-                        : 'text-slate-400 hover:text-slate-700'
-                    }`}
+                    onClick={() => {
+                      setSearchKeyword('');
+                      setMatchResult(null);
+                    }}
+                    aria-label="清空搜索"
+                    className="text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
                   >
-                    <Globe className="w-3 h-3 shrink-0" />
-                    <span>仅看带站点</span>
+                    <X className="w-3 h-3" />
                   </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={!searchKeyword.trim() || matching}
+                  title="AI 智能撮合"
+                  aria-label="AI 智能撮合"
+                  className="inline-flex items-center justify-center text-emerald-600 hover:text-emerald-800 disabled:opacity-35 cursor-pointer shrink-0"
+                >
+                  {matching ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                </button>
+              </form>
+
+              {(onGoPublishInFeed || onOpenMySite) && (
+                <>
+                  <span className="h-3.5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {onGoPublishInFeed && (
+                      <button
+                        type="button"
+                        onClick={onGoPublishInFeed}
+                        title="市场不设独立发布入口，前往交流动态挂载发布"
+                        className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-blue-700 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      >
+                        <span>挂载发布</span>
+                        <ArrowUpRight className="w-3 h-3" />
+                      </button>
+                    )}
+                    {onOpenMySite && (
+                      <button
+                        type="button"
+                        onClick={onOpenMySite}
+                        title="前往我的自建站配置上架"
+                        className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-950 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      >
+                        <span>我的 Site</span>
+                        <ArrowUpRight className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
             </div>
-
-            {(onGoPublishInFeed || onOpenMySite) && (
-              <div className="flex items-center gap-3 shrink-0">
-                {onGoPublishInFeed && (
-                  <button
-                    type="button"
-                    onClick={onGoPublishInFeed}
-                    className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-blue-700 whitespace-nowrap cursor-pointer transition-colors"
-                  >
-                    <span>去动态挂载发布</span>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </button>
-                )}
-                {onOpenMySite && (
-                  <button
-                    type="button"
-                    onClick={onOpenMySite}
-                    className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-900 whitespace-nowrap cursor-pointer transition-colors"
-                  >
-                    <span>我的 Site</span>
-                    <ArrowUpRight className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            )}
           </div>
 
           {/* AI Match Result Panel */}
@@ -3139,7 +3115,7 @@ export function PlazaMarketView({
                         return;
                       }
                       if (offering.source.type === 'product') {
-                        setShowcaseTarget(buildShowcaseFromProductProject(offering.source.entity));
+                        setActiveProductId(offering.source.entity.id);
                         return;
                       }
                       const zone = offering.source.entity;
@@ -3546,7 +3522,7 @@ export function PlazaMarketView({
 
                     const handleInspectPrimary = () => {
                       if (offering.source.type === 'product') {
-                        setShowcaseTarget(buildShowcaseFromProductProject(offering.source.entity));
+                        setActiveProductId(offering.source.entity.id);
                         return;
                       }
                       const ev = offering.source.entity;
@@ -5597,6 +5573,43 @@ export function PlazaMarketView({
               zoneId: z.id,
             });
           }
+        }}
+      />
+
+      <ProductAssetModal
+        product={activeProduct}
+        zones={zones}
+        offers={offers}
+        workspaces={workspaces}
+        zoneProjects={projects}
+        onClose={() => setActiveProductId(null)}
+        onToggleUpvote={onToggleUpvoteProduct}
+        onClaimOffer={onClaimOffer}
+        onInspectCommunity={(zoneId) => {
+          const z = zoneMap.get(zoneId);
+          setActiveProductId(null);
+          if (z) {
+            onInspectCreatorGroup({
+              creatorName: z.principalName,
+              creatorRole: `${z.name} · 主理人`,
+              zoneId: z.id,
+            });
+          }
+        }}
+        onInspectCreator={(prod) => {
+          setActiveProductId(null);
+          onInspectCreatorGroup({
+            creatorName: prod.creatorName,
+            creatorRole: `${prod.creatorHandle} · 产品维护者`,
+            zoneId: prod.sourceZoneId,
+          });
+        }}
+        onDeriveProject={onDeriveProjectFromProduct}
+        onOpenProjectChat={onOpenProjectChat}
+        onJumpToKanban={onJumpToKanban}
+        onJumpToMarketSection={(sec) => {
+          setActiveProductId(null);
+          onChangeSection(sec);
         }}
       />
 
