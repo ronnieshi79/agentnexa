@@ -66,6 +66,7 @@ import type {
   PublishMarketOfferInput,
   ServiceMarketSection,
   ServiceMode,
+  SiteAssetMarketKind,
   SpaceJoinApplication,
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
@@ -132,6 +133,7 @@ import {
   type ProjectShowcaseTarget,
 } from './ProjectShowcaseModal';
 import { ServiceOfferingCard } from './ServiceOfferingCard';
+import { SiteToMarketReviewModal } from './SiteToMarketReviewModal';
 import {
   UnifiedCrowdfundPublishForm,
   UnifiedOfferPublishForm,
@@ -236,6 +238,11 @@ interface PlazaMarketViewProps {
   embeddedInThreeColumn?: boolean;
   entitySites?: Record<string, EntitySiteConfig>;
   onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'>) => void;
+  onApproveAssetToMarket?: (
+    kind: SiteAssetMarketKind,
+    entityId: string,
+    reviewNote?: string,
+  ) => void;
   onGoPublishInFeed?: () => void;
   onOpenMySite?: () => void;
 }
@@ -806,11 +813,12 @@ export function PlazaMarketView({
   embeddedInThreeColumn = false,
   entitySites,
   onSaveEntitySite,
-  onGoPublishInFeed,
+  onApproveAssetToMarket,
   onOpenMySite,
 }: PlazaMarketViewProps) {
   const [searchKeyword, setSearchKeyword] = useState('');
   const [onlyWithSite, setOnlyWithSite] = useState(false);
+  const [siteReviewModalOpen, setSiteReviewModalOpen] = useState(false);
   const isServicesView = isUnifiedServicesSection(activeSection);
   const [serviceProviderFilter, setServiceProviderFilter] = useState<'all' | ServiceProviderType>(
     () => resolveInitialProviderTypeForSection(activeSection),
@@ -919,11 +927,9 @@ export function PlazaMarketView({
   }, [openRubricSignal]);
 
   useEffect(() => {
-    if (openSubmitSignal && openSubmitSignal > 0 && onGoPublishInFeed) {
-      onGoPublishInFeed();
+    if (openSubmitSignal && openSubmitSignal > 0) {
+      setSiteReviewModalOpen(true);
     }
-    // Redirect any legacy market submit signal to Feed composer mount drawer
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openSubmitSignal]);
 
   // Project form
@@ -1085,7 +1091,10 @@ export function PlazaMarketView({
 
   const listedAgents = useMemo(() => agents.filter((a) => a.isListedInMarket), [agents]);
   const fdeExperts = useMemo(
-    () => humanExperts.filter((h) => !h.isCurrentUser || Boolean(h.listedInMarket)),
+    () =>
+      humanExperts.filter(
+        (h) => h.listedInMarket !== false && (!h.isCurrentUser || Boolean(h.listedInMarket)),
+      ),
     [humanExperts],
   );
 
@@ -1093,37 +1102,72 @@ export function PlazaMarketView({
 
   const visiblePoolProjects = useMemo(
     () =>
-      projects.filter((p) =>
-        canViewWithVisibility(p.zoneId, p.visibility, p.direction === 'published_by_me'),
+      projects.filter(
+        (p) =>
+          p.listedInMarket !== false &&
+          canViewWithVisibility(p.zoneId, p.visibility, p.direction === 'published_by_me'),
       ),
     [projects, myMemberZoneIds],
   );
 
   const visiblePoolProducts = useMemo(
     () =>
-      products.filter((p) =>
-        canViewWithVisibility(p.sourceZoneId, p.visibility, p.creatorExpertId === 'human_me'),
+      products.filter(
+        (p) =>
+          p.listedInMarket !== false &&
+          canViewWithVisibility(p.sourceZoneId, p.visibility, p.creatorExpertId === 'human_me'),
       ),
     [products, myMemberZoneIds],
   );
 
   const visiblePoolEvents = useMemo(
     () =>
-      events.filter((ev) => canViewWithVisibility(ev.zoneId, ev.visibility, ev.registeredByMe)),
+      events.filter(
+        (ev) =>
+          ev.listedInMarket !== false &&
+          canViewWithVisibility(ev.zoneId, ev.visibility, ev.registeredByMe),
+      ),
     [events, myMemberZoneIds],
   );
 
   const visiblePoolOffers = useMemo(
     () =>
-      offers.filter((offer) =>
-        canViewWithVisibility(
-          offer.sourceZoneId,
-          offer.visibility,
-          offer.issuerExpertId === 'human_me',
-        ),
+      offers.filter(
+        (offer) =>
+          offer.listedInMarket !== false &&
+          canViewWithVisibility(
+            offer.sourceZoneId,
+            offer.visibility,
+            offer.issuerExpertId === 'human_me',
+          ),
       ),
     [offers, myMemberZoneIds],
   );
+
+  const pendingSiteAssetCount = useMemo(() => {
+    let count = 0;
+    privateAgents.forEach((a) => {
+      if (!a.isListedInMarket) count += 1;
+    });
+    humanExperts.forEach((h) => {
+      if ((h.isCurrentUser || h.id.startsWith('human_custom_')) && h.listedInMarket === false) {
+        count += 1;
+      }
+    });
+    products.forEach((p) => {
+      if (p.creatorExpertId === 'human_me' && p.listedInMarket === false) count += 1;
+    });
+    offers.forEach((o) => {
+      if (o.issuerExpertId === 'human_me' && o.listedInMarket === false) count += 1;
+    });
+    events.forEach((ev) => {
+      if (ev.listedInMarket === false) count += 1;
+    });
+    projects.forEach((p) => {
+      if (p.direction === 'published_by_me' && p.listedInMarket === false) count += 1;
+    });
+    return count;
+  }, [events, humanExperts, offers, privateAgents, products, projects]);
 
   const filteredEvents = useMemo(() => {
     return visiblePoolEvents.filter((ev) => {
@@ -2797,35 +2841,34 @@ export function PlazaMarketView({
                 </button>
               </form>
 
-              {(onGoPublishInFeed || onOpenMySite) && (
-                <>
-                  <span className="h-3.5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    {onGoPublishInFeed && (
-                      <button
-                        type="button"
-                        onClick={onGoPublishInFeed}
-                        title="市场不设独立发布入口，前往交流动态挂载发布"
-                        className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-blue-700 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                      >
-                        <span>挂载发布</span>
-                        <ArrowUpRight className="w-3 h-3" />
-                      </button>
-                    )}
-                    {onOpenMySite && (
-                      <button
-                        type="button"
-                        onClick={onOpenMySite}
-                        title="前往我的自建站配置上架"
-                        className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-950 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                      >
-                        <span>我的 Site</span>
-                        <ArrowUpRight className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
+              <span className="h-3.5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSiteReviewModalOpen(true)}
+                  title="从个人或社区 Site 选择已创作的资产，经 AI 审核后上架到公共市场"
+                  className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:text-emerald-900 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>站点上架</span>
+                  {pendingSiteAssetCount > 0 && (
+                    <span className="font-mono tabular-nums text-[11px] text-amber-600">
+                      ({pendingSiteAssetCount})
+                    </span>
+                  )}
+                </button>
+                {onOpenMySite && (
+                  <button
+                    type="button"
+                    onClick={onOpenMySite}
+                    title="前往我的自建站自由创作产品、服务、优惠、活动与招募"
+                    className="inline-flex items-center gap-0.5 font-medium text-slate-500 hover:text-slate-950 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  >
+                    <span>我的 Site</span>
+                    <ArrowUpRight className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -3077,22 +3120,20 @@ export function PlazaMarketView({
                     {onlyWithSite ? '暂无匹配且已配置 Site 的招募' : '暂无匹配的招募'}
                   </p>
                   <div className="flex items-center justify-center gap-4 text-xs">
-                    {onGoPublishInFeed && (
-                      <button
-                        type="button"
-                        onClick={onGoPublishInFeed}
-                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
-                      >
-                        去动态挂载招募 →
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSiteReviewModalOpen(true)}
+                      className="font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      从站点选品上架（AI 审核） →
+                    </button>
                     {onOpenMySite && (
                       <button
                         type="button"
                         onClick={onOpenMySite}
                         className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
                       >
-                        在我的 Site 配置 →
+                        前往我的 Site 创作 →
                       </button>
                     )}
                   </div>
@@ -3292,25 +3333,23 @@ export function PlazaMarketView({
                   <p className="text-xs text-slate-500">
                     {onlyWithSite
                       ? '暂无配置 Site 主页的匹配服务'
-                      : '暂无匹配的服务，可切换大类或前往动态 / Site 挂载服务'}
+                      : '暂无匹配的服务，可先在 Site 创作服务后提交 AI 审核入市'}
                   </p>
                   <div className="flex items-center justify-center gap-4 text-xs">
-                    {onGoPublishInFeed && (
-                      <button
-                        type="button"
-                        onClick={onGoPublishInFeed}
-                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
-                      >
-                        去动态挂载服务 →
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSiteReviewModalOpen(true)}
+                      className="font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      从站点选品上架（AI 审核） →
+                    </button>
                     {onOpenMySite && (
                       <button
                         type="button"
                         onClick={onOpenMySite}
                         className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
                       >
-                        前往我的 Site 上架 →
+                        前往我的 Site 创作 →
                       </button>
                     )}
                   </div>
@@ -3488,22 +3527,20 @@ export function PlazaMarketView({
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
                   <p className="text-xs text-slate-500">暂无匹配的产品众筹或成团活动</p>
                   <div className="flex items-center justify-center gap-4 text-xs">
-                    {onGoPublishInFeed && (
-                      <button
-                        type="button"
-                        onClick={onGoPublishInFeed}
-                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
-                      >
-                        去动态挂载众筹活动 →
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSiteReviewModalOpen(true)}
+                      className="font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      从站点选品上架（AI 审核） →
+                    </button>
                     {onOpenMySite && (
                       <button
                         type="button"
                         onClick={onOpenMySite}
                         className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
                       >
-                        前往我的 Site 配置 →
+                        前往我的 Site 创作 →
                       </button>
                     )}
                   </div>
@@ -3681,22 +3718,20 @@ export function PlazaMarketView({
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white py-12 text-center space-y-2">
                   <p className="text-xs text-slate-500">暂无匹配的活动</p>
                   <div className="flex items-center justify-center gap-4 text-xs">
-                    {onGoPublishInFeed && (
-                      <button
-                        type="button"
-                        onClick={onGoPublishInFeed}
-                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
-                      >
-                        去动态挂载活动 →
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSiteReviewModalOpen(true)}
+                      className="font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      从站点选品上架（AI 审核） →
+                    </button>
                     {onOpenMySite && (
                       <button
                         type="button"
                         onClick={onOpenMySite}
                         className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
                       >
-                        前往我的 Site 配置 →
+                        前往我的 Site 创作 →
                       </button>
                     )}
                   </div>
@@ -3814,25 +3849,23 @@ export function PlazaMarketView({
                 <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center space-y-2">
                   <p className="text-sm font-medium text-slate-700">暂无匹配的优惠权益</p>
                   <p className="text-xs text-slate-500">
-                    每条优惠须绑定真实产品、项目或服务；请前往「动态」挂载发布或在「我的 Site」配置上架。
+                    每条优惠须绑定真实产品、项目或服务；请先在「我的 Site」创建优惠资产，再提交 AI 审核入市。
                   </p>
                   <div className="pt-1 flex items-center justify-center gap-4 text-xs">
-                    {onGoPublishInFeed && (
-                      <button
-                        type="button"
-                        onClick={onGoPublishInFeed}
-                        className="font-semibold text-blue-700 hover:underline cursor-pointer"
-                      >
-                        去动态挂载优惠 →
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSiteReviewModalOpen(true)}
+                      className="font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      从站点选品上架（AI 审核） →
+                    </button>
                     {onOpenMySite && (
                       <button
                         type="button"
                         onClick={onOpenMySite}
                         className="font-semibold text-slate-600 hover:text-slate-950 hover:underline cursor-pointer"
                       >
-                        前往我的 Site 配置 →
+                        前往我的 Site 创作 →
                       </button>
                     )}
                   </div>
@@ -5625,6 +5658,51 @@ export function PlazaMarketView({
         onStartNegotiation={(agentId) => {
           setPreviewAgentSite(null);
           onStartNegotiation(agentId);
+        }}
+      />
+
+      <SiteToMarketReviewModal
+        open={siteReviewModalOpen}
+        initialSection={activeSection}
+        products={products}
+        humanExperts={humanExperts}
+        privateAgents={privateAgents}
+        offers={offers}
+        events={events}
+        projects={projects}
+        onClose={() => setSiteReviewModalOpen(false)}
+        onApproveToMarket={(kind, entityId, reviewNote) => {
+          onApproveAssetToMarket?.(kind, entityId, reviewNote);
+          if (onAppendAuditLog) {
+            const listingType: MarketListingReviewType =
+              kind === 'product'
+                ? 'product'
+                : kind === 'service_agent'
+                  ? 'agent'
+                  : kind === 'service_expert'
+                    ? 'expert'
+                    : kind === 'offer'
+                      ? 'offer'
+                      : kind === 'event'
+                        ? 'event'
+                        : 'project';
+            onAppendAuditLog({
+              id: `audit_${Date.now()}`,
+              listingType,
+              title: entityId,
+              approved: true,
+              score: 90,
+              verdict: reviewNote || '站点资产 AI 准入审核通过，已公开上架至服务市场',
+              timestamp: '刚刚',
+            });
+          }
+        }}
+        onOpenMySite={() => {
+          setSiteReviewModalOpen(false);
+          onOpenMySite?.();
+        }}
+        onSwitchMarketSection={(sec) => {
+          onChangeSection(sec);
         }}
       />
     </div>

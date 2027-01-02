@@ -98,8 +98,12 @@ import type {
   ProjectArtifact,
   ProjectLifecycleStatus,
   ProjectWorkspace,
+  PublishCommunityEventInput,
   PublishCommunityProductInput,
+  PublishExpertServiceInput,
+  PublishMarketOfferInput,
   SettlementRecord,
+  SiteAssetMarketKind,
   SiteMountedOfferingRef,
   SkillKind,
   SkillOrigin,
@@ -350,6 +354,30 @@ interface MyTeamViewProps {
   communityProducts?: CommunityProduct[];
   marketOffers?: MarketOffer[];
   onPublishProduct?: (input: PublishCommunityProductInput) => string;
+  onPublishExpertService?: (input: PublishExpertServiceInput) => string;
+  onPublishOffer?: (input: PublishMarketOfferInput) => string;
+  onPublishEvent?: (
+    input: PublishCommunityEventInput,
+    options?: { publishToPublicFeed?: boolean },
+  ) => string;
+  onPublishZoneProject?: (
+    input: {
+      zoneId: string;
+      title: string;
+      summary: string;
+      budgetUsd: number;
+      durationDays: number;
+      requiredRoles: string[];
+      visibility?: 'public' | 'community_only';
+      listedInMarket?: boolean;
+    },
+    options?: { publishToPublicFeed?: boolean },
+  ) => string;
+  onApproveAssetToMarket?: (
+    kind: SiteAssetMarketKind,
+    entityId: string,
+    reviewNote?: string,
+  ) => void;
   onDeriveProjectFromProduct?: (input: DeriveProjectFromProductInput) => string;
   onToggleUpvoteProduct?: (productId: string) => void;
   onClaimOffer?: (offerId: string) => void;
@@ -503,6 +531,11 @@ export function MyTeamView({
   communityProducts = [],
   marketOffers = [],
   onPublishProduct,
+  onPublishExpertService,
+  onPublishOffer,
+  onPublishEvent,
+  onPublishZoneProject,
+  onApproveAssetToMarket,
   onDeriveProjectFromProduct,
   onToggleUpvoteProduct,
   onClaimOffer,
@@ -1767,6 +1800,11 @@ export function MyTeamView({
                 onJumpToKanban={onJumpToKanban}
                 onOpenMarket={onJumpToMarket}
                 onPublishProduct={onPublishProduct}
+                onPublishExpertService={onPublishExpertService}
+                onPublishOffer={onPublishOffer}
+                onPublishEvent={onPublishEvent}
+                onPublishZoneProject={onPublishZoneProject}
+                onApproveAssetToMarket={onApproveAssetToMarket}
                 onDeriveProjectFromProduct={onDeriveProjectFromProduct}
                 onToggleUpvoteProduct={onToggleUpvoteProduct}
                 onClaimOffer={onClaimOffer}

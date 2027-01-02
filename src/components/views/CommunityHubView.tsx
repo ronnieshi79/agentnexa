@@ -41,6 +41,7 @@ import type {
   PublishMarketOfferInput,
   ServiceMarketSection,
   ServiceMode,
+  SiteAssetMarketKind,
   SiteMountedOfferingRef,
   SpaceJoinApplication,
   ZoneProjectOpportunity,
@@ -190,6 +191,11 @@ interface CommunityHubViewProps {
       ownerName: string;
     },
   ) => void;
+  onApproveAssetToMarket?: (
+    kind: SiteAssetMarketKind,
+    entityId: string,
+    reviewNote?: string,
+  ) => void;
   onOpenMySite?: () => void;
 }
 
@@ -273,6 +279,7 @@ export function CommunityHubView({
   entitySites,
   onSaveEntitySite,
   onToggleEntitySiteMount,
+  onApproveAssetToMarket,
   onOpenMySite,
 }: CommunityHubViewProps) {
   const [previewTarget, setPreviewTarget] = useState<CreatorPreviewTarget | null>(null);
@@ -630,6 +637,7 @@ export function CommunityHubView({
               onJumpToPost={handleJumpToPost}
               entitySites={entitySites}
               onSaveEntitySite={onSaveEntitySite}
+              onApproveAssetToMarket={onApproveAssetToMarket}
               onGoPublishInFeed={() => {
                 onChangeTab('social_all');
                 setFeedMountSignal((n) => n + 1);
@@ -696,6 +704,7 @@ export function CommunityHubView({
               onJumpToKanban={onJumpToKanban}
               entitySites={entitySites}
               onSaveEntitySite={onSaveEntitySite}
+              onOpenMySite={onOpenMySite}
             />
           )}
         </div>
@@ -731,6 +740,11 @@ export function CommunityHubView({
               setPreviewProductId(prod.id);
             },
             onCreateProduct: onPublishProduct,
+            onCreateService: onPublishExpertService,
+            onCreateOffer: onPublishOffer,
+            onCreateEvent: onPublishEvent,
+            onCreateRecruit: onPublishZoneProject,
+            onApproveToMarket: onApproveAssetToMarket,
             onDeriveProject: (prod) => {
               setPreviewTarget(null);
               setPreviewProductId(prod.id);

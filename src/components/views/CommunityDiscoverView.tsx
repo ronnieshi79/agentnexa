@@ -37,7 +37,6 @@ import { AgentSitePreviewModal } from '../community/AgentSitePreviewModal';
 import { CommunityFeedTabBar } from '../community/CommunityFeedTabBar';
 import {
   CommunityInlineComposer,
-  type BackingEntityOption,
   type MountableCommunityOption,
   type MountableEventOption,
   type MountableOfferOption,
@@ -211,6 +210,7 @@ interface CommunityDiscoverViewProps {
   onChangeFeedScope?: (scope: SocialFeedScope) => void;
   entitySites?: Record<string, EntitySiteConfig>;
   onSaveEntitySite?: (config: Omit<EntitySiteConfig, 'updatedAt'>) => void;
+  onOpenMySite?: () => void;
 }
 
 const POST_FORMAT_LABELS: Record<CommunityPostFormat, string> = {
@@ -356,6 +356,7 @@ export function CommunityDiscoverView({
   onChangeFeedScope,
   entitySites,
   onSaveEntitySite,
+  onOpenMySite,
 }: CommunityDiscoverViewProps) {
   const [internalFeedScope, setInternalFeedScope] = useState<SocialFeedScope>(
     controlledFeedScope || 'all',
@@ -785,20 +786,6 @@ export function CommunityDiscoverView({
     [marketOffers],
   );
 
-  const backingOptions = useMemo<BackingEntityOption[]>(() => {
-    const list: BackingEntityOption[] = [];
-    communityProducts.forEach((p) =>
-      list.push({ type: 'product', id: p.id, name: p.name, url: p.websiteUrl }),
-    );
-    zoneProjects.forEach((p) =>
-      list.push({ type: 'project', id: p.id, name: p.title, url: p.websiteUrl }),
-    );
-    humanExperts.forEach((h) =>
-      list.push({ type: 'service', id: h.id, name: `${h.name} · ${h.title}` }),
-    );
-    return list;
-  }, [communityProducts, humanExperts, zoneProjects]);
-
   const communityFeedPosts = useMemo(() => {
     const q = searchKeyword.trim().toLowerCase();
     const filtered = scopeBasePosts.filter((p) => {
@@ -1215,7 +1202,6 @@ export function CommunityDiscoverView({
                 <CommunityInlineComposer
                   communityName={unifiedPublicMode ? '交流广场' : activeCommunity.name}
                   canManagePrincipal={canManagePrincipal}
-                  activeZoneId={unifiedPublicMode ? 'zone_public' : activeCommunity.id}
                   mountableProjects={mountableProjects}
                   mountableCommunities={mountableCommunities}
                   mountableSites={mountableSites}
@@ -1224,24 +1210,9 @@ export function CommunityDiscoverView({
                   mountableRecruits={mountableRecruits}
                   mountableEvents={mountableEvents}
                   mountableOffers={mountableOffers}
-                  backingOptions={backingOptions}
                   openMountSignal={openMountSignal}
                   onPublishQuickPost={handleQuickPublishPost}
-                  onCreateOffer={onPublishOffer}
-                  onCreateEvent={onPublishEvent}
-                  onCreateRecruit={onPublishZoneProject}
-                  onCreateService={onPublishExpertService}
-                  onMountToPersonalSite={
-                    onToggleEntitySiteMount
-                      ? (ref) =>
-                          onToggleEntitySiteMount(
-                            buildEntitySiteKey('personal', 'human_me'),
-                            ref,
-                            'add',
-                            { entityKind: 'personal', entityId: 'human_me', ownerName: '林致远（我）' },
-                          )
-                      : undefined
-                  }
+                  onOpenMySite={onOpenMySite}
                   onJumpToMarket={onJumpToMarketSection}
                 />
               )}

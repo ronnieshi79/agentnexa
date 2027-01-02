@@ -2088,6 +2088,7 @@ export function useAgentNexusStore() {
         requiredRoles: string[];
         serviceModePref?: 'any' | ServiceMode;
         visibility?: ContentVisibility;
+        listedInMarket?: boolean;
       },
       options?: { publishToPublicFeed?: boolean },
     ) => {
@@ -2143,6 +2144,7 @@ export function useAgentNexusStore() {
         (options?.publishToPublicFeed === false && input.zoneId !== 'zone_public'
           ? 'community_only'
           : 'public');
+      const isListed = input.listedInMarket ?? resolvedVisibility !== 'community_only';
 
       const newOpp: ZoneProjectOpportunity = {
         id: newOppId,
@@ -2160,7 +2162,8 @@ export function useAgentNexusStore() {
         linkedWorkspaceId: newWorkspaceId,
         postedAt: '刚刚',
         visibility: resolvedVisibility,
-        featuredInMarket: resolvedVisibility !== 'community_only',
+        featuredInMarket: isListed,
+        listedInMarket: isListed,
       };
 
       setWorkspaces((prev) => [newWorkspace, ...prev]);
@@ -2508,6 +2511,7 @@ export function useAgentNexusStore() {
         recruitReward: input.recruitReward?.trim() || undefined,
         recruitSlots: input.recruitSlots && input.recruitSlots > 0 ? input.recruitSlots : undefined,
         visibility: resolvedVisibility,
+        listedInMarket: input.listedInMarket ?? true,
         upvotes: 1,
         upvotedByMe: true,
         createdAt: '刚刚',
@@ -2860,7 +2864,7 @@ export function useAgentNexusStore() {
         creatorTags: [roleTagMap[input.principalType], ...resolvedServiceTags.slice(0, 2)],
         referenceRateLabel: input.referenceRateLabel?.trim() || undefined,
         availabilityLabel: input.availabilityLabel?.trim() || '本周可接单',
-        listedInMarket: true,
+        listedInMarket: input.listedInMarket ?? true,
         isCurrentUser: false,
       };
       setHumanExperts((prev) => [newExpert, ...prev]);
@@ -2868,7 +2872,10 @@ export function useAgentNexusStore() {
         {
           id: `aud_expert_srv_${Date.now()}`,
           category: 'general',
-          title: `专家服务已通过 AI 评审并上架：${newExpert.title}`,
+          title:
+            input.listedInMarket === false
+              ? `已在站点创作服务：${newExpert.title}`
+              : `专家服务已通过 AI 评审并上架：${newExpert.title}`,
           detail: `身份：${roleTagMap[input.principalType]} · 标签：${resolvedServiceTags.slice(0, 3).join(' / ')}`,
           severity: 'success',
           timestamp: nowTimeStr(),
@@ -2991,7 +2998,8 @@ export function useAgentNexusStore() {
             : undefined,
         crowdfundDeadlineLabel: input.crowdfundDeadlineLabel?.trim() || undefined,
         visibility: resolvedVisibility,
-        featuredInMarket: publishToPublic,
+        featuredInMarket: input.listedInMarket ?? publishToPublic,
+        listedInMarket: input.listedInMarket ?? true,
       };
 
       setCommunityEvents((prev) => [newEvent, ...prev]);
@@ -3100,6 +3108,7 @@ export function useAgentNexusStore() {
         claimedByMe: false,
         expiresAtLabel: input.expiresAtLabel.trim() || '30 天内有效',
         visibility: input.visibility || 'public',
+        listedInMarket: input.listedInMarket ?? true,
         createdAt: '刚刚',
       };
 
@@ -3133,6 +3142,92 @@ export function useAgentNexusStore() {
       return id;
     },
     [account, appendAssistantNotice],
+  );
+
+  /**
+   * AI-reviewed Site-to-Market listing gate:
+   * Assets freely created inside Personal / Community Sites start with `listedInMarket: false`,
+   * and become visible in the public Market once AI review approves them here.
+   */
+  const approveAssetToMarket = useCallback(
+    (
+      kind: 'product' | 'service_expert' | 'service_agent' | 'offer' | 'event' | 'recruit',
+      entityId: string,
+      reviewNote?: string,
+    ) => {
+      let label = entityId;
+      if (kind === 'product') {
+        const target = communityProducts.find((p) => p.id === entityId);
+        label = target?.name || entityId;
+        setCommunityProducts((prev) =>
+          prev.map((p) =>
+            p.id === entityId
+              ? { ...p, listedInMarket: true, visibility: 'public' }
+              : p,
+          ),
+        );
+      } else if (kind === 'service_expert') {
+        const target = humanExperts.find((h) => h.id === entityId);
+        label = target ? `${target.name} · ${target.title}` : entityId;
+        setHumanExperts((prev) =>
+          prev.map((h) => (h.id === entityId ? { ...h, listedInMarket: true } : h)),
+        );
+      } else if (kind === 'service_agent') {
+        const target = agents.find((a) => a.id === entityId);
+        label = target ? `${target.handle} · ${target.name}` : entityId;
+        setAgents((prev) =>
+          prev.map((a) => (a.id === entityId ? { ...a, isListedInMarket: true } : a)),
+        );
+      } else if (kind === 'offer') {
+        const target = marketOffers.find((o) => o.id === entityId);
+        label = target?.title || entityId;
+        setMarketOffers((prev) =>
+          prev.map((o) =>
+            o.id === entityId
+              ? { ...o, listedInMarket: true, visibility: 'public' }
+              : o,
+          ),
+        );
+      } else if (kind === 'event') {
+        const target = communityEvents.find((e) => e.id === entityId);
+        label = target?.title || entityId;
+        setCommunityEvents((prev) =>
+          prev.map((e) =>
+            e.id === entityId
+              ? { ...e, listedInMarket: true, featuredInMarket: true, visibility: 'public' }
+              : e,
+          ),
+        );
+      } else if (kind === 'recruit') {
+        const target = zoneProjects.find((p) => p.id === entityId);
+        label = target?.title || entityId;
+        setZoneProjects((prev) =>
+          prev.map((p) =>
+            p.id === entityId
+              ? { ...p, listedInMarket: true, featuredInMarket: true, visibility: 'public' }
+              : p,
+          ),
+        );
+      }
+
+      setAuditLogs((prev) => [
+        {
+          id: `aud_ai_mkt_${Date.now()}`,
+          category: 'general',
+          title: `站点资产通过 AI 审核并入市：${label.slice(0, 28)}`,
+          detail: reviewNote || 'AI 核验主体资质、定价边界与交付说明完整，已同步至公共市场目录。',
+          severity: 'success',
+          timestamp: nowTimeStr(),
+        },
+        ...prev,
+      ]);
+      appendAssistantNotice({
+        category: 'general',
+        topic: 'general',
+        content: `站点资产「${label}」已通过 AI 准入审核并正式上架市场。后续可直接前往动态区挂载推广引流。`,
+      });
+    },
+    [agents, appendAssistantNotice, communityEvents, communityProducts, humanExperts, marketOffers, zoneProjects],
   );
 
   const claimMarketOffer = useCallback(
@@ -8840,6 +8935,7 @@ export function useAgentNexusStore() {
     marketOffers,
     publishMarketOffer,
     claimMarketOffer,
+    approveAssetToMarket,
     updateOpportunityVisibility,
     publishCommunityToMarket,
     toggleRegisterCommunityEvent,

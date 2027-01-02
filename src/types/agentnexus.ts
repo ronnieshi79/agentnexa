@@ -174,6 +174,8 @@ export interface PublishExpertServiceInput {
   referenceRateLabel?: string;
   availabilityLabel?: string;
   bio: string;
+  /** False when freely created inside a Personal/Community Site prior to AI Market review */
+  listedInMarket?: boolean;
 }
 
 /** AI-native lightweight community organization categories (more open & flat than enterprise hierarchies) */
@@ -885,6 +887,8 @@ export interface ZoneProjectOpportunity {
   /** Curated by the community principal to be listed in the community Service Market -> Projects */
   featuredInMarket?: boolean;
   featuredBy?: string;
+  /** False when created privately on a Site prior to AI Market review */
+  listedInMarket?: boolean;
 }
 
 export type CommunityPostType =
@@ -942,6 +946,8 @@ export interface CommunityProduct {
   appliedByMe?: boolean;
   /** Visibility scope across public market & private community (defaults to 'public') */
   visibility?: ContentVisibility;
+  /** False when freely created inside a Site shelf prior to AI Market review */
+  listedInMarket?: boolean;
   upvotes: number;
   upvotedByMe?: boolean;
   createdAt: string;
@@ -963,6 +969,8 @@ export interface PublishCommunityProductInput {
   recruitReward?: string;
   recruitSlots?: number;
   visibility?: ContentVisibility;
+  /** False when freely created inside a Site shelf prior to AI Market review */
+  listedInMarket?: boolean;
   /** When created quietly inside a Community or Personal Site shelf, skip auto-posting to public feed */
   skipAutoPost?: boolean;
 }
@@ -1073,6 +1081,8 @@ export interface CommunityEvent {
   /** Curated by the community principal to be listed in the community Service Market -> Events */
   featuredInMarket?: boolean;
   featuredBy?: string;
+  /** False when created inside a Site prior to AI Market review */
+  listedInMarket?: boolean;
 }
 
 export interface PublishCommunityEventInput {
@@ -1090,6 +1100,7 @@ export interface PublishCommunityEventInput {
   agenda?: string[];
   tags?: string[];
   visibility?: ContentVisibility;
+  listedInMarket?: boolean;
 }
 
 /** 优惠券类型：折扣 / 抵扣 / Token 积分 */
@@ -1123,6 +1134,8 @@ export interface MarketOffer {
   claimedByMe?: boolean;
   expiresAtLabel: string;
   visibility?: ContentVisibility;
+  /** False when created inside a Site prior to AI Market review */
+  listedInMarket?: boolean;
   createdAt: string;
 }
 
@@ -1141,7 +1154,16 @@ export interface PublishMarketOfferInput {
   totalQuota: number;
   expiresAtLabel: string;
   visibility?: ContentVisibility;
+  listedInMarket?: boolean;
 }
+
+export type SiteAssetMarketKind =
+  | 'product'
+  | 'service_expert'
+  | 'service_agent'
+  | 'offer'
+  | 'event'
+  | 'recruit';
 
 export interface CommunityComment {
   id: string;

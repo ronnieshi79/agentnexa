@@ -514,6 +514,11 @@ export default function App() {
               communityProducts={store.communityProducts}
               marketOffers={store.marketOffers}
               onPublishProduct={store.publishCommunityProduct}
+              onPublishExpertService={store.publishExpertService}
+              onPublishOffer={store.publishMarketOffer}
+              onPublishEvent={store.publishCommunityEvent}
+              onPublishZoneProject={store.publishZoneProject}
+              onApproveAssetToMarket={store.approveAssetToMarket}
               onDeriveProjectFromProduct={store.deriveProjectFromProduct}
               onToggleUpvoteProduct={store.toggleUpvoteProduct}
               onClaimOffer={store.claimMarketOffer}
@@ -582,6 +587,7 @@ export default function App() {
               entitySites={store.entitySites}
               onSaveEntitySite={store.saveEntitySite}
               onToggleEntitySiteMount={store.toggleEntitySiteMount}
+              onApproveAssetToMarket={store.approveAssetToMarket}
               onOpenMySite={() => setAccountModalTab('site')}
             />
           )}
@@ -717,6 +723,11 @@ export default function App() {
             onToggleRegisterEvent: (eventId) => store.toggleRegisterCommunityEvent(eventId),
             onToggleUpvoteProduct: store.toggleUpvoteProduct,
             onCreateProduct: store.publishCommunityProduct,
+            onCreateService: store.publishExpertService,
+            onCreateOffer: store.publishMarketOffer,
+            onCreateEvent: store.publishCommunityEvent,
+            onCreateRecruit: store.publishZoneProject,
+            onApproveToMarket: store.approveAssetToMarket,
             onOpenHumanDm: (exp) => {
               setAccountModalTab(null);
               store.openHumanDm(exp.id);
@@ -729,6 +740,15 @@ export default function App() {
               setAccountModalTab(null);
               store.setActiveView('community');
               store.setActiveCommunityTab('social_all');
+            },
+            onJumpToMarket: (sec) => {
+              setAccountModalTab(null);
+              store.setActiveView('community');
+              if (sec === 'recruit') store.setActiveCommunityTab('market_opp_recruit');
+              else if (sec === 'crowdfund') store.setActiveCommunityTab('market_opp_crowdfund');
+              else if (sec === 'event') store.setActiveCommunityTab('market_opp_event');
+              else if (sec === 'offer') store.setActiveCommunityTab('market_opp_offer');
+              else store.setActiveCommunityTab('market_services');
             },
           },
           onToggleMount: store.toggleEntitySiteMount,

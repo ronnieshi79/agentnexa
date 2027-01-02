@@ -45,7 +45,11 @@ import type {
   MarketOffer,
   MarketSkill,
   ProjectWorkspace,
+  PublishCommunityEventInput,
   PublishCommunityProductInput,
+  PublishExpertServiceInput,
+  PublishMarketOfferInput,
+  SiteAssetMarketKind,
   SiteMountedOfferingRef,
   SpaceJoinApplication,
   SpaceMemberRole,
@@ -86,6 +90,30 @@ interface SpaceGroupsPanelProps {
   onJumpToKanban?: (workspaceId?: string) => void;
   onOpenMarket?: () => void;
   onPublishProduct?: (input: PublishCommunityProductInput) => string;
+  onPublishExpertService?: (input: PublishExpertServiceInput) => string;
+  onPublishOffer?: (input: PublishMarketOfferInput) => string;
+  onPublishEvent?: (
+    input: PublishCommunityEventInput,
+    options?: { publishToPublicFeed?: boolean },
+  ) => string;
+  onPublishZoneProject?: (
+    input: {
+      zoneId: string;
+      title: string;
+      summary: string;
+      budgetUsd: number;
+      durationDays: number;
+      requiredRoles: string[];
+      visibility?: 'public' | 'community_only';
+      listedInMarket?: boolean;
+    },
+    options?: { publishToPublicFeed?: boolean },
+  ) => string;
+  onApproveAssetToMarket?: (
+    kind: SiteAssetMarketKind,
+    entityId: string,
+    reviewNote?: string,
+  ) => void;
   onDeriveProjectFromProduct?: (input: DeriveProjectFromProductInput) => string;
   onToggleUpvoteProduct?: (productId: string) => void;
   onClaimOffer?: (offerId: string) => void;
@@ -199,6 +227,11 @@ export function SpaceGroupsPanel({
   onJumpToKanban,
   onOpenMarket,
   onPublishProduct,
+  onPublishExpertService,
+  onPublishOffer,
+  onPublishEvent,
+  onPublishZoneProject,
+  onApproveAssetToMarket,
   onDeriveProjectFromProduct,
   onToggleUpvoteProduct,
   onClaimOffer,
@@ -1402,6 +1435,11 @@ export function SpaceGroupsPanel({
                     : undefined,
                   onInspectProduct: (prod) => setInspectingProductId(prod.id),
                   onCreateProduct: isManager ? onPublishProduct : undefined,
+                  onCreateService: isManager ? onPublishExpertService : undefined,
+                  onCreateOffer: isManager ? onPublishOffer : undefined,
+                  onCreateEvent: isManager ? onPublishEvent : undefined,
+                  onCreateRecruit: isManager ? onPublishZoneProject : undefined,
+                  onApproveToMarket: isManager ? onApproveAssetToMarket : undefined,
                   onDeriveProject: (prod) => setInspectingProductId(prod.id),
                   onJumpToMarket: onOpenMarket ? () => onOpenMarket() : undefined,
                 },
