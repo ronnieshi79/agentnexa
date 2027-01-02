@@ -26,6 +26,8 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [accountModalTab, setAccountModalTab] = useState<AccountModalTab | null>(null);
+  const [marketSubmitSignal, setMarketSubmitSignal] = useState(0);
+  const [feedMountSignal, setFeedMountSignal] = useState(0);
 
   const [teamBreadcrumbCtx, setTeamBreadcrumbCtx] = useState<{
     section: TeamSectionTab;
@@ -81,31 +83,38 @@ export default function App() {
     }
 
     if (store.activeView === 'community') {
-      const marketTabLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
-        market_services: '服务',
-        market_srv_agents: '服务',
-        market_srv_partners: '服务',
-        market_srv_communities: '服务',
-        market_opp_recruit: '招募',
-        market_opp_crowdfund: '众筹',
+      if (store.activeCommunityTab === 'market_opp_recruit') {
+        return [
+          {
+            label: '发现',
+            onClick: () => store.setActiveCommunityTab('social_all'),
+          },
+          { label: '招募' },
+        ];
+      }
+
+      const bazaarSubLabels: Partial<Record<typeof store.activeCommunityTab, string>> = {
+        market_bazaar: 'Agents',
+        market_services: 'Agents',
+        market_srv_agents: 'Agents',
+        market_srv_partners: 'FDE 专家',
+        market_srv_communities: '社区空间',
+        market_opp_crowdfund: '商品',
         market_opp_event: '活动',
-        market_opp_offer: '优惠',
+        market_opp_offer: '商品',
       };
-      const marketLabel = marketTabLabels[store.activeCommunityTab];
-      if (marketLabel) {
+      const bazaarSubLabel = bazaarSubLabels[store.activeCommunityTab];
+      if (bazaarSubLabel) {
         return [
           {
             label: '发现',
             onClick: () => store.setActiveCommunityTab('social_all'),
           },
           {
-            label: '市场',
-            onClick:
-              store.activeCommunityTab !== 'market_services'
-                ? () => store.setActiveCommunityTab('market_services')
-                : undefined,
+            label: '集市',
+            onClick: () => store.setActiveCommunityTab('market_srv_agents'),
           },
-          { label: marketLabel },
+          { label: bazaarSubLabel },
         ];
       }
 
@@ -123,14 +132,14 @@ export default function App() {
               onClick: () => store.setActiveCommunityTab('social_all'),
             },
             {
-              label: '交流动态',
+              label: '交流',
               onClick: () => store.setActiveCommunityTab('social_all'),
             },
             { label: subLabel },
           ]
         : [
             { label: '发现' },
-            { label: '交流动态' },
+            { label: '交流' },
           ];
     }
 
@@ -361,6 +370,25 @@ export default function App() {
               onUpdateProjectBackupArchive={store.updateProjectBackupArchive}
               onJumpToMarket={() => store.openCommunityService()}
               onJumpToCommunity={() => store.openCommunityDiscover()}
+              onOpenMarketReview={() => {
+                store.setActiveCommunityTab('market_services');
+                store.setActiveView('community');
+                setMarketSubmitSignal((n) => n + 1);
+              }}
+              onOpenFeedPublish={() => {
+                store.setActiveCommunityTab('social_all');
+                store.setActiveView('community');
+                setFeedMountSignal((n) => n + 1);
+              }}
+              onOpenMarketRecruit={() => {
+                store.setActiveCommunityTab('market_opp_recruit');
+                store.setActiveView('community');
+              }}
+              onOpenMarketServices={() => {
+                store.setActiveCommunityTab('market_services');
+                store.setActiveView('community');
+              }}
+              onOpenMySite={() => setAccountModalTab('site')}
               onJumpToKanban={store.openKanbanForProject}
               onJumpToTeam={() => store.setActiveView('team')}
               onJumpToMountPrivate={store.jumpToMountPrivateAgent}
@@ -588,6 +616,8 @@ export default function App() {
               onSaveEntitySite={store.saveEntitySite}
               onToggleEntitySiteMount={store.toggleEntitySiteMount}
               onApproveAssetToMarket={store.approveAssetToMarket}
+              openSubmitSignal={marketSubmitSignal}
+              openFeedMountSignal={feedMountSignal}
               onOpenMySite={() => setAccountModalTab('site')}
             />
           )}

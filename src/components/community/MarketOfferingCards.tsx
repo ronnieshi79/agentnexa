@@ -198,12 +198,12 @@ export interface CrowdfundOfferingCardProps {
 }
 
 /**
- * 市场 · 众筹（Kickstarter / Product Hunt / 摩点 图文众筹橱窗卡片）
- * 2-column visual campaign card:
- * 1. 16:9 editorial studio visual cover + clean status overlay & upvote slot
- * 2. Campaign headline, sponsor & pitch
- * 3. Kickstarter-style progress bar + 3-column quantitative metrics
- * 4. Compact footer with direct Back / Join CTA
+ * 市场 · 产品（虚拟产品 / AI 产品货架卡片：支持早鸟众筹、现货购买、开源免费）
+ * 2-column visual storefront card:
+ * 1. 16:9 editorial studio visual cover + shelf mode & category badge + upvote slot + price corner tag
+ * 2. Product headline, creator & pitch
+ * 3. Either Kickstarter-style early-bird crowdfunding progress bar OR clean direct-buy pricing & highlights band
+ * 4. Compact footer with direct Back / Buy / Free Get CTA
  */
 export function CrowdfundOfferingCard({
   offering,
@@ -216,10 +216,8 @@ export function CrowdfundOfferingCard({
   primaryAction,
 }: CrowdfundOfferingCardProps) {
   const coverSrc = resolveCrowdfundCover(
-    offering.sourceType,
-    offering.source.type === 'product'
-      ? offering.source.entity.category
-      : offering.source.entity.format,
+    'product',
+    offering.source.entity.category,
     offering.id,
   );
 
@@ -238,18 +236,18 @@ export function CrowdfundOfferingCard({
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/15 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/15 to-transparent" />
 
-          {/* Top-Left Subtle Campaign Type & Activation Indicator */}
+          {/* Top-Left Shelf Mode & Category Indicator */}
           <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[11px] font-semibold text-white/95 bg-slate-950/55 backdrop-blur-sm px-2.5 py-1 rounded-md">
-            <span>{offering.sourceType === 'event' ? '活动成团' : '产品众筹'}</span>
+            <span>{offering.sourceBadgeLabel}</span>
             <span className="text-white/40" aria-hidden="true">
               ·
             </span>
-            <span>{offering.modeLabel}</span>
+            <span>{offering.categoryLabel}</span>
           </div>
 
-          {/* Top-Right Upvote Slot or Activated Status */}
+          {/* Top-Right Upvote Slot or Status */}
           <div
             className="absolute top-3 right-3"
             onClick={(e) => e.stopPropagation()}
@@ -270,21 +268,26 @@ export function CrowdfundOfferingCard({
             )}
           </div>
 
-          {/* Bottom-Left Sponsor & Site Overlay */}
+          {/* Bottom-Left Creator & Site + Bottom-Right Price Tag */}
           <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-[11px] text-white/90">
-            <span className="truncate font-medium">
-              {offering.sponsorName} · {offering.sponsorIdentity}
-            </span>
-            {offering.hasSite && (
-              <span className="inline-flex items-center gap-1 shrink-0 font-semibold text-white/95">
-                <Globe className="w-3 h-3" />
-                <span>Site</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="truncate font-medium">
+                {offering.sponsorName} · {offering.sponsorIdentity}
               </span>
-            )}
+              {offering.hasSite && (
+                <span className="inline-flex items-center gap-0.5 shrink-0 font-semibold text-white/95">
+                  <Globe className="w-3 h-3" />
+                  <span>Site</span>
+                </span>
+              )}
+            </div>
+            <span className="shrink-0 px-2 py-0.5 rounded-md bg-white/95 backdrop-blur-xs font-mono tabular-nums text-[11.5px] font-extrabold text-slate-950 shadow-xs">
+              {offering.priceLabel}
+            </span>
           </div>
         </div>
 
-        {/* Campaign Body */}
+        {/* Product Body */}
         <div className="p-4 pb-3 space-y-3">
           <div className="space-y-1">
             {(offering.visibility === 'community_only' ||
@@ -300,7 +303,7 @@ export function CrowdfundOfferingCard({
                     <>
                       <KeyRound className="w-3 h-3 shrink-0 text-indigo-700" />
                       <span className="text-indigo-700">
-                        仅「{offering.sourceZoneName}」成员可参与
+                        仅「{offering.sourceZoneName}」成员可购 / 参与
                       </span>
                     </>
                   )}
@@ -319,56 +322,78 @@ export function CrowdfundOfferingCard({
             </p>
           </div>
 
-          {/* Kickstarter-Style Progress Bar + 3-Stat Quantitative Strip */}
-          <div className="space-y-2 pt-1">
-            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-[width] duration-300 ${
-                  offering.isActivated ? 'bg-emerald-600' : 'bg-slate-900'
-                }`}
-                style={{ width: `${Math.min(100, offering.progressPct)}%` }}
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 pt-0.5">
-              <div>
+          {offering.hasCrowdfunding ? (
+            /* Kickstarter-Style Early-Bird Crowdfunding Progress Strip */
+            <div className="space-y-2 pt-1">
+              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
                 <div
-                  className={`font-mono tabular-nums text-[14px] font-extrabold leading-tight ${
-                    offering.isActivated ? 'text-emerald-700' : 'text-slate-950'
+                  className={`h-full rounded-full transition-[width] duration-300 ${
+                    offering.isActivated ? 'bg-emerald-600' : 'bg-slate-900'
                   }`}
-                >
-                  {offering.progressPct}%
-                </div>
-                <div className="text-[10.5px] text-slate-400 mt-0.5">达成进度</div>
+                  style={{ width: `${Math.min(100, offering.progressPct)}%` }}
+                />
               </div>
-              <div>
-                <div className="font-mono tabular-nums text-[14px] font-bold text-slate-900 leading-tight">
-                  {offering.currentCount}
-                  <span className="text-slate-400 font-normal text-xs">
-                    /{offering.targetCount}
-                    {offering.progressUnit}
-                  </span>
+
+              <div className="grid grid-cols-3 gap-2 pt-0.5">
+                <div>
+                  <div
+                    className={`font-mono tabular-nums text-[14px] font-extrabold leading-tight ${
+                      offering.isActivated ? 'text-emerald-700' : 'text-slate-950'
+                    }`}
+                  >
+                    {offering.progressPct}%
+                  </div>
+                  <div className="text-[10.5px] text-slate-400 mt-0.5">众筹进度</div>
                 </div>
-                <div className="text-[10.5px] text-slate-400 mt-0.5">
-                  {offering.sourceType === 'event' ? '已参团人数' : '早鸟支持席位'}
+                <div>
+                  <div className="font-mono tabular-nums text-[14px] font-bold text-slate-900 leading-tight">
+                    {offering.currentCount}
+                    <span className="text-slate-400 font-normal text-xs">
+                      /{offering.targetCount}
+                      {offering.progressUnit}
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-400 mt-0.5">早鸟支持席位</div>
                 </div>
-              </div>
-              <div className="text-right">
-                <div className="text-[12px] font-semibold text-slate-800 leading-tight truncate">
-                  {offering.sourceType === 'event'
-                    ? offering.isActivated
-                      ? '已达标生效'
-                      : `差 ${Math.max(0, offering.targetCount - offering.currentCount)} 人`
-                    : offering.rightMeta}
-                </div>
-                <div className="text-[10.5px] text-slate-400 mt-0.5 truncate">
-                  {offering.sourceType === 'event'
-                    ? `满 ${offering.targetCount} 人生效`
-                    : '众筹回报'}
+                <div className="text-right">
+                  <div className="text-[12px] font-semibold text-slate-800 leading-tight truncate">
+                    {offering.rightMeta}
+                  </div>
+                  <div className="text-[10.5px] text-slate-400 mt-0.5 truncate">
+                    {offering.secondaryPriceLabel || '早鸟回报'}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          ) : (
+            /* Digital Product / AI Product Direct-Purchase & Open-Source Storefront Strip */
+            <div className="pt-1.5 border-t border-slate-100 space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="font-mono tabular-nums text-[15px] font-extrabold text-slate-950 leading-tight truncate">
+                    {offering.priceLabel}
+                  </div>
+                  <div className="text-[10.5px] text-slate-400 mt-0.5 truncate">
+                    {offering.secondaryPriceLabel || offering.modeLabel}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-[11.5px] font-semibold text-emerald-700 leading-tight">
+                    {offering.statusLabel}
+                  </div>
+                  <div className="text-[10.5px] text-slate-400 mt-0.5 truncate max-w-[160px]">
+                    {offering.rightMeta}
+                  </div>
+                </div>
+              </div>
+
+              {offering.highlights.length > 0 && (
+                <div className="text-[11px] text-slate-500 truncate">
+                  {offering.highlights.slice(0, 3).join(' · ')}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -432,6 +457,13 @@ export function EventOfferingCard({
   const dateStub = parseEventDateStub(event.startTimeLabel);
   const coverSrc = resolveEventCover(event.format);
   const fillPct = Math.min(100, Math.round((event.registeredCount / Math.max(1, event.capacity)) * 100));
+  const hasGroupThreshold = Boolean(event.crowdfundThreshold && event.crowdfundThreshold >= 2);
+  const groupThreshold = event.crowdfundThreshold || 0;
+  const isGroupActivated = hasGroupThreshold && event.registeredCount >= groupThreshold;
+  const groupPct = hasGroupThreshold
+    ? Math.min(100, Math.round((event.registeredCount / Math.max(1, groupThreshold)) * 100))
+    : 0;
+  const groupRemaining = hasGroupThreshold ? Math.max(0, groupThreshold - event.registeredCount) : 0;
 
   return (
     <article className="group rounded-2xl border border-slate-200/90 bg-white overflow-hidden hover:border-slate-300 hover:shadow-[0_6px_20px_-10px_rgba(15,23,42,0.1)] transition-all duration-200">
@@ -516,6 +548,45 @@ export function EventOfferingCard({
             <div className="text-[11px] text-slate-500 truncate">
               <span className="font-semibold text-slate-700 mr-1.5">议程</span>
               {event.agenda.slice(0, 3).join(' · ')}
+            </div>
+          )}
+
+          {/* 成团生效进度条（达到门槛人数活动正式生效） */}
+          {hasGroupThreshold && (
+            <div className="rounded-lg border border-slate-200/80 bg-slate-50/75 px-3 py-2 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                  <span>成团活动</span>
+                  <span className="text-slate-300" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-600 font-medium">
+                    已参团 {event.registeredCount} / {groupThreshold} 人
+                  </span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 font-semibold font-mono tabular-nums ${
+                    isGroupActivated ? 'text-emerald-700' : 'text-amber-700'
+                  }`}
+                >
+                  {isGroupActivated ? (
+                    <>
+                      <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      <span>已成团生效（{groupPct}%）</span>
+                    </>
+                  ) : (
+                    <span>还差 {groupRemaining} 人成团生效</span>
+                  )}
+                </span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-[width] duration-300 ${
+                    isGroupActivated ? 'bg-emerald-600' : 'bg-amber-500'
+                  }`}
+                  style={{ width: `${groupPct}%` }}
+                />
+              </div>
             </div>
           )}
 

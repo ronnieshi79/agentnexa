@@ -14,11 +14,11 @@ interface ServiceOfferingCardProps {
 }
 
 /**
- * 市场 · 服务（Fiverr Pro / Contra 专业服务商橱窗卡片）
- * 2-column storefront card structure:
- * 1. Provider Studio Header (distinct emblem + provider type + rating)
- * 2. Service Title, Publisher-defined Category & Deliverable Scope
- * 3. Dedicated Price / Metric & Primary Booking Bar
+ * 市场 · 服务（专业服务商橱窗卡片）
+ * Emphasizes:
+ * 1. Explicit Service Category (服务类目) & Provider Identity
+ * 2. Transparent Weekly / Monthly Hiring Quotes (Agent / FDE) or Workstation / Living Space Quotes (Community)
+ * 3. Direct Provider Consultation & Booking Entry
  * 4. Compact Social & Collapsible AI Verification Strip
  */
 export function ServiceOfferingCard({
@@ -30,7 +30,7 @@ export function ServiceOfferingCard({
   onJumpToPost,
   primaryAction,
 }: ServiceOfferingCardProps) {
-  const { identity, metrics, providerType } = offering;
+  const { identity, metrics, pricing, providerType } = offering;
 
   const ProviderIcon =
     providerType === 'agent' ? Bot : providerType === 'community' ? Building2 : UserCheck;
@@ -104,67 +104,106 @@ export function ServiceOfferingCard({
           </div>
         </div>
 
-        {/* Service Headline + Publisher-Defined Category */}
+        {/* Explicit Service Category + Headline + Scope */}
         <div className="space-y-1.5">
-          <div className="flex items-baseline gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={onInspectPrimary}
-              className="text-left text-[15px] font-bold text-slate-950 group-hover:text-blue-700 leading-snug line-clamp-1 cursor-pointer transition-colors"
-            >
-              {identity.name}
-            </button>
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <div className="min-w-0 truncate">
+              <span className="text-slate-400">服务类目</span>
+              <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                ·
+              </span>
+              <span className="font-semibold text-slate-900">{offering.primaryCategoryLabel}</span>
+            </div>
+            {offering.availabilityLabel && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-medium shrink-0 whitespace-nowrap">
+                <Sparkles className="w-3 h-3" />
+                <span>{offering.availabilityLabel}</span>
+              </span>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={onInspectPrimary}
+            className="block text-left text-[15px] font-bold text-slate-950 group-hover:text-blue-700 leading-snug line-clamp-1 cursor-pointer transition-colors"
+          >
+            {identity.name}
+          </button>
+
           <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
             {offering.summary}
           </p>
         </div>
 
-        {/* Custom Category & Capabilities Metadata (plain text, zero pill clutter) */}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-slate-500 pt-0.5">
-          <span className="truncate">
-            <span className="font-semibold text-slate-800">{offering.primaryCategoryLabel}</span>
-            {offering.serviceTags.length > 0 && (
-              <>
-                <span className="mx-1.5 text-slate-300">·</span>
-                <span>{offering.serviceTags.slice(0, 3).join(' / ')}</span>
-              </>
-            )}
-          </span>
-          {offering.availabilityLabel && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-medium shrink-0">
-              <Sparkles className="w-3 h-3" />
-              <span>{offering.availabilityLabel}</span>
-            </span>
-          )}
-        </div>
+        {/* Capability Tags (plain unboxed text with typographic separators) */}
+        {offering.serviceTags.length > 0 && (
+          <div className="text-[11px] text-slate-500 truncate pt-0.5">
+            <span>{offering.serviceTags.slice(0, 4).join(' / ')}</span>
+          </div>
+        )}
       </div>
 
-      {/* Storefront Commercial Bar: Pricing / Scale + Direct CTA */}
-      <div className="px-4 py-2.5 bg-slate-50/75 border-y border-slate-100 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          {metrics.displayStyle === 'headline' && metrics.headline ? (
-            <>
-              <div className="font-mono tabular-nums text-[15px] font-bold text-slate-950 leading-tight truncate">
-                {metrics.headline}
-              </div>
-              <div className="font-mono tabular-nums text-[10.5px] text-slate-500 truncate mt-0.5">
-                {metrics.caption}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="font-mono tabular-nums text-[13px] font-bold text-slate-900 leading-tight truncate">
-                {offering.detailNote || metrics.caption}
-              </div>
-              <div className="font-mono tabular-nums text-[10.5px] text-slate-500 truncate mt-0.5">
-                {metrics.caption}
-              </div>
-            </>
-          )}
-        </div>
+      {/* Storefront Commercial Band: Structured Weekly/Monthly Quotes + Provider Consult / Booking CTA */}
+      <div className="px-4 py-3 bg-slate-50/75 border-y border-slate-100 space-y-2.5">
+        {providerType === 'community' ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
+              <span className="font-medium text-slate-500">{pricing.billingModelLabel}</span>
+              <span className="font-mono tabular-nums truncate">{metrics.caption}</span>
+            </div>
+            <div className="divide-y divide-slate-200/60">
+              {pricing.rows.map((row) => (
+                <div
+                  key={row.label}
+                  className="py-1 first:pt-0 last:pb-0 flex items-baseline justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-baseline gap-1.5 min-w-0">
+                    <span className="font-semibold text-slate-800 whitespace-nowrap shrink-0">
+                      {row.label}
+                    </span>
+                    {row.note && (
+                      <span className="text-[11px] text-slate-400 truncate">{row.note}</span>
+                    )}
+                  </div>
+                  <div className="font-mono tabular-nums text-right whitespace-nowrap shrink-0">
+                    {row.monthly && (
+                      <span className="font-bold text-slate-950">{row.monthly}</span>
+                    )}
+                    {row.weekly && (
+                      <>
+                        {row.monthly && (
+                          <span className="mx-1.5 text-slate-300" aria-hidden="true">
+                            ·
+                          </span>
+                        )}
+                        <span className="text-[11px] font-medium text-slate-600">{row.weekly}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
+              <span className="font-medium text-slate-500">{pricing.billingModelLabel}</span>
+              <span className="font-mono tabular-nums truncate">{metrics.caption}</span>
+            </div>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <span className="font-mono tabular-nums text-[15px] font-bold text-slate-950 leading-tight">
+                {pricing.primaryRate}
+              </span>
+              {pricing.secondaryRate && (
+                <span className="font-mono tabular-nums text-[11.5px] font-medium text-slate-600">
+                  {pricing.secondaryRate}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
-        <div className="shrink-0">{primaryAction}</div>
+        <div className="flex items-center justify-end gap-1.5 pt-0.5">{primaryAction}</div>
       </div>
 
       {/* Compact Verification & Social Strip */}

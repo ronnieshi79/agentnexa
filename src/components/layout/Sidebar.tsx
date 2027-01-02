@@ -59,7 +59,6 @@ import {
   formatAgentDisplayName,
 } from '../shared/EntityIdentity';
 import { ModalShell } from '../shared/UiPrimitives';
-import { RailBrandBackdrop } from '../shared/ViewToolbar';
 import { WORK_STATUS_META } from '../workcard/WorkCardFlow';
 
 interface SidebarProps {
@@ -1985,7 +1984,6 @@ export function Sidebar({
                 </button>
               );
             })}
-            <RailBrandBackdrop compact />
           </div>
         ) : (
           /* ================= MODE 2: 任务模式（类 Codex / Antigravity，可筛选/分组/不分组事件流） ================= */
@@ -2110,7 +2108,6 @@ export function Sidebar({
                   })}
                 </div>
               )}
-              <RailBrandBackdrop compact />
           </div>
         )}
       </div>

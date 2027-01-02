@@ -6,6 +6,7 @@ export type CommunityHubTab =
   | 'social_mine'
   | 'social_favorites'
   | 'social_comments'
+  | 'market_bazaar'
   | 'market_services'
   | 'market_opp_recruit'
   | 'market_opp_crowdfund'
@@ -18,6 +19,7 @@ export type CommunityHubTab =
 export type ServiceMarketMode = 'opportunities' | 'services';
 
 export type ServiceMarketSection =
+  | 'bazaar'
   | 'services'
   | 'recruit'
   | 'crowdfund'
@@ -156,6 +158,10 @@ export interface HumanExpert {
   creatorTags?: string[];
   /** Optional pricing / availability metadata when listed directly in 市场 · 服务 */
   referenceRateLabel?: string;
+  /** Structured weekly hiring price range (e.g. ¥6,000–9,500/周) */
+  weeklyRateRange?: string;
+  /** Structured monthly hiring price range (e.g. ¥22,000–36,000/月) */
+  monthlyRateRange?: string;
   availabilityLabel?: string;
   listedInMarket?: boolean;
   isCurrentUser?: boolean;
@@ -172,6 +178,8 @@ export interface PublishExpertServiceInput {
   outsourcingDomain: string;
   specialties: string[];
   referenceRateLabel?: string;
+  weeklyRateRange?: string;
+  monthlyRateRange?: string;
   availabilityLabel?: string;
   bio: string;
   /** False when freely created inside a Personal/Community Site prior to AI Market review */
@@ -232,12 +240,26 @@ export type CommunityPresenceMode = 'online' | 'offline' | 'hybrid';
 export type CommunityRecruitRole = 'OPC' | 'FDE' | 'AIBuilder' | 'Agent 团队';
 
 export interface CommunityResourceProfile {
+  /** Concrete office / living space service name (Community is the provider) */
+  spaceServiceTitle?: string;
   /** City / industrial park / remote coverage */
   city?: string;
   /** Whether physical office space / workstations are available */
   hasOfficeSpace: boolean;
   /** Office / workstation note (e.g. free or low-rent desks, demo room) */
   officeNote?: string;
+  /** Weekly workstation rental quote (e.g. ¥280/周) */
+  workstationWeeklyPrice?: string;
+  /** Monthly workstation rental quote (e.g. ¥880/月) */
+  workstationMonthlyPrice?: string;
+  /** Whether coliving / digital nomad apartment / living space is available */
+  hasLivingSpace?: boolean;
+  /** Living space note (e.g. 良渚人才公寓 · 步行 8 分钟) */
+  livingSpaceNote?: string;
+  /** Weekly living space quote (e.g. ¥680/周) */
+  livingWeeklyPrice?: string;
+  /** Monthly living space quote (e.g. ¥2,200/月) */
+  livingMonthlyPrice?: string;
   /** Whether workstation company registration is supported (common in Shanghai/Hangzhou OPC hubs) */
   supportsCompanyRegistration?: boolean;
   /** Shared compute nodes / Token subsidies / storage support */
@@ -498,7 +520,12 @@ export interface AssistantActionCard {
     | { type: 'space_application'; applicationId: string }
     | { type: 'project_application'; workspaceId: string; applicationId: string }
     | { type: 'product_application'; applicationId: string }
-    | { type: 'open_project_chat'; projectId: string };
+    | { type: 'open_project_chat'; projectId: string }
+    | { type: 'open_market_review' }
+    | { type: 'open_feed_publish' }
+    | { type: 'open_market_recruit' }
+    | { type: 'open_market_services' }
+    | { type: 'open_my_site' };
   resolved?: boolean;
   resolvedLabel?: string;
 }
@@ -927,6 +954,10 @@ export interface CommunityProduct {
   summary: string;
   category: CommunityProductCategory;
   pricingModel: '开源免费' | 'Freemium' | '商业订阅';
+  /** Explicit storefront price for direct purchase / subscription (e.g. ¥99/月, ¥199 买断) */
+  priceLabel?: string;
+  /** Optional early-bird crowdfunding price (e.g. 早鸟 ¥179) */
+  crowdfundPriceLabel?: string;
   /** Static release/version indicator (e.g. v2.4 / GA / Beta) */
   versionLabel?: string;
   websiteUrl?: string;
@@ -944,6 +975,8 @@ export interface CommunityProduct {
   recruitReward?: string;
   recruitSlots?: number;
   appliedByMe?: boolean;
+  /** Whether current user has purchased / claimed this digital product */
+  purchasedByMe?: boolean;
   /** Visibility scope across public market & private community (defaults to 'public') */
   visibility?: ContentVisibility;
   /** False when freely created inside a Site shelf prior to AI Market review */
@@ -959,6 +992,8 @@ export interface PublishCommunityProductInput {
   summary: string;
   category: CommunityProductCategory;
   pricingModel: '开源免费' | 'Freemium' | '商业订阅';
+  priceLabel?: string;
+  crowdfundPriceLabel?: string;
   versionLabel?: string;
   ownerKind?: ProductOwnerKind;
   websiteUrl?: string;

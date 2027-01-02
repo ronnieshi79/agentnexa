@@ -48,7 +48,7 @@ export function scoreToStars(score: number): number {
 }
 
 export function getAiTierLabel(score: number): string {
-  if (score >= 93) return 'AI 严选';
+  if (score >= 93) return 'AI 审核';
   if (score >= 86) return 'AI 推荐';
   return 'AI 准入';
 }

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
-  Briefcase,
+  Bot,
+  Building2,
   CalendarDays,
   FileText,
   Flame,
@@ -9,9 +10,11 @@ import {
   Package,
   Rocket,
   ShieldCheck,
-  Tag,
+  Sparkles,
   UserCheck,
+  Users,
 } from 'lucide-react';
+import type { RecruitTargetAudience } from '../../services/marketCatalog';
 import type {
   CommunityEvent,
   CommunityHubTab,
@@ -103,6 +106,7 @@ interface CommunityHubViewProps {
   onToggleMarketListing: (agentId: string) => void;
   openRubricSignal?: number;
   openSubmitSignal?: number;
+  openFeedMountSignal?: number;
   onCreatePost: (input: {
     zoneId: string;
     type: Exclude<CommunityPostType, 'project'>;
@@ -200,26 +204,27 @@ interface CommunityHubViewProps {
 }
 
 const MARKET_TAB_TO_SECTION: Partial<Record<CommunityHubTab, ServiceMarketSection>> = {
-  market_services: 'services',
+  market_bazaar: 'agents',
+  market_services: 'agents',
   market_opp_recruit: 'recruit',
   market_opp_crowdfund: 'crowdfund',
   market_opp_event: 'event',
   market_opp_offer: 'offer',
-  // Legacy tab aliases map cleanly to unified services view
-  market_srv_communities: 'services',
-  market_srv_agents: 'services',
-  market_srv_partners: 'services',
+  market_srv_communities: 'communities',
+  market_srv_agents: 'agents',
+  market_srv_partners: 'partners',
 };
 
 const SECTION_TO_MARKET_TAB: Record<ServiceMarketSection, CommunityHubTab> = {
-  services: 'market_services',
+  bazaar: 'market_srv_agents',
+  services: 'market_srv_agents',
   recruit: 'market_opp_recruit',
   crowdfund: 'market_opp_crowdfund',
   event: 'market_opp_event',
   offer: 'market_opp_offer',
-  communities: 'market_services',
-  agents: 'market_services',
-  partners: 'market_services',
+  communities: 'market_srv_communities',
+  agents: 'market_srv_agents',
+  partners: 'market_srv_partners',
 };
 
 export function CommunityHubView({
@@ -253,6 +258,7 @@ export function CommunityHubView({
   onToggleMarketListing,
   openRubricSignal,
   openSubmitSignal,
+  openFeedMountSignal,
   onCreatePost,
   onPublishProduct,
   onDeriveProjectFromProduct,
@@ -299,6 +305,10 @@ export function CommunityHubView({
     expandComments?: boolean;
   } | null>(null);
 
+  const [recruitTarget, setRecruitTarget] = useState<'all' | RecruitTargetAudience>('all');
+  const [lastSocialTab, setLastSocialTab] = useState<CommunityHubTab>('social_all');
+  const [lastBazaarTab, setLastBazaarTab] = useState<CommunityHubTab>('market_srv_agents');
+
   const socialFeedScope: SocialFeedScope =
     activeTab === 'social_following'
       ? 'following'
@@ -309,6 +319,38 @@ export function CommunityHubView({
           : activeTab === 'social_comments'
             ? 'comments'
             : 'all';
+
+  const activeMarketSection = MARKET_TAB_TO_SECTION[activeTab];
+  const isMarketActive = Boolean(activeMarketSection);
+  const isRecruitTabActive = activeMarketSection === 'recruit';
+  const isBazaarTabActive = isMarketActive && !isRecruitTabActive;
+  const activeChannel: 'social' | 'recruit' | 'bazaar' = isRecruitTabActive
+    ? 'recruit'
+    : isBazaarTabActive
+      ? 'bazaar'
+      : 'social';
+
+  useEffect(() => {
+    if (activeChannel === 'social') {
+      setLastSocialTab(activeTab);
+    } else if (activeChannel === 'bazaar') {
+      const normalizedTab =
+        activeTab === 'market_bazaar' || activeTab === 'market_services'
+          ? 'market_srv_agents'
+          : activeTab;
+      setLastBazaarTab(normalizedTab);
+    }
+  }, [activeChannel, activeTab]);
+
+  const handleSelectChannel = (channel: 'social' | 'recruit' | 'bazaar') => {
+    if (channel === 'social') {
+      onChangeTab(lastSocialTab);
+    } else if (channel === 'recruit') {
+      onChangeTab('market_opp_recruit');
+    } else {
+      onChangeTab(lastBazaarTab);
+    }
+  };
 
   const socialItems: {
     id: CommunityHubTab;
@@ -322,64 +364,73 @@ export function CommunityHubView({
     { id: 'social_comments', label: '我的评论', icon: MessageSquare },
   ];
 
-  const marketItems: {
-    id: CommunityHubTab;
+  const recruitItems: {
+    id: 'all' | RecruitTargetAudience;
     label: string;
     icon: typeof Rocket;
   }[] = [
-    { id: 'market_services', label: '服务', icon: Briefcase },
-    { id: 'market_opp_recruit', label: '招募', icon: Rocket },
-    { id: 'market_opp_crowdfund', label: '众筹', icon: Package },
-    { id: 'market_opp_event', label: '活动', icon: CalendarDays },
-    { id: 'market_opp_offer', label: '优惠', icon: Tag },
+    { id: 'all', label: '全部招募', icon: Rocket },
+    { id: 'Agents', label: 'Agents', icon: Bot },
+    { id: 'FDE', label: 'FDE', icon: Users },
+    { id: 'OPC', label: 'OPC', icon: UserCheck },
+    { id: 'AIBuilder', label: 'AIBuilder', icon: Sparkles },
   ];
 
-  const activeMarketSection = MARKET_TAB_TO_SECTION[activeTab];
-  const isMarketActive = Boolean(activeMarketSection);
-  const isServicesTabActive = activeMarketSection === 'services';
+  const bazaarItems: {
+    id: CommunityHubTab;
+    label: string;
+    icon: typeof Bot;
+    isActive: boolean;
+  }[] = [
+    {
+      id: 'market_srv_agents',
+      label: 'Agents',
+      icon: Bot,
+      isActive:
+        activeMarketSection === 'agents' ||
+        activeMarketSection === 'bazaar' ||
+        activeMarketSection === 'services',
+    },
+    {
+      id: 'market_srv_partners',
+      label: 'FDE 专家',
+      icon: Users,
+      isActive: activeMarketSection === 'partners',
+    },
+    {
+      id: 'market_opp_crowdfund',
+      label: '商品',
+      icon: Package,
+      isActive: activeMarketSection === 'crowdfund' || activeMarketSection === 'offer',
+    },
+    {
+      id: 'market_srv_communities',
+      label: '社区空间',
+      icon: Building2,
+      isActive: activeMarketSection === 'communities',
+    },
+    {
+      id: 'market_opp_event',
+      label: '活动',
+      icon: CalendarDays,
+      isActive: activeMarketSection === 'event',
+    },
+  ];
 
   const bottomAiCardMeta = useMemo(() => {
-    if (isServicesTabActive) {
+    if (isRecruitTabActive) {
       return {
-        title: 'AI 评审 · 服务',
-        desc: '核验 Agent、专家（FDE/OPC/AIBuilder）与社区服务的类目、提供者身份与交付边界；带 Site 主页优先展示。',
-        cta: '查看准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_opp_recruit') {
-      return {
-        title: 'AI 评审 · 招募',
-        desc: '支持项目、产品与社区统一发布招募，面向 OPC / FDE / AIBuilder / Agents，由 @Nexa 初筛并汇入审批队列。',
-        cta: '查看准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_opp_crowdfund') {
-      return {
-        title: 'AI 评审 · 众筹',
-        desc: '支持产品早鸟众筹与活动成团机制（满设定人数自动生效），透明追踪达标进度与回报节点。',
-        cta: '查看准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_opp_event') {
-      return {
-        title: 'AI 评审 · 活动',
-        desc: '核验议程质量、时间地点与主办方信息，报名凭证自动同步至 @Nexa。',
-        cta: '查看准入标准与评审记录 →',
-      };
-    }
-    if (activeTab === 'market_opp_offer') {
-      return {
-        title: 'AI 评审 · 优惠',
-        desc: '核验折扣、抵扣与 Token 积分是否绑定真实产品、项目或服务支撑，杜绝空壳广告券。',
-        cta: '查看准入标准与评审记录 →',
+        title: 'AI 审核 · 招募',
+        desc: '需求侧发榜：核验项目外包、产品共创/分销与社区招募，由 @Nexa 初筛入队。',
+        cta: '查看准入标准与审核记录 →',
       };
     }
     return {
-      title: '市场 AI 准入评审',
-      desc: '统一核验服务、招募、众筹、活动与优惠五类市场标的。',
-      cta: '查看准入标准与评审记录 →',
+      title: 'AI 审核 · 集市',
+      desc: '供给侧交易场：核验 Agents、FDE 专家、商品、社区空间与活动的真实报价与履约。',
+      cta: '查看准入标准与审核记录 →',
     };
-  }, [activeTab, isServicesTabActive]);
+  }, [isRecruitTabActive]);
 
   // Supply listings (Agents / FDE / OPC / AIBuilder) stay exclusively in 服务市场 → 协作,
   // never spamming supply ads into the public 交流动态 feed.
@@ -464,131 +515,246 @@ export function CommunityHubView({
 
   return (
     <CenteredWorkspaceShell>
-      {/* LEFT DIRECTORY: Discovery Hub — 交流动态 + 服务市场 (Public Domain, Decoupled from Private Space) */}
+      {/* LEFT DIRECTORY: L1 Channel Tabs (交流 / 招募 / 集市) + Dynamic L2 Category Tree */}
       <WorkspacePrimaryRail
         ariaLabel="发现导航"
         widthClass="w-[216px]"
-        showBackdrop={false}
+        showBackdrop={true}
+        backdropLines={['OPC / FDE 等', 'AI 原住民专有网络空间']}
       >
-        <div className="space-y-0.5">
-          <RailSectionLabel>交流</RailSectionLabel>
-          {socialItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
+        {/* L1 Top 3-Channel Switcher */}
+        <div
+          role="tablist"
+          aria-label="发现一级板块"
+          className="grid grid-cols-3 rounded-lg bg-slate-100/90 p-0.5 border border-slate-200/70"
+        >
+          {(
+            [
+              { id: 'social', label: '交流' },
+              { id: 'recruit', label: '招募' },
+              { id: 'bazaar', label: '集市' },
+            ] as const
+          ).map((ch) => {
+            const active = activeChannel === ch.id;
             return (
-              <RailNavButton
-                key={item.id}
-                active={active}
-                variant="primary"
-                label={item.label}
-                icon={
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      active ? 'text-slate-900' : 'text-slate-400'
-                    }`}
-                  />
-                }
-                onClick={() => onChangeTab(item.id)}
-              />
+              <button
+                key={ch.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleSelectChannel(ch.id)}
+                className={`h-7 rounded-md text-[12px] whitespace-nowrap cursor-pointer transition-all ${
+                  active
+                    ? 'bg-white text-slate-950 font-semibold shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-900 font-medium'
+                }`}
+              >
+                {ch.label}
+              </button>
             );
           })}
         </div>
 
-        <div className="pt-3 border-t border-slate-200/75 space-y-0.5">
-          <RailSectionLabel>市场</RailSectionLabel>
-          {marketItems.map((item) => {
-            const Icon = item.icon;
-            const active =
-              activeTab === item.id ||
-              (item.id === 'market_services' && isServicesTabActive);
-            return (
-              <RailNavButton
-                key={item.id}
-                active={active}
-                variant="primary"
-                label={item.label}
-                icon={
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      active ? 'text-slate-900' : 'text-slate-400'
-                    }`}
-                  />
-                }
-                onClick={() => onChangeTab(item.id)}
-              />
-            );
-          })}
+        {/* L2 Category Tree for Active Channel */}
+        <div className="pt-2 space-y-0.5">
+          <RailSectionLabel>
+            {activeChannel === 'social'
+              ? '动态视角'
+              : activeChannel === 'recruit'
+                ? '招募对象'
+                : '集市类目'}
+          </RailSectionLabel>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (!isMarketActive) {
-                onChangeTab('market_services');
-              }
-              setLocalRubricSignal((n) => n + 1);
-            }}
-            className="w-full text-left mt-2.5 px-2.5 py-2 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-white hover:border-slate-300 transition-colors flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500 cursor-pointer group"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-slate-700 font-medium">{bottomAiCardMeta.title}</span>
-              <span className="block text-[10.5px] text-slate-400 mt-0.5 leading-snug">
-                {bottomAiCardMeta.desc}
-              </span>
-              <span className="inline-block text-[10.5px] font-semibold text-emerald-700 group-hover:underline mt-1">
-                {bottomAiCardMeta.cta}
-              </span>
-            </span>
-          </button>
-        </div>
-      </WorkspacePrimaryRail>
-
-      {/* MAIN CONTENT: Public 交流动态 OR Unified 市场 */}
-      <div className="flex-1 min-w-0 flex flex-col h-full min-h-0">
-        {/* Compact Narrow-Screen Bar (< 760px) */}
-        <div className="@[760px]/shell:hidden shrink-0 border-b border-slate-200/75 bg-transparent py-2 px-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {socialItems.map((item) => {
+          {activeChannel === 'social' &&
+            socialItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
-                <button
+                <RailNavButton
                   key={item.id}
-                  type="button"
+                  active={active}
+                  variant="primary"
+                  label={item.label}
+                  icon={
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-slate-900' : 'text-slate-400'
+                      }`}
+                    />
+                  }
                   onClick={() => onChangeTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
-                    active
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
+                />
               );
             })}
-            <span className="h-4 w-px bg-slate-200 shrink-0 mx-0.5" aria-hidden="true" />
-            {marketItems.map((item) => {
+
+          {activeChannel === 'recruit' &&
+            recruitItems.map((item) => {
               const Icon = item.icon;
-              const active =
-                activeTab === item.id ||
-                (item.id === 'market_services' && isServicesTabActive);
+              const active = recruitTarget === item.id;
+              return (
+                <RailNavButton
+                  key={item.id}
+                  active={active}
+                  variant="primary"
+                  label={item.label}
+                  icon={
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-slate-900' : 'text-slate-400'
+                      }`}
+                    />
+                  }
+                  onClick={() => {
+                    setRecruitTarget(item.id);
+                    if (activeTab !== 'market_opp_recruit') {
+                      onChangeTab('market_opp_recruit');
+                    }
+                  }}
+                />
+              );
+            })}
+
+          {activeChannel === 'bazaar' &&
+            bazaarItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <RailNavButton
+                  key={item.id}
+                  active={item.isActive}
+                  variant="primary"
+                  label={item.label}
+                  icon={
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        item.isActive ? 'text-slate-900' : 'text-slate-400'
+                      }`}
+                    />
+                  }
+                  onClick={() => onChangeTab(item.id)}
+                />
+              );
+            })}
+        </div>
+
+        {/* AI Review Rubric Entry for Recruit / Bazaar */}
+        {isMarketActive && (
+          <div className="pt-3 border-t border-slate-200/75">
+            <button
+              type="button"
+              onClick={() => setLocalRubricSignal((n) => n + 1)}
+              className="w-full text-left px-2.5 py-2 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-white hover:border-slate-300 transition-colors flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500 cursor-pointer group"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-slate-700 font-medium">{bottomAiCardMeta.title}</span>
+                <span className="block text-[10.5px] text-slate-400 mt-0.5 leading-snug">
+                  {bottomAiCardMeta.desc}
+                </span>
+                <span className="inline-block text-[10.5px] font-semibold text-emerald-700 group-hover:underline mt-1">
+                  {bottomAiCardMeta.cta}
+                </span>
+              </span>
+            </button>
+          </div>
+        )}
+      </WorkspacePrimaryRail>
+
+      {/* MAIN CONTENT: Public 交流动态 OR 招募 / 集市 */}
+      <div className="flex-1 min-w-0 flex flex-col h-full min-h-0">
+        {/* Compact Narrow-Screen Bar (< 760px): L1 Switcher + Active L2 Categories */}
+        <div className="@[760px]/shell:hidden shrink-0 border-b border-slate-200/75 bg-transparent py-2 px-3 space-y-1.5">
+          <div className="grid grid-cols-3 rounded-lg bg-slate-100/90 p-0.5 border border-slate-200/70">
+            {(
+              [
+                { id: 'social', label: '交流' },
+                { id: 'recruit', label: '招募' },
+                { id: 'bazaar', label: '集市' },
+              ] as const
+            ).map((ch) => {
+              const active = activeChannel === ch.id;
               return (
                 <button
-                  key={item.id}
+                  key={ch.id}
                   type="button"
-                  onClick={() => onChangeTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                  onClick={() => handleSelectChannel(ch.id)}
+                  className={`h-7 rounded-md text-xs whitespace-nowrap cursor-pointer transition-all ${
                     active
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-white text-slate-950 font-semibold shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-900 font-medium'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{item.label}</span>
+                  {ch.label}
                 </button>
               );
             })}
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {activeChannel === 'social' &&
+              socialItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onChangeTab(item.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                      active
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+
+            {activeChannel === 'recruit' &&
+              recruitItems.map((item) => {
+                const Icon = item.icon;
+                const active = recruitTarget === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setRecruitTarget(item.id);
+                      if (activeTab !== 'market_opp_recruit') {
+                        onChangeTab('market_opp_recruit');
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                      active
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+
+            {activeChannel === 'bazaar' &&
+              bazaarItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onChangeTab(item.id)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                      item.isActive
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
           </div>
         </div>
 
@@ -597,6 +763,8 @@ export function CommunityHubView({
             <PlazaMarketView
               activeSection={activeMarketSection}
               onChangeSection={(sec) => onChangeTab(SECTION_TO_MARKET_TAB[sec])}
+              recruitTargetFilter={recruitTarget}
+              onChangeRecruitTargetFilter={setRecruitTarget}
               communityPosts={communityPosts}
               products={communityProducts}
               workspaces={workspaces}
@@ -608,6 +776,8 @@ export function CommunityHubView({
               offers={marketOffers}
               zones={allZones}
               joinedZoneIds={joinedZoneIds}
+              followedEntityKeys={followedEntityKeys}
+              onToggleFollowEntity={onToggleFollowEntity}
               spaceApplications={spaceApplications}
               openRubricSignal={(openRubricSignal ?? 0) + localRubricSignal}
               openSubmitSignal={openSubmitSignal}
@@ -669,7 +839,7 @@ export function CommunityHubView({
               onClaimOffer={onClaimOffer}
               onPublishExpertService={onPublishExpertService}
               onToggleEntitySiteMount={onToggleEntitySiteMount}
-              openMountSignal={feedMountSignal}
+              openMountSignal={feedMountSignal + (openFeedMountSignal ?? 0)}
               topicSeed={topicSeed}
               onClearTopicSeed={onClearTopicSeed}
               focusPostSignal={focusPostSignal}

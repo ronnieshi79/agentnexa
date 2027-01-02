@@ -27,6 +27,7 @@ import {
   type MarketListingReviewResult,
   type MarketListingReviewType,
 } from '../../services/api';
+import { getAgentLeasePricing } from '../shared/EntityIdentity';
 
 interface SiteAssetCandidate {
   key: string;
@@ -61,21 +62,21 @@ export interface SiteToMarketReviewModalProps {
 }
 
 const MODAL_TABS: Array<{
-  id: 'all' | 'services' | 'recruit' | 'crowdfund' | 'event' | 'offer';
+  id: 'all' | 'services' | 'recruit' | 'crowdfund' | 'event';
   label: string;
 }> = [
   { id: 'all', label: '全部站点资产' },
-  { id: 'services', label: '服务' },
-  { id: 'recruit', label: '招募' },
-  { id: 'crowdfund', label: '众筹 / 产品' },
+  { id: 'services', label: 'Agents / FDE / 空间' },
+  { id: 'crowdfund', label: '商品（含优惠）' },
   { id: 'event', label: '活动' },
-  { id: 'offer', label: '优惠' },
+  { id: 'recruit', label: '招募' },
 ];
 
 function mapInitialSection(
   sec: ServiceMarketSection,
-): 'all' | 'services' | 'recruit' | 'crowdfund' | 'event' | 'offer' {
-  if (sec === 'recruit' || sec === 'crowdfund' || sec === 'event' || sec === 'offer') return sec;
+): 'all' | 'services' | 'recruit' | 'crowdfund' | 'event' {
+  if (sec === 'recruit' || sec === 'crowdfund' || sec === 'event') return sec;
+  if (sec === 'offer') return 'crowdfund';
   if (sec === 'services' || sec === 'agents' || sec === 'partners' || sec === 'communities') {
     return 'services';
   }
@@ -124,7 +125,7 @@ export function SiteToMarketReviewModal({
   onOpenMySite,
   onSwitchMarketSection,
 }: SiteToMarketReviewModalProps) {
-  const [tab, setTab] = useState<'all' | 'services' | 'recruit' | 'crowdfund' | 'event' | 'offer'>(
+  const [tab, setTab] = useState<'all' | 'services' | 'recruit' | 'crowdfund' | 'event'>(
     () => mapInitialSection(initialSection),
   );
   const [reviewingKey, setReviewingKey] = useState<string | null>(null);
@@ -135,6 +136,12 @@ export function SiteToMarketReviewModal({
 
     // 1. My private agents (Services)
     privateAgents.forEach((ag) => {
+      const lease = getAgentLeasePricing({
+        runtimeAgent: ag.runtimeAgent,
+        defaultModel: ag.defaultModel,
+        ownership: ag.ownership,
+        projectPriceUsd: ag.projectPriceUsd,
+      });
       list.push({
         key: `service_agent:${ag.id}`,
         assetKind: 'service_agent',
@@ -143,13 +150,14 @@ export function SiteToMarketReviewModal({
         entityId: ag.id,
         title: `${ag.handle} · ${ag.name}`,
         subtitle: ag.title,
-        meta: `Agent 服务 · $${ag.projectPriceUsd.toLocaleString()}/项目`,
+        meta: `Agent 服务 · $${lease.monthlyUsd}/月 · 周雇 $${lease.weeklyUsd}/周`,
         listedInMarket: Boolean(ag.isListedInMarket),
         reviewPayload: {
           name: ag.name,
           handle: ag.handle,
           title: ag.title,
-          priceUsd: ag.projectPriceUsd,
+          monthlyUsd: lease.monthlyUsd,
+          weeklyUsd: lease.weeklyUsd,
         },
       });
     });
@@ -158,6 +166,12 @@ export function SiteToMarketReviewModal({
     humanExperts
       .filter((h) => h.id.startsWith('human_srv_') || h.isCurrentUser)
       .forEach((exp) => {
+        const rateSummary =
+          [exp.monthlyRateRange, exp.weeklyRateRange ? `周雇 ${exp.weeklyRateRange}` : '']
+            .filter(Boolean)
+            .join(' · ') ||
+          exp.referenceRateLabel ||
+          '按月/按周报价';
         list.push({
           key: `service_expert:${exp.id}`,
           assetKind: 'service_expert',
@@ -166,13 +180,13 @@ export function SiteToMarketReviewModal({
           entityId: exp.id,
           title: `${exp.name} · ${exp.title}`,
           subtitle: exp.outsourcingDomain || exp.bio,
-          meta: `${exp.customServiceCategory || exp.principalType.toUpperCase()} · ${exp.referenceRateLabel || '按项目报价'}`,
+          meta: `${exp.customServiceCategory || exp.principalType.toUpperCase()} · ${rateSummary}`,
           listedInMarket: exp.listedInMarket !== false && (!exp.isCurrentUser || Boolean(exp.listedInMarket)),
           reviewPayload: {
             title: exp.title,
             category: exp.customServiceCategory || exp.principalType,
             bio: exp.bio,
-            rate: exp.referenceRateLabel,
+            rate: rateSummary,
           },
         });
       });
@@ -274,7 +288,12 @@ export function SiteToMarketReviewModal({
   }, [events, humanExperts, offers, privateAgents, products, projects]);
 
   const visibleCandidates = useMemo(
-    () => (tab === 'all' ? candidates : candidates.filter((c) => c.marketTab === tab)),
+    () =>
+      tab === 'all'
+        ? candidates
+        : tab === 'crowdfund'
+          ? candidates.filter((c) => c.marketTab === 'crowdfund' || c.marketTab === 'offer')
+          : candidates.filter((c) => c.marketTab === tab),
     [candidates, tab],
   );
 

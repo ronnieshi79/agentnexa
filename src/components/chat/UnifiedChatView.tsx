@@ -160,6 +160,11 @@ interface UnifiedChatViewProps {
   onUpdateProjectBackupArchive?: (projectId: string, enabled: boolean, volumeId?: string) => void;
   onJumpToMarket: () => void;
   onJumpToCommunity?: () => void;
+  onOpenMarketReview?: () => void;
+  onOpenFeedPublish?: () => void;
+  onOpenMarketRecruit?: () => void;
+  onOpenMarketServices?: () => void;
+  onOpenMySite?: () => void;
   onJumpToKanban: (projectId?: string) => void;
   onJumpToTeam: () => void;
   onJumpToMountPrivate: () => void;
@@ -293,6 +298,11 @@ export function UnifiedChatView({
   onUpdateProjectBackupArchive,
   onJumpToMarket,
   onJumpToCommunity,
+  onOpenMarketReview,
+  onOpenFeedPublish,
+  onOpenMarketRecruit,
+  onOpenMarketServices,
+  onOpenMySite,
   onJumpToKanban,
   onJumpToTeam,
   onJumpToMountPrivate,
@@ -553,6 +563,11 @@ export function UnifiedChatView({
           onOpenDm={(agentId) => onStartNegotiation(agentId)}
           onOpenKanban={onJumpToKanban}
           onOpenTeam={onJumpToTeam}
+          onOpenMarketReview={onOpenMarketReview}
+          onOpenFeedPublish={onOpenFeedPublish}
+          onOpenMarketRecruit={onOpenMarketRecruit}
+          onOpenMarketServices={onOpenMarketServices}
+          onOpenMySite={onOpenMySite}
         />
       )}
     </div>

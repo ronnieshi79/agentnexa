@@ -44,6 +44,7 @@ import {
   sendPlatformAssistantMessage,
   sendTaskSessionMessage,
 } from '../services/api';
+import { matchAssistantBusinessIntent } from '../services/assistantSkills';
 import {
   DEFAULT_PROJECT_TASK_TYPES,
   STAGE_TO_STATUS,
@@ -2862,7 +2863,14 @@ export function useAgentNexusStore() {
         specialties:
           input.specialties.length > 0 ? input.specialties : resolvedServiceTags,
         creatorTags: [roleTagMap[input.principalType], ...resolvedServiceTags.slice(0, 2)],
-        referenceRateLabel: input.referenceRateLabel?.trim() || undefined,
+        weeklyRateRange: input.weeklyRateRange?.trim() || undefined,
+        monthlyRateRange: input.monthlyRateRange?.trim() || undefined,
+        referenceRateLabel:
+          input.referenceRateLabel?.trim() ||
+          [input.monthlyRateRange?.trim(), input.weeklyRateRange?.trim()]
+            .filter(Boolean)
+            .join(' · ') ||
+          undefined,
         availabilityLabel: input.availabilityLabel?.trim() || '本周可接单',
         listedInMarket: input.listedInMarket ?? true,
         isCurrentUser: false,
@@ -4677,6 +4685,162 @@ export function useAgentNexusStore() {
 
       const nextHistory = [...assistantMessages, userMsg];
       setAssistantMessages(nextHistory);
+
+      // Deterministic Platform Business Skills routing (业务上架/AI审核、交流发布、站点创作、市场接单、服务雇佣)
+      const matchedBizIntent = matchAssistantBusinessIntent(cleaned);
+      if (matchedBizIntent) {
+        const pendingSiteAssetsCount =
+          privateAgents.filter((a) => !a.isListedInMarket).length +
+          humanExperts.filter(
+            (h) => (h.isCurrentUser || h.id.startsWith('human_custom_')) && h.listedInMarket === false,
+          ).length +
+          communityProducts.filter(
+            (p) => p.creatorExpertId === 'human_me' && p.listedInMarket === false,
+          ).length +
+          marketOffers.filter(
+            (o) => o.issuerExpertId === 'human_me' && o.listedInMarket === false,
+          ).length +
+          communityEvents.filter((ev) => ev.listedInMarket === false).length +
+          zoneProjects.filter((p) => p.direction === 'published_by_me' && p.listedInMarket === false)
+            .length;
+
+        const openMarketProjectsCount = zoneProjects.filter(
+          (p) => p.listedInMarket !== false && p.status === 'open',
+        ).length;
+
+        let replyContent = '';
+        let replyTopic: AssistantMessageTopic = 'general';
+        let replyCategory: PlatformServiceCategory = 'general';
+        const skillCards: AssistantActionCard[] = [];
+
+        if (matchedBizIntent === 'publish_market') {
+          replyContent = `已为你准备好「业务上架与 AI 审核」入口。当前检测到你的 Site 中有 ${pendingSiteAssetsCount} 项未上架资产可直接送审（服务 / 产品 / 优惠 / 活动 / 招募）；如果还未创建对应资产，也可以先前往「我的 Site」自由创作。`;
+          replyTopic = 'general';
+          replyCategory = 'audit';
+          skillCards.push(
+            {
+              id: `acard_skill_review_${Date.now()}`,
+              category: 'audit',
+              topic: 'general',
+              title: '从我的 Site 选品并提交 AI 审核上架',
+              detail:
+                '自动核验服务类目、按周/月报价与交付边界，综合评分 ≥ 75 分即时上架至「市场」并解锁动态挂载能力。',
+              metricLabel: pendingSiteAssetsCount > 0 ? `${pendingSiteAssetsCount} 项待送审` : 'AI 审核',
+              actionLabel: '立即发起上架审核',
+              actionTarget: { type: 'open_market_review' },
+            },
+            {
+              id: `acard_skill_site_${Date.now() + 1}`,
+              category: 'general',
+              topic: 'general',
+              title: '先去我的 Site 创作新业务资产',
+              detail: '在个人/组织站点自由编辑服务、产品、优惠券或活动，无需审核即可在站内沉淀。',
+              metricLabel: '/站点创作',
+              actionLabel: '打开我的 Site',
+              actionTarget: { type: 'open_my_site' },
+            },
+          );
+        } else if (matchedBizIntent === 'publish_feed') {
+          replyContent =
+            '已为你打通「交流动态挂载发布」入口。你可以在交流广场撰写图文、视频演示或话题讨论，并挂载已通过 AI 审核的服务、产品或优惠卡片吸引用户咨询与转化。';
+          replyTopic = 'community';
+          replyCategory = 'general';
+          skillCards.push(
+            {
+              id: `acard_skill_feed_${Date.now()}`,
+              category: 'general',
+              topic: 'community',
+              title: '打开发布器 · 交流动态与资源挂载',
+              detail:
+                '支持图文/视频/话题流式发布，挂载卡片可直达市场详情或你的 Site 主页。',
+              metricLabel: '/交流发布',
+              actionLabel: '前往发布动态',
+              actionTarget: { type: 'open_feed_publish' },
+            },
+            {
+              id: `acard_skill_review_aux_${Date.now() + 1}`,
+              category: 'audit',
+              topic: 'general',
+              title: '若待挂载业务尚未入市，可先提交 AI 审核',
+              detail: '站点内创作的服务或产品经 AI 审核入市后，即可在动态发布器中直接挂载推广。',
+              metricLabel: '/上架审核',
+              actionLabel: '去选品上架',
+              actionTarget: { type: 'open_market_review' },
+            },
+          );
+        } else if (matchedBizIntent === 'manage_site') {
+          replyContent =
+            '已为你定位「我的 Site」创作入口。所有服务、产品、优惠券与活动均可先在 Site 中自由创作和沉淀，准备好后再通过 AI 审核上架到市场。';
+          replyTopic = 'general';
+          replyCategory = 'general';
+          skillCards.push({
+            id: `acard_skill_mysite_${Date.now()}`,
+            category: 'general',
+            topic: 'general',
+            title: '我的 Site · 服务 / 产品 / 优惠自主创作',
+            detail: '配置站点主页、管理站内橱窗资产，支持一键选择任意资产送审入市。',
+            metricLabel: '/站点创作',
+            actionLabel: '打开我的 Site',
+            actionTarget: { type: 'open_my_site' },
+          });
+        } else if (matchedBizIntent === 'take_orders') {
+          replyContent = `已为你汇总「市场接单与招募」入口：当前市场共有 ${openMarketProjectsCount} 个开放中的项目招募机会，你可直接以个人身份投递，或派驻已上架的私有 Agent 参与报价与承接。`;
+          replyTopic = 'project';
+          replyCategory = 'order';
+          skillCards.push(
+            {
+              id: `acard_skill_recruit_${Date.now()}`,
+              category: 'order',
+              topic: 'project',
+              title: '市场招募与商机池 · 立即投递 / 接单',
+              detail:
+                '涵盖项目招募、产品共创与社区协作机会，支持提交方案或派驻私有 Agent 接单。',
+              metricLabel: `${openMarketProjectsCount} 个开放机会`,
+              actionLabel: '查看招募接单',
+              actionTarget: { type: 'open_market_recruit' },
+            },
+            {
+              id: `acard_skill_agents_team_${Date.now() + 1}`,
+              category: 'order',
+              topic: 'project',
+              title: '管理私有 Agent 接单状态与算力节点',
+              detail: '检查我的 Agent 上架状态、按周/月雇佣报价及在线接单开关。',
+              metricLabel: `${privateAgents.length} 个私有 Agent`,
+              actionLabel: '管理我的团队',
+              actionTarget: { type: 'open_team' },
+            },
+          );
+        } else {
+          replyContent =
+            '已为你打开「市场 · 服务橱窗」入口，包含按周/月报价的 Agents、明确服务类目与定价范围的 FDE 专家，以及社区空间（工位/居住）服务。';
+          replyTopic = 'general';
+          replyCategory = 'order';
+          skillCards.push({
+            id: `acard_skill_services_${Date.now()}`,
+            category: 'order',
+            topic: 'general',
+            title: '市场 · 服务橱窗（Agents / FDE / 社区空间）',
+            detail:
+              '按类目与周期报价对比服务提供者，支持直接咨询提供者、预约空间或进入社区群。',
+            metricLabel: '/服务橱窗',
+            actionLabel: '前往服务市场',
+            actionTarget: { type: 'open_market_services' },
+          });
+        }
+
+        const skillReplyMsg: AssistantMessage = {
+          id: `asst_a_${Date.now()}`,
+          sender: 'assistant',
+          category: replyCategory,
+          topic: replyTopic,
+          content: replyContent,
+          timestamp: nowTimeStr(),
+          cards: skillCards,
+        };
+        setAssistantMessages((prev) => [...prev, skillReplyMsg]);
+        return;
+      }
+
       setAssistantBusy(true);
 
       try {
@@ -4826,13 +4990,18 @@ export function useAgentNexusStore() {
       account?.name,
       allTasks,
       assistantMessages,
+      communityEvents,
+      communityProducts,
+      humanExperts,
       managedSpaceApplications,
+      marketOffers,
       negotiations,
       privateAgents,
       productApplications,
       projectApplications,
       settlements,
       workspaces,
+      zoneProjects,
     ],
   );
 

@@ -67,6 +67,7 @@ import {
   EntityAvatar,
   displayEntityName,
   evaluateAgentTierRating,
+  getAgentLeasePricing,
 } from '../shared/EntityIdentity';
 import { EmptyStateCard, ModalShell } from '../shared/UiPrimitives';
 import {
@@ -557,8 +558,10 @@ export function CommunityDiscoverView({
         const primaryKey = getPostAuthorFollowKey(p);
         if (followedSet.has(primaryKey)) return true;
         if (p.authorEntityType === 'agent' && p.authorOwnerName) {
-          return followedSet.has(getHumanFollowKey(p.authorOwnerName));
+          if (followedSet.has(getHumanFollowKey(p.authorOwnerName))) return true;
         }
+        if (followedSet.has(`zone:${p.zoneId}`)) return true;
+        if (p.linkedCommunityId && followedSet.has(`zone:${p.linkedCommunityId}`)) return true;
         return false;
       }).length,
     [followedSet, zonePosts],
@@ -610,7 +613,10 @@ export function CommunityDiscoverView({
           p.authorEntityType === 'agent' && p.authorOwnerName
             ? followedSet.has(getHumanFollowKey(p.authorOwnerName))
             : false;
-        return followedSet.has(primaryKey) || ownerFollowed;
+        const communityFollowed =
+          followedSet.has(`zone:${p.zoneId}`) ||
+          Boolean(p.linkedCommunityId && followedSet.has(`zone:${p.linkedCommunityId}`));
+        return followedSet.has(primaryKey) || ownerFollowed || communityFollowed;
       }
       if (feedScope === 'mine') {
         return p.authorEntityType !== 'agent' && isCommunityCurrentUser(p.authorName);
@@ -722,12 +728,18 @@ export function CommunityDiscoverView({
   const mountableServices = useMemo<MountableServiceOption[]>(() => {
     const list: MountableServiceOption[] = [];
     humanExperts.forEach((h) => {
+      const rateSummary =
+        [h.monthlyRateRange, h.weeklyRateRange ? `周雇 ${h.weeklyRateRange}` : '']
+          .filter(Boolean)
+          .join(' · ') ||
+        h.referenceRateLabel ||
+        '按月/按周报价';
       list.push({
         id: h.id,
         title: `${h.name} · ${h.title}`,
         subtitle: h.outsourcingDomain || h.bio,
         categoryLabel: h.customServiceCategory || h.serviceTags?.[0] || h.principalType.toUpperCase(),
-        priceLabel: h.referenceRateLabel || '按项目报价',
+        priceLabel: rateSummary,
         providerType: 'expert',
       });
     });
@@ -735,12 +747,18 @@ export function CommunityDiscoverView({
       .filter((a) => a.isListedInMarket)
       .slice(0, 10)
       .forEach((a) => {
+        const lease = getAgentLeasePricing({
+          runtimeAgent: a.runtimeAgent,
+          defaultModel: a.defaultModel,
+          ownership: a.ownership,
+          projectPriceUsd: a.projectPriceUsd,
+        });
         list.push({
           id: a.id,
           title: `${a.handle} · ${a.name}`,
           subtitle: a.title,
           categoryLabel: `${a.runtimeAgent} Agent 服务`,
-          priceLabel: `$${a.projectPriceUsd.toLocaleString()}/项目`,
+          priceLabel: `$${lease.monthlyUsd}/月 · 周雇 $${lease.weeklyUsd}/周`,
           providerType: 'agent',
         });
       });
@@ -768,7 +786,7 @@ export function CommunityDiscoverView({
         priceLabel: ev.isFree ? '免费报名' : `¥${ev.priceCny}/人`,
         crowdfundLabel:
           ev.crowdfundThreshold && ev.crowdfundThreshold > 0
-            ? `众筹 ${ev.registeredCount}/${ev.crowdfundThreshold} 人生效`
+            ? `成团 ${ev.registeredCount}/${ev.crowdfundThreshold} 人生效`
             : undefined,
       })),
     [communityEvents],
@@ -1135,7 +1153,10 @@ export function CommunityDiscoverView({
     >
       {/* FAR-LEFT FULL-HEIGHT PRIMARY NAVIGATION RAIL: Core Feed Scopes Only */}
       {!embeddedMode && (
-        <WorkspacePrimaryRail ariaLabel="交流社区导航">
+        <WorkspacePrimaryRail
+          ariaLabel="交流社区导航"
+          backdropLines={['OPC / FDE 等', 'AI 原住民专有网络空间']}
+        >
           <div className="space-y-0.5">
             <RailSectionLabel>动态视角</RailSectionLabel>
             {socialChannels.map((item) => {
@@ -1867,7 +1888,7 @@ export function CommunityDiscoverView({
                                             <span className="font-mono tabular-nums text-emerald-700">
                                               {liveEvent.registeredCount >= liveEvent.crowdfundThreshold
                                                 ? `已满 ${liveEvent.crowdfundThreshold} 人成团`
-                                                : `众筹 ${liveEvent.registeredCount}/${liveEvent.crowdfundThreshold} 人生效`}
+                                                : `成团 ${liveEvent.registeredCount}/${liveEvent.crowdfundThreshold} 人生效`}
                                             </span>
                                           </>
                                         )}

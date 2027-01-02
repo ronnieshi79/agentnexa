@@ -1,5 +1,4 @@
 import type {
-  CommunityEventFormat,
   CommunityPresenceMode,
   CommunityProductCategory,
   CommunityZone,
@@ -21,9 +20,10 @@ const RECRUIT_SOURCE_TABS: { id: RecruitSourceType; label: string }[] = [
   { id: 'community', label: '社区' },
 ];
 
-const CROWDFUND_SOURCE_TABS: { id: CrowdfundSourceType; label: string }[] = [
-  { id: 'product', label: '产品' },
-  { id: 'event', label: '活动（满人生效）' },
+const PRODUCT_SHELF_TABS: { id: CrowdfundSourceType; label: string }[] = [
+  { id: 'crowdfunding', label: '早鸟众筹' },
+  { id: 'direct_buy', label: '现货购买' },
+  { id: 'free', label: '开源 / 免费' },
 ];
 
 const PRODUCT_CATEGORY_LABELS: Record<CommunityProductCategory, string> = {
@@ -459,7 +459,6 @@ export interface UnifiedCrowdfundPublishFormProps {
   sourceType: CrowdfundSourceType;
   onChangeSourceType: (next: CrowdfundSourceType) => void;
 
-  // Product crowdfund fields
   prodName: string;
   onChangeProdName: (val: string) => void;
   prodCategory: CommunityProductCategory;
@@ -472,28 +471,12 @@ export interface UnifiedCrowdfundPublishFormProps {
   onChangeProdUrl: (val: string) => void;
   prodPricing: '开源免费' | 'Freemium' | '商业订阅';
   onChangeProdPricing: (val: '开源免费' | 'Freemium' | '商业订阅') => void;
+  prodPriceLabel: string;
+  onChangeProdPriceLabel: (val: string) => void;
   prodRecruitReward: string;
   onChangeProdRecruitReward: (val: string) => void;
   prodRecruitSlots: string;
   onChangeProdRecruitSlots: (val: string) => void;
-
-  // Event threshold crowdfund fields
-  evTitle: string;
-  onChangeEvTitle: (val: string) => void;
-  evFormat: CommunityEventFormat;
-  onChangeEvFormat: (val: CommunityEventFormat) => void;
-  evThreshold: string;
-  onChangeEvThreshold: (val: string) => void;
-  evCapacity: string;
-  onChangeEvCapacity: (val: string) => void;
-  evStartTime: string;
-  onChangeEvStartTime: (val: string) => void;
-  evLocation: string;
-  onChangeEvLocation: (val: string) => void;
-  evPriceCny: string;
-  onChangeEvPriceCny: (val: string) => void;
-  evSummary: string;
-  onChangeEvSummary: (val: string) => void;
 }
 
 export function UnifiedCrowdfundPublishForm({
@@ -511,33 +494,21 @@ export function UnifiedCrowdfundPublishForm({
   onChangeProdUrl,
   prodPricing,
   onChangeProdPricing,
+  prodPriceLabel,
+  onChangeProdPriceLabel,
   prodRecruitReward,
   onChangeProdRecruitReward,
   prodRecruitSlots,
   onChangeProdRecruitSlots,
-  evTitle,
-  onChangeEvTitle,
-  evFormat,
-  onChangeEvFormat,
-  evThreshold,
-  onChangeEvThreshold,
-  evCapacity,
-  onChangeEvCapacity,
-  evStartTime,
-  onChangeEvStartTime,
-  evLocation,
-  onChangeEvLocation,
-  evPriceCny,
-  onChangeEvPriceCny,
-  evSummary,
-  onChangeEvSummary,
 }: UnifiedCrowdfundPublishFormProps) {
   return (
     <div className="space-y-3.5">
       <div>
-        <label className="block text-xs font-semibold text-slate-700 mb-1">众筹标的 *</label>
-        <div className="grid grid-cols-2 gap-1.5">
-          {CROWDFUND_SOURCE_TABS.map((opt) => (
+        <label className="block text-xs font-semibold text-slate-700 mb-1">
+          产品上架形式（虚拟产品 / AI 产品）*
+        </label>
+        <div className="grid grid-cols-3 gap-1.5">
+          {PRODUCT_SHELF_TABS.map((opt) => (
             <button
               key={opt.id}
               type="button"
@@ -554,59 +525,72 @@ export function UnifiedCrowdfundPublishForm({
         </div>
       </div>
 
-      {sourceType === 'product' ? (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">产品名称 *</label>
-              <input
-                type="text"
-                required
-                value={prodName}
-                onChange={(e) => onChangeProdName(e.target.value)}
-                placeholder="例：TraceBench"
-                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">产品方向</label>
-              <select
-                value={prodCategory}
-                onChange={(e) => onChangeProdCategory(e.target.value as CommunityProductCategory)}
-                className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
-              >
-                {(Object.keys(PRODUCT_CATEGORY_LABELS) as CommunityProductCategory[]).map((cat) => (
-                  <option key={cat} value={cat}>
-                    {PRODUCT_CATEGORY_LABELS[cat]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">一句话定位 *</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">产品名称 *</label>
             <input
               type="text"
               required
-              value={prodTagline}
-              onChange={(e) => onChangeProdTagline(e.target.value)}
-              placeholder="例：面向多 Agent 协作链路的回归评测与成本监控面板"
+              value={prodName}
+              onChange={(e) => onChangeProdName(e.target.value)}
+              placeholder="例：TraceBench"
               className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
             />
           </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">产品方向</label>
+            <select
+              value={prodCategory}
+              onChange={(e) => onChangeProdCategory(e.target.value as CommunityProductCategory)}
+              className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+            >
+              {(Object.keys(PRODUCT_CATEGORY_LABELS) as CommunityProductCategory[]).map((cat) => (
+                <option key={cat} value={cat}>
+                  {PRODUCT_CATEGORY_LABELS[cat]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">一句话定位 *</label>
+          <input
+            type="text"
+            required
+            value={prodTagline}
+            onChange={(e) => onChangeProdTagline(e.target.value)}
+            placeholder="例：面向多 Agent 协作链路的回归评测与成本监控面板"
+            className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+          />
+        </div>
+
+        {sourceType === 'crowdfunding' ? (
           <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+            <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                早鸟回报 / 内测权益 *
+                早鸟众筹价 *
+              </label>
+              <input
+                type="text"
+                required
+                value={prodPriceLabel}
+                onChange={(e) => onChangeProdPriceLabel(e.target.value)}
+                placeholder="例：$19/月 早鸟"
+                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono text-slate-900 focus:border-slate-400 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                早鸟回报 / 权益 *
               </label>
               <input
                 type="text"
                 required
                 value={prodRecruitReward}
                 onChange={(e) => onChangeProdRecruitReward(e.target.value)}
-                placeholder="例：早鸟终身 Pro 权益 + 优先功能共创"
+                placeholder="例：终身 Pro 折扣"
                 className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
               />
             </div>
@@ -621,159 +605,71 @@ export function UnifiedCrowdfundPublishForm({
               />
             </div>
           </div>
-
+        ) : (
           <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {sourceType === 'free' ? '授权说明' : '售价 / 订阅报价 *'}
+              </label>
+              <input
+                type="text"
+                required={sourceType === 'direct_buy'}
+                value={sourceType === 'free' ? '开源免费' : prodPriceLabel}
+                disabled={sourceType === 'free'}
+                onChange={(e) => onChangeProdPriceLabel(e.target.value)}
+                placeholder="例：$99 买断 / ¥299/月"
+                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono text-slate-900 disabled:bg-slate-50 disabled:text-slate-500 focus:border-slate-400 focus:outline-none"
+              />
+            </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">定价模式</label>
               <select
-                value={prodPricing}
+                value={sourceType === 'free' ? '开源免费' : prodPricing}
+                disabled={sourceType === 'free'}
                 onChange={(e) =>
                   onChangeProdPricing(e.target.value as '开源免费' | 'Freemium' | '商业订阅')
                 }
-                className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white disabled:bg-slate-50 disabled:text-slate-500 focus:border-slate-400 focus:outline-none"
               >
-                <option value="开源免费">开源免费</option>
+                <option value="商业订阅">商业订阅 / 买断</option>
                 <option value="Freemium">Freemium</option>
-                <option value="商业订阅">商业订阅</option>
+                <option value="开源免费">开源免费</option>
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                产品链接 / Demo（可选）
-              </label>
-              <input
-                type="url"
-                value={prodUrl}
-                onChange={(e) => onChangeProdUrl(e.target.value)}
-                placeholder="https://..."
-                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-              />
-            </div>
           </div>
+        )}
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              产品介绍与交付计划 *
-            </label>
-            <textarea
-              required
-              rows={2}
-              value={prodSummary}
-              onChange={(e) => onChangeProdSummary(e.target.value)}
-              placeholder="说明当前完成度、早鸟版本上线时间与支持者获得的权益"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-            />
-          </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            产品链接 / Demo（可选）
+          </label>
+          <input
+            type="url"
+            value={prodUrl}
+            onChange={(e) => onChangeProdUrl(e.target.value)}
+            placeholder="https://..."
+            className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+          />
         </div>
-      ) : (
-        <div className="space-y-3">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">活动标题 *</label>
-            <input
-              type="text"
-              required
-              value={evTitle}
-              onChange={(e) => onChangeEvTitle(e.target.value)}
-              placeholder="例：深圳 · 多 Agent 工程交付与企业 FDE 实战工作坊（满 15 人开班）"
-              className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-            />
-          </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                成团生效门槛（人）*
-              </label>
-              <input
-                type="number"
-                min={2}
-                required
-                value={evThreshold}
-                onChange={(e) => onChangeEvThreshold(e.target.value)}
-                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono tabular-nums text-slate-900 focus:border-slate-400 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                人数上限（席）
-              </label>
-              <input
-                type="number"
-                min={2}
-                value={evCapacity}
-                onChange={(e) => onChangeEvCapacity(e.target.value)}
-                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono tabular-nums text-slate-900 focus:border-slate-400 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                众筹票价（元，0免费）
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={evPriceCny}
-                onChange={(e) => onChangeEvPriceCny(e.target.value)}
-                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs font-mono tabular-nums text-slate-900 focus:border-slate-400 focus:outline-none"
-              />
-            </div>
-          </div>
-          <p className="text-[11px] text-slate-500">
-            达到成团人数门槛后，活动自动生效并确认举办；未达门槛前仅收集意向占位。
-          </p>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">活动形式</label>
-              <select
-                value={evFormat}
-                onChange={(e) => onChangeEvFormat(e.target.value as CommunityEventFormat)}
-                className="w-full h-9 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
-              >
-                <option value="workshop_training">实战工作坊</option>
-                <option value="offline_meetup">线下交流</option>
-                <option value="online_live">线上直播</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">拟定时间 *</label>
-              <input
-                type="text"
-                required
-                value={evStartTime}
-                onChange={(e) => onChangeEvStartTime(e.target.value)}
-                placeholder="例：下周六 14:00 - 17:30"
-                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">拟定地点 *</label>
-              <input
-                type="text"
-                required
-                value={evLocation}
-                onChange={(e) => onChangeEvLocation(e.target.value)}
-                placeholder="例：深圳 · 南山科兴"
-                className="w-full h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              活动内容与成团说明 *
-            </label>
-            <textarea
-              required
-              rows={3}
-              value={evSummary}
-              onChange={(e) => onChangeEvSummary(e.target.value)}
-              placeholder="说明分享主题、实战环节与成团条件（达到人数即锁定场地与讲师）"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
-            />
-          </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700 mb-1">
+            产品介绍与交付说明 *
+          </label>
+          <textarea
+            required
+            rows={2}
+            value={prodSummary}
+            onChange={(e) => onChangeProdSummary(e.target.value)}
+            placeholder={
+              sourceType === 'crowdfunding'
+                ? '说明当前完成度、早鸟版本上线时间与支持者获得的权益'
+                : '说明产品核心能力、交付形式（SaaS / SDK / 私有化部署）与包含权益'
+            }
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+          />
         </div>
-      )}
+      </div>
     </div>
   );
 }

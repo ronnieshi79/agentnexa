@@ -1,7 +1,6 @@
 import type { MarketListingReviewResult } from './api';
 import type {
   CommunityEvent,
-  CommunityEventFormat,
   CommunityPost,
   CommunityPresenceMode,
   CommunityProduct,
@@ -21,7 +20,6 @@ import { buildEntitySiteKey, formatFreeDomainUrl } from '../utils/entitySite';
 import {
   computeUserRatingSummary,
   evaluateCommunityService,
-  evaluateEventService,
   evaluateMarketOffer,
   evaluateProductService,
   evaluateProjectService,
@@ -36,8 +34,8 @@ export type RecruitSourceType = 'project' | 'product' | 'community';
 /** Standard AI-native recruitment target audiences */
 export type RecruitTargetAudience = 'OPC' | 'FDE' | 'AIBuilder' | 'Agents';
 
-/** Extensible source type for 市场 · 众筹 (产品 / 活动; extensible to future entities) */
-export type CrowdfundSourceType = 'product' | 'event';
+/** Commercial shelf mode for 市场 · 产品 (虚拟产品 / AI 产品：早鸟众筹 / 现货购买 / 开源免费) */
+export type CrowdfundSourceType = 'crowdfunding' | 'direct_buy' | 'free';
 
 export const RECRUIT_SOURCE_OPTIONS: { id: 'all' | RecruitSourceType; label: string }[] = [
   { id: 'all', label: '全部主体' },
@@ -57,9 +55,10 @@ export const RECRUIT_TARGET_OPTIONS: { id: 'all' | RecruitTargetAudience; label:
 export const RECRUIT_TARGET_ROLES: RecruitTargetAudience[] = ['OPC', 'FDE', 'AIBuilder', 'Agents'];
 
 export const CROWDFUND_SOURCE_OPTIONS: { id: 'all' | CrowdfundSourceType; label: string }[] = [
-  { id: 'all', label: '全部标的' },
-  { id: 'product', label: '产品' },
-  { id: 'event', label: '活动' },
+  { id: 'all', label: '全部产品' },
+  { id: 'crowdfunding', label: '早鸟众筹' },
+  { id: 'direct_buy', label: '现货购买' },
+  { id: 'free', label: '开源 / 免费' },
 ];
 
 const RECRUIT_SOURCE_META: Record<
@@ -75,8 +74,9 @@ const CROWDFUND_SOURCE_META: Record<
   CrowdfundSourceType,
   { label: string; badgeClassName: string }
 > = {
-  product: { label: '产品', badgeClassName: 'text-blue-700' },
-  event: { label: '活动', badgeClassName: 'text-emerald-700' },
+  crowdfunding: { label: '早鸟众筹', badgeClassName: 'text-blue-700' },
+  direct_buy: { label: '现货购买', badgeClassName: 'text-emerald-700' },
+  free: { label: '开源免费', badgeClassName: 'text-slate-700' },
 };
 
 const PRODUCT_CATEGORY_LABELS: Record<CommunityProductCategory, string> = {
@@ -92,12 +92,6 @@ const PRODUCT_RECRUIT_MODE_LABELS: Record<ProductRecruitMode, string> = {
   distributor: '分销推广',
   beta_tester: '种子体验',
   crowdfunding: '早鸟众筹',
-};
-
-const EVENT_FORMAT_LABELS: Record<CommunityEventFormat, string> = {
-  online_live: '线上直播',
-  offline_meetup: '线下交流',
-  workshop_training: '实战工作坊',
 };
 
 const PRESENCE_MODE_LABELS: Record<CommunityPresenceMode, string> = {
@@ -148,11 +142,19 @@ export interface CrowdfundOffering {
   sourceType: CrowdfundSourceType;
   sourceBadgeLabel: string;
   sourceBadgeClassName: string;
+  categoryLabel: string;
   modeLabel: string;
   title: string;
   summary: string;
   sponsorName: string;
   sponsorIdentity: string;
+  /** Primary display price (early-bird crowdfund price or direct buy price) */
+  priceLabel: string;
+  /** Secondary pricing note (e.g. standard retail price or license model) */
+  secondaryPriceLabel?: string;
+  hasCrowdfunding: boolean;
+  supportsDirectBuy: boolean;
+  highlights: string[];
   currentCount: number;
   targetCount: number;
   progressPct: number;
@@ -174,9 +176,7 @@ export interface CrowdfundOffering {
   seedReviews: ServiceUserReview[];
   linkedPost?: CommunityPost;
   interactionTarget: ServiceInteractionTarget;
-  source:
-    | { type: 'product'; entity: CommunityProduct }
-    | { type: 'event'; entity: CommunityEvent };
+  source: { type: 'product'; entity: CommunityProduct };
 }
 
 function getPostEngagement(post?: CommunityPost): number {
@@ -544,32 +544,27 @@ export function computeRecruitFacetCounts(
 
 export function buildUnifiedCrowdfundCatalog(input: {
   products: CommunityProduct[];
-  events: CommunityEvent[];
+  events?: CommunityEvent[];
   zoneMap: Map<string, CommunityZone>;
   postByProductId: Map<string, CommunityPost>;
-  postByEventId: Map<string, CommunityPost>;
+  postByEventId?: Map<string, CommunityPost>;
   itemAiReviews: Record<string, MarketListingReviewResult>;
   entitySites?: Record<string, EntitySiteConfig>;
 }): CrowdfundOffering[] {
-  const {
-    products,
-    events,
-    zoneMap,
-    postByProductId,
-    postByEventId,
-    itemAiReviews,
-    entitySites,
-  } = input;
+  const { products, zoneMap, postByProductId, itemAiReviews, entitySites } = input;
 
-  const crowdfundProducts = products.filter((p) => {
-    const modes = p.recruitModes || [];
-    return modes.includes('crowdfunding') || modes.includes('beta_tester');
-  });
-  const effectiveProducts = crowdfundProducts.length > 0 ? crowdfundProducts : products;
-
-  const productItems: CrowdfundOffering[] = effectiveProducts.map((prod) => {
+  return products.map((prod) => {
     const linkedPost = postByProductId.get(prod.id);
     const aiEval = evaluateProductService(prod, itemAiReviews[prod.id]);
+    const modes = prod.recruitModes || [];
+    const hasCrowdfunding = modes.includes('crowdfunding');
+    const isCommercial = prod.pricingModel === '商业订阅' || prod.pricingModel === 'Freemium';
+    const sourceType: CrowdfundSourceType = hasCrowdfunding
+      ? 'crowdfunding'
+      : isCommercial
+        ? 'direct_buy'
+        : 'free';
+
     const targetCount = Math.max(24, (prod.recruitSlots || 12) * 3);
     const currentCount = Math.max(6, prod.upvotes + (prod.appliedByMe ? 1 : 0));
     const progressPct = Math.min(100, Math.round((currentCount / targetCount) * 100));
@@ -580,41 +575,83 @@ export function buildUnifiedCrowdfundCatalog(input: {
       prod.sourceZoneId && prod.sourceZoneId !== 'zone_public'
         ? zoneMap.get(prod.sourceZoneId)
         : undefined;
-    const modes = (prod.recruitModes || ['crowdfunding']).filter(
-      (m) => m === 'crowdfunding' || m === 'beta_tester',
-    );
-    const modeLabel =
-      modes.length > 0
-        ? modes.map((m) => PRODUCT_RECRUIT_MODE_LABELS[m]).join(' / ')
-        : '早鸟众筹';
+    const categoryLabel = PRODUCT_CATEGORY_LABELS[prod.category];
+
+    const retailPrice =
+      prod.priceLabel ||
+      (prod.pricingModel === '开源免费'
+        ? '开源免费'
+        : prod.pricingModel === '商业订阅'
+          ? '¥199/月'
+          : '免费试用 · Pro ¥99/月');
+    const primaryPrice = hasCrowdfunding
+      ? prod.crowdfundPriceLabel || `早鸟 ${retailPrice}`
+      : retailPrice;
+    const secondaryPrice = hasCrowdfunding
+      ? `现货 ${retailPrice}`
+      : prod.versionLabel
+        ? `${prod.versionLabel} · 即买即用`
+        : prod.pricingModel === '开源免费'
+          ? '开源协议 · 免费获取'
+          : '支持订阅 / 商业授权';
+
+    const supportsDirectBuy =
+      sourceType === 'direct_buy' ||
+      Boolean(prod.priceLabel && !prod.priceLabel.startsWith('开源免费'));
+
+    const modeLabel = hasCrowdfunding
+      ? '早鸟众筹'
+      : sourceType === 'direct_buy'
+        ? prod.pricingModel === '商业订阅'
+          ? '商业订阅'
+          : '现货购买'
+        : '开源免费';
 
     return {
-      id: `cf:product:${prod.id}`,
+      id: `shelf:product:${prod.id}`,
       entityId: prod.id,
-      sourceType: 'product',
-      sourceBadgeLabel: CROWDFUND_SOURCE_META.product.label,
-      sourceBadgeClassName: CROWDFUND_SOURCE_META.product.badgeClassName,
+      sourceType,
+      sourceBadgeLabel: CROWDFUND_SOURCE_META[sourceType].label,
+      sourceBadgeClassName: CROWDFUND_SOURCE_META[sourceType].badgeClassName,
+      categoryLabel,
       modeLabel,
       title: prod.name,
       summary: prod.tagline || prod.summary,
       sponsorName: prod.creatorName,
-      sponsorIdentity: `${PRODUCT_CATEGORY_LABELS[prod.category]} · ${prod.pricingModel}`,
+      sponsorIdentity: [categoryLabel, prod.versionLabel || prod.pricingModel]
+        .filter(Boolean)
+        .join(' · '),
+      priceLabel: primaryPrice,
+      secondaryPriceLabel: secondaryPrice,
+      hasCrowdfunding,
+      supportsDirectBuy,
+      highlights: prod.highlights || [],
       currentCount,
       targetCount,
       progressPct,
       remainingCount,
       isActivated,
       progressUnit: '席',
-      statusLabel: isActivated ? '已达目标' : `还差 ${remainingCount} 席`,
-      ruleNote: prod.recruitReward ? `早鸟回报：${prod.recruitReward}` : undefined,
-      rightMeta: prod.websiteUrl ? '已开放早鸟体验' : '预计 30 天内交付',
+      statusLabel: hasCrowdfunding
+        ? isActivated
+          ? '众筹已达标'
+          : `还差 ${remainingCount} 席`
+        : sourceType === 'direct_buy'
+          ? '现货可购'
+          : '免费获取',
+      ruleNote: prod.recruitReward ? `早鸟权益：${prod.recruitReward}` : undefined,
+      rightMeta: hasCrowdfunding
+        ? prod.crowdfundPriceLabel || '早鸟权益交付'
+        : prod.websiteUrl
+          ? '在线即刻体验'
+          : '即买即用',
       hasSite: siteRank > 0,
       siteRank,
       visibility: prod.visibility || 'public',
       sourceZoneId: prod.sourceZoneId,
       sourceZoneName: sourceZone?.name,
       isMine: prod.creatorExpertId === 'human_me',
-      searchText: `产品 众筹 ${prod.name} ${prod.tagline} ${prod.summary} ${prod.creatorName} ${modeLabel} ${PRODUCT_CATEGORY_LABELS[prod.category]} ${prod.highlights.join(' ')}`.toLowerCase(),
+      searchText: `产品 商品 货架 虚拟产品 AI产品 众筹 购买 ${primaryPrice} ${retailPrice} ${prod.name} ${prod.tagline} ${prod.summary} ${prod.creatorName} ${modeLabel} ${categoryLabel} ${prod.highlights.join(' ')}`.toLowerCase(),
       baseEngagement: prod.upvotes,
       aiEval,
       seedReviews: getSeedUserReviews('product', prod.id, prod.name),
@@ -628,65 +665,6 @@ export function buildUnifiedCrowdfundCatalog(input: {
       source: { type: 'product', entity: prod },
     };
   });
-
-  const crowdfundEvents = events.filter((ev) => Boolean(ev.crowdfundThreshold && ev.crowdfundThreshold >= 2));
-
-  const eventItems: CrowdfundOffering[] = crowdfundEvents.map((ev) => {
-    const linkedPost = postByEventId.get(ev.id);
-    const aiEval = evaluateEventService(ev, itemAiReviews[ev.id]);
-    const targetCount = ev.crowdfundThreshold || 20;
-    const currentCount = ev.registeredCount;
-    const progressPct = Math.min(100, Math.round((currentCount / targetCount) * 100));
-    const remainingCount = Math.max(0, targetCount - currentCount);
-    const isActivated = currentCount >= targetCount;
-    const sourceZone =
-      ev.zoneId && ev.zoneId !== 'zone_public' ? zoneMap.get(ev.zoneId) : undefined;
-    const priceLabel = ev.isFree ? '免费成团' : `¥${ev.priceCny}/人`;
-
-    return {
-      id: `cf:event:${ev.id}`,
-      entityId: ev.id,
-      sourceType: 'event',
-      sourceBadgeLabel: CROWDFUND_SOURCE_META.event.label,
-      sourceBadgeClassName: CROWDFUND_SOURCE_META.event.badgeClassName,
-      modeLabel: `${EVENT_FORMAT_LABELS[ev.format]} · 满 ${targetCount} 人生效`,
-      title: ev.title,
-      summary: ev.summary,
-      sponsorName: ev.hostName,
-      sponsorIdentity: `${ev.startTimeLabel} · ${ev.location}`,
-      currentCount,
-      targetCount,
-      progressPct,
-      remainingCount,
-      isActivated,
-      progressUnit: '人',
-      statusLabel: isActivated ? '已成团生效' : `还差 ${remainingCount} 人成团`,
-      ruleNote: isActivated
-        ? `已达 ${targetCount} 人成团门槛，活动正式生效（上限 ${ev.capacity} 席 · ${priceLabel}）`
-        : `${ev.crowdfundDeadlineLabel || `满 ${targetCount} 人活动自动生效`}（上限 ${ev.capacity} 席 · ${priceLabel}）`,
-      rightMeta: priceLabel,
-      hasSite: false,
-      siteRank: 0,
-      visibility: ev.visibility || 'public',
-      sourceZoneId: ev.zoneId,
-      sourceZoneName: sourceZone?.name,
-      isMine: Boolean(ev.registeredByMe),
-      searchText: `活动 成团 众筹 ${ev.title} ${ev.summary} ${ev.hostName} ${ev.location} ${ev.startTimeLabel} ${EVENT_FORMAT_LABELS[ev.format]} ${ev.tags.join(' ')}`.toLowerCase(),
-      baseEngagement: ev.registeredCount,
-      aiEval,
-      seedReviews: getSeedUserReviews('event', ev.id, ev.title),
-      linkedPost,
-      interactionTarget: {
-        kind: 'event',
-        entityId: ev.id,
-        title: ev.title,
-        summary: ev.summary,
-      },
-      source: { type: 'event', entity: ev },
-    };
-  });
-
-  return [...eventItems, ...productItems];
 }
 
 export function queryCrowdfundOfferings(

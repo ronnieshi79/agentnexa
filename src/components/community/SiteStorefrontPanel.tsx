@@ -43,6 +43,7 @@ import type {
   ZoneProjectOpportunity,
 } from '../../types/agentnexus';
 import { reviewMarketListing, type MarketListingReviewType } from '../../services/api';
+import { getAgentLeasePricing } from '../shared/EntityIdentity';
 
 export interface SiteStorefrontCatalog {
   products: CommunityProduct[];
@@ -176,7 +177,8 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
   const [srvTitle, setSrvTitle] = useState('');
   const [srvPrincipalType, setSrvPrincipalType] = useState<PrincipalRoleType>('fde');
   const [srvCustomCat, setSrvCustomCat] = useState('');
-  const [srvRate, setSrvRate] = useState('$1,800 / 项目');
+  const [srvMonthlyRate, setSrvMonthlyRate] = useState('¥18,000–28,000/月');
+  const [srvWeeklyRate, setSrvWeeklyRate] = useState('¥5,500–8,500/周');
   const [srvBio, setSrvBio] = useState('');
 
   // 3. Create Offer state (must bind to a real product/project/service)
@@ -253,13 +255,18 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
   const handleQuickCreateService = (e: React.FormEvent) => {
     e.preventDefault();
     if (!handlers?.onCreateService || !srvTitle.trim()) return;
+    const catLabel = srvCustomCat.trim() || '企业 AI 交付服务';
+    const monthly = srvMonthlyRate.trim();
+    const weekly = srvWeeklyRate.trim();
     const id = handlers.onCreateService({
       principalType: srvPrincipalType,
-      customServiceCategory: srvCustomCat.trim() || undefined,
+      customServiceCategory: catLabel,
       title: srvTitle.trim(),
       outsourcingDomain: srvBio.trim() || srvTitle.trim(),
-      specialties: srvCustomCat.trim() ? [srvCustomCat.trim()] : ['AI 交付'],
-      referenceRateLabel: srvRate.trim() || '按项目报价',
+      specialties: [catLabel],
+      monthlyRateRange: monthly || undefined,
+      weeklyRateRange: weekly || undefined,
+      referenceRateLabel: [monthly, weekly].filter(Boolean).join(' · ') || '按月/按周报价',
       bio: srvBio.trim() || `${srvTitle.trim()} — 站内直接预约交付`,
       listedInMarket: false,
     });
@@ -415,7 +422,12 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
               expert.customServiceCategory ||
               expert.serviceTags?.[0] ||
               `${expert.principalType.toUpperCase()} 专家服务`,
-            priceLabel: expert.referenceRateLabel || '按项目/里程碑报价',
+            priceLabel:
+              [expert.monthlyRateRange, expert.weeklyRateRange ? `周雇 ${expert.weeklyRateRange}` : '']
+                .filter(Boolean)
+                .join(' · ') ||
+              expert.referenceRateLabel ||
+              '按月/按周报价',
             listedInMarket: expert.listedInMarket !== false,
             expert,
           });
@@ -423,6 +435,12 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
         }
         const agent = catalog.agents.find((a) => a.id === ref.entityId);
         if (agent) {
+          const lease = getAgentLeasePricing({
+            runtimeAgent: agent.runtimeAgent,
+            defaultModel: agent.defaultModel,
+            ownership: agent.ownership,
+            projectPriceUsd: agent.projectPriceUsd,
+          });
           list.push({
             kind: 'service',
             ref,
@@ -430,7 +448,7 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
             title: `${agent.handle} · ${agent.name}`,
             subtitle: agent.title,
             categoryLabel: `${agent.runtimeAgent} Agent 服务`,
-            priceLabel: `$${agent.projectPriceUsd.toLocaleString()}/项目`,
+            priceLabel: `$${lease.monthlyUsd}/月 · 周雇 $${lease.weeklyUsd}/周`,
             listedInMarket: Boolean(agent.isListedInMarket),
             agent,
           });
@@ -438,14 +456,35 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
         }
         const zone = catalog.zones.find((z) => z.id === ref.entityId);
         if (zone) {
+          const rp = zone.resourceProfile;
+          const spacePrices: string[] = [];
+          if (rp?.hasOfficeSpace) {
+            spacePrices.push(
+              `工位 ${rp.workstationMonthlyPrice || '¥900/月'}${rp.workstationWeeklyPrice ? ` (${rp.workstationWeeklyPrice})` : ''}`,
+            );
+          }
+          if (rp?.hasLivingSpace) {
+            spacePrices.push(
+              `居住 ${rp.livingMonthlyPrice || '¥2,200/月'}${rp.livingWeeklyPrice ? ` (${rp.livingWeeklyPrice})` : ''}`,
+            );
+          }
           list.push({
             kind: 'service',
             ref,
             serviceSource: 'community',
-            title: zone.name,
-            subtitle: zone.tagline,
-            categoryLabel: zone.typeLabel,
-            priceLabel: `${zone.memberCount} 人社区`,
+            title: rp?.spaceServiceTitle || `${zone.name} · 社区空间`,
+            subtitle:
+              [rp?.officeNote, rp?.livingSpaceNote].filter(Boolean).join('；') || zone.tagline,
+            categoryLabel: `${
+              rp?.hasOfficeSpace && rp?.hasLivingSpace
+                ? '办公工位 · 居住空间'
+                : rp?.hasOfficeSpace
+                  ? '办公工位服务'
+                  : rp?.hasLivingSpace
+                    ? '居住空间服务'
+                    : zone.typeLabel
+            } · 提供方 ${zone.name}`,
+            priceLabel: spacePrices.join(' · ') || `${zone.memberCount} 人社区`,
             listedInMarket: Boolean(zone.recruitment?.listedInMarket),
             zone,
           });
@@ -762,19 +801,20 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                           />
                           <input
                             type="text"
+                            required
                             value={srvCustomCat}
                             onChange={(e) => setSrvCustomCat(e.target.value)}
-                            placeholder="自定义服务类目（如 Agent 架构诊断）"
+                            placeholder="服务类目（必填，如 企业财务 AI / Agent 架构诊断）"
                             className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
                           />
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <select
                             value={srvPrincipalType}
                             onChange={(e) =>
                               setSrvPrincipalType(e.target.value as PrincipalRoleType)
                             }
-                            aria-label="服务方向"
+                            aria-label="服务角色"
                             className="h-8 px-2 rounded-md border border-slate-200 bg-white text-xs text-slate-800"
                           >
                             <option value="fde">FDE 专家</option>
@@ -783,19 +823,26 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                           </select>
                           <input
                             type="text"
-                            value={srvRate}
-                            onChange={(e) => setSrvRate(e.target.value)}
-                            placeholder="参考报价"
-                            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                            value={srvMonthlyRate}
+                            onChange={(e) => setSrvMonthlyRate(e.target.value)}
+                            placeholder="按月定价范围（如 ¥18,000–28,000/月）"
+                            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400"
                           />
                           <input
                             type="text"
-                            value={srvBio}
-                            onChange={(e) => setSrvBio(e.target.value)}
-                            placeholder="交付边界与周期说明"
-                            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400 col-span-2 sm:col-span-1"
+                            value={srvWeeklyRate}
+                            onChange={(e) => setSrvWeeklyRate(e.target.value)}
+                            placeholder="按周定价范围（如 ¥5,500–8,500/周）"
+                            className="h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs font-mono text-slate-900 focus:outline-none focus:border-slate-400"
                           />
                         </div>
+                        <input
+                          type="text"
+                          value={srvBio}
+                          onChange={(e) => setSrvBio(e.target.value)}
+                          placeholder="交付范围与排期说明（如 驻场/远程均可，含周度架构评审）"
+                          className="w-full h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:border-slate-400"
+                        />
                         <div className="flex justify-end">
                           <button
                             type="submit"
@@ -811,6 +858,12 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
 
                 {catalog.humanExperts.map((exp) => {
                   const checked = isMounted('service', exp.id);
+                  const rateSummary =
+                    [exp.monthlyRateRange, exp.weeklyRateRange ? `周雇 ${exp.weeklyRateRange}` : '']
+                      .filter(Boolean)
+                      .join(' · ') ||
+                    exp.referenceRateLabel ||
+                    '按月/按周报价';
                   return (
                     <button
                       key={`exp-${exp.id}`}
@@ -822,8 +875,8 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                         <div className="text-xs font-semibold text-slate-900 truncate">
                           {exp.name} · {exp.title}
                         </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          专家服务 · {exp.customServiceCategory || exp.serviceTags?.[0] || exp.principalType.toUpperCase()} · {exp.referenceRateLabel || '按项目报价'}
+                        <div className="text-[11px] text-slate-400 truncate font-mono tabular-nums">
+                          {exp.customServiceCategory || exp.serviceTags?.[0] || exp.principalType.toUpperCase()} · {rateSummary}
                         </div>
                       </div>
                       <span
@@ -839,6 +892,12 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                 })}
                 {catalog.agents.map((ag) => {
                   const checked = isMounted('service', ag.id);
+                  const lease = getAgentLeasePricing({
+                    runtimeAgent: ag.runtimeAgent,
+                    defaultModel: ag.defaultModel,
+                    ownership: ag.ownership,
+                    projectPriceUsd: ag.projectPriceUsd,
+                  });
                   return (
                     <button
                       key={`ag-${ag.id}`}
@@ -850,8 +909,8 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                         <div className="text-xs font-semibold text-slate-900 truncate">
                           {ag.handle} · {ag.name}
                         </div>
-                        <div className="text-[11px] text-slate-400 truncate">
-                          Agent 服务 · {ag.title} · ${ag.projectPriceUsd.toLocaleString()}/项目
+                        <div className="text-[11px] text-slate-400 truncate font-mono tabular-nums">
+                          Agent · {ag.title} · ${lease.monthlyUsd}/月 · 周雇 ${lease.weeklyUsd}/周
                         </div>
                       </div>
                       <span
@@ -1704,18 +1763,45 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
-                      <span>1v1 预约联系</span>
+                      <span>咨询提供者</span>
                     </button>
                   )}
-                  {item.agent && handlers?.onStartNegotiation && (
-                    <button
-                      type="button"
-                      onClick={() => handlers.onStartNegotiation?.(item.agent!)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>AI 约谈报价</span>
-                    </button>
+                  {item.agent && (
+                    <>
+                      {item.agent.ownerHumanId &&
+                        handlers?.onOpenHumanDm &&
+                        (() => {
+                          const ownerExp = catalog.humanExperts.find(
+                            (h) => h.id === item.agent!.ownerHumanId,
+                          );
+                          if (!ownerExp) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handlers.onOpenHumanDm?.(
+                                  ownerExp,
+                                  `咨询 Agent ${item.agent!.handle}（按周/月雇佣）`,
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              <span>咨询提供者</span>
+                            </button>
+                          );
+                        })()}
+                      {handlers?.onStartNegotiation && (
+                        <button
+                          type="button"
+                          onClick={() => handlers.onStartNegotiation?.(item.agent!)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>按周/月雇佣</span>
+                        </button>
+                      )}
+                    </>
                   )}
                   {item.zone && handlers?.onInspectZone && (
                     <button

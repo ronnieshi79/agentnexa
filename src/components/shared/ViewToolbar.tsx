@@ -34,16 +34,22 @@ export function CenteredWorkspaceShell({
 /**
  * Subtle typographic brand backdrop rendered uniformly near the bottom whitespace of every module's left menu rail.
  */
-export function RailBrandBackdrop({ compact = false }: { compact?: boolean }) {
+export function RailBrandBackdrop({
+  compact = false,
+  lines = ['FDE / OPC 专属的', '网络专业 Agent 团队'],
+}: {
+  compact?: boolean;
+  lines?: [string, string];
+}) {
   return (
     <div
       aria-hidden="true"
       className={`${compact ? 'pt-12 pb-3 px-2.5' : 'mt-auto pt-14 pb-1 px-2.5'} select-none pointer-events-none`}
     >
       <p className="text-[11px] font-medium leading-relaxed text-slate-300 tracking-wide">
-        FDE / OPC 专属的
+        {lines[0]}
         <br />
-        网络专业 Agent 团队
+        {lines[1]}
       </p>
     </div>
   );
@@ -58,12 +64,14 @@ export function WorkspacePrimaryRail({
   children,
   footer,
   showBackdrop = true,
+  backdropLines,
   widthClass = 'w-[184px]',
 }: {
   ariaLabel: string;
   children: ReactNode;
   footer?: ReactNode;
   showBackdrop?: boolean;
+  backdropLines?: [string, string];
   widthClass?: string;
 }) {
   return (
@@ -72,7 +80,7 @@ export function WorkspacePrimaryRail({
       className={`hidden @[760px]/shell:flex flex-col ${widthClass} shrink-0 bg-transparent overflow-y-auto clean-scroll pt-4 pb-6`}
     >
       <div className="space-y-3">{children}</div>
-      {showBackdrop && <RailBrandBackdrop />}
+      {showBackdrop && <RailBrandBackdrop lines={backdropLines} />}
       {footer && <div className={showBackdrop ? 'pt-4' : 'mt-auto pt-6'}>{footer}</div>}
     </aside>
   );
