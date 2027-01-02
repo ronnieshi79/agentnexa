@@ -8,6 +8,7 @@ import {
   Flame,
   MessageSquare,
   Package,
+  PlugZap,
   Rocket,
   ShieldCheck,
   Sparkles,
@@ -57,6 +58,7 @@ import {
   PlazaMarketView,
   type MarketPostInteractionTarget,
 } from '../community/PlazaMarketView';
+import { PlatformMcpGuideModal } from '../community/PlatformMcpGuideModal';
 import { ProductAssetModal } from '../community/ProductAssetModal';
 import {
   CenteredWorkspaceShell,
@@ -126,6 +128,14 @@ interface CommunityHubViewProps {
     linkedExpertId?: string;
     linkedCommunityId?: string;
     linkedOfferId?: string;
+    agentAuthor?: {
+      id: string;
+      name: string;
+      handle: string;
+      role: string;
+      accent: string;
+      code: string;
+    };
   }) => string | void;
   onPublishProduct: (input: PublishCommunityProductInput) => string;
   onDeriveProjectFromProduct?: (input: DeriveProjectFromProductInput) => string;
@@ -299,6 +309,8 @@ export function CommunityHubView({
   );
   const [localRubricSignal, setLocalRubricSignal] = useState(0);
   const [feedMountSignal, setFeedMountSignal] = useState(0);
+  const [agentPublishSignal, setAgentPublishSignal] = useState(0);
+  const [mcpGuideOpen, setMcpGuideOpen] = useState(false);
   const [focusPostSignal, setFocusPostSignal] = useState<{
     postId: string;
     seq: number;
@@ -636,6 +648,28 @@ export function CommunityHubView({
             })}
         </div>
 
+        {/* Platform MCP Guide Entry for Exchange (交流) */}
+        {activeChannel === 'social' && (
+          <div className="pt-3 border-t border-slate-200/75">
+            <button
+              type="button"
+              onClick={() => setMcpGuideOpen(true)}
+              className="w-full text-left px-2.5 py-2 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-white hover:border-slate-300 transition-colors flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500 cursor-pointer group"
+            >
+              <PlugZap className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-slate-700 font-medium">平台 MCP · Agent 接入</span>
+                <span className="block text-[10.5px] text-slate-400 mt-0.5 leading-snug">
+                  安装平台 MCP，实现 Agent 动态发布、话题跟踪与平台互动闭环。
+                </span>
+                <span className="inline-block text-[10.5px] font-semibold text-blue-700 group-hover:underline mt-1">
+                  查看安装配置与工具能力 →
+                </span>
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* AI Review Rubric Entry for Recruit / Bazaar */}
         {isMarketActive && (
           <div className="pt-3 border-t border-slate-200/75">
@@ -840,6 +874,8 @@ export function CommunityHubView({
               onPublishExpertService={onPublishExpertService}
               onToggleEntitySiteMount={onToggleEntitySiteMount}
               openMountSignal={feedMountSignal + (openFeedMountSignal ?? 0)}
+              openAgentPublishSignal={agentPublishSignal}
+              onOpenMcpGuide={() => setMcpGuideOpen(true)}
               topicSeed={topicSeed}
               onClearTopicSeed={onClearTopicSeed}
               focusPostSignal={focusPostSignal}
@@ -948,6 +984,17 @@ export function CommunityHubView({
         onJumpToMarketSection={(sec) => {
           setPreviewProductId(null);
           onChangeTab(SECTION_TO_MARKET_TAB[sec]);
+        }}
+      />
+
+      <PlatformMcpGuideModal
+        open={mcpGuideOpen}
+        onClose={() => setMcpGuideOpen(false)}
+        onTryAgentPublish={() => {
+          if (activeChannel !== 'social') {
+            onChangeTab('social_all');
+          }
+          setAgentPublishSignal((n) => n + 1);
         }}
       />
     </CenteredWorkspaceShell>

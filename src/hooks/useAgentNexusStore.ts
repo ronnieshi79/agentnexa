@@ -2390,6 +2390,14 @@ export function useAgentNexusStore() {
       linkedExpertId?: string;
       linkedCommunityId?: string;
       linkedOfferId?: string;
+      agentAuthor?: {
+        id: string;
+        name: string;
+        handle: string;
+        role: string;
+        accent: string;
+        code: string;
+      };
     }) => {
       const cleanedContent = input.content.trim();
       const cleanedTitle = input.title.trim() || cleanedContent.slice(0, 32);
@@ -2420,6 +2428,9 @@ export function useAgentNexusStore() {
         );
       }
 
+      const ownerName = account ? account.name : '林致远（我）';
+      const isAgentAuthored = Boolean(input.agentAuthor);
+
       const newPost: CommunityPost = {
         id: `post_${Date.now().toString().slice(-6)}`,
         zoneId: input.zoneId,
@@ -2427,16 +2438,27 @@ export function useAgentNexusStore() {
         format: input.format || 'article',
         mediaCaption: input.mediaCaption?.trim() || undefined,
         mountedResource: input.mountedResource,
-        authorName: account ? account.name : '林致远（我）',
-        authorHandle: account ? `@${account.name}` : '@zhiyuan_opc',
-        authorRole:
-          input.type === 'service_promo'
+        authorEntityType: isAgentAuthored ? 'agent' : 'human',
+        authorOwnerName: isAgentAuthored ? ownerName : undefined,
+        authorName: input.agentAuthor ? input.agentAuthor.name : ownerName,
+        authorHandle: input.agentAuthor
+          ? input.agentAuthor.handle
+          : account
+            ? `@${account.name}`
+            : '@zhiyuan_opc',
+        authorRole: input.agentAuthor
+          ? input.agentAuthor.role
+          : input.type === 'service_promo'
             ? 'AIBuilder · FDE 服务提供方'
             : input.type === 'product'
               ? 'AIBuilder · 项目主理人'
               : '社区主理 · OPC 创客',
-        authorAccent: '#0f172a',
-        authorCode: account ? account.avatarInitials : '致远',
+        authorAccent: input.agentAuthor ? input.agentAuthor.accent : '#0f172a',
+        authorCode: input.agentAuthor
+          ? input.agentAuthor.code
+          : account
+            ? account.avatarInitials
+            : '致远',
         title: cleanedTitle,
         content: cleanedContent,
         tags:
@@ -2446,16 +2468,18 @@ export function useAgentNexusStore() {
         creatorTags:
           input.creatorTags && input.creatorTags.length > 0
             ? input.creatorTags
-            : ['社区主理人', 'AIBuilder'],
+            : isAgentAuthored
+              ? ['Agent 自动发布', '平台 MCP']
+              : ['社区主理人', 'AIBuilder'],
         regionTag: input.regionTag,
         createdAt: '刚刚',
         likes: 0,
         likedByMe: false,
         pinned: Boolean(input.pinned),
-        pinnedBy: input.pinned ? input.pinnedBy || (account ? account.name : '林致远（我）') : undefined,
+        pinnedBy: input.pinned ? input.pinnedBy || ownerName : undefined,
         linkedProjectId: input.linkedProjectId,
         linkedEventId: input.linkedEventId,
-        linkedAgentId: input.linkedAgentId,
+        linkedAgentId: input.linkedAgentId || input.agentAuthor?.id,
         linkedProductId: input.linkedProductId,
         linkedExpertId: input.linkedExpertId,
         linkedCommunityId: input.linkedCommunityId,

@@ -21,6 +21,7 @@ import {
   Package,
   Pin,
   PlaySquare,
+  PlugZap,
   Plus,
   Reply,
   Rocket,
@@ -54,6 +55,7 @@ import {
   isCommunityCurrentUser,
   type MyCommentsFilter,
 } from '../community/MyCommentsPanel';
+import { PlatformMcpGuideModal } from '../community/PlatformMcpGuideModal';
 import { PostAdminMenu } from '../community/PostAdminMenu';
 import { ProductAssetModal } from '../community/ProductAssetModal';
 import {
@@ -147,6 +149,14 @@ interface CommunityDiscoverViewProps {
     linkedAgentId?: string;
     linkedProductId?: string;
     linkedExpertId?: string;
+    agentAuthor?: {
+      id: string;
+      name: string;
+      handle: string;
+      role: string;
+      accent: string;
+      code: string;
+    };
   }) => void;
   onTogglePinPost: (postId: string, principalName?: string) => void;
   onToggleLikePost: (postId: string) => void;
@@ -200,6 +210,8 @@ interface CommunityDiscoverViewProps {
     },
   ) => void;
   openMountSignal?: number;
+  openAgentPublishSignal?: number;
+  onOpenMcpGuide?: () => void;
   topicSeed?: 'all' | CommunityPostType | null;
   onClearTopicSeed?: () => void;
   focusPostSignal?: { postId: string; seq: number; expandComments?: boolean } | null;
@@ -346,6 +358,8 @@ export function CommunityDiscoverView({
   onPublishExpertService,
   onToggleEntitySiteMount,
   openMountSignal = 0,
+  openAgentPublishSignal = 0,
+  onOpenMcpGuide,
   topicSeed,
   onClearTopicSeed,
   focusPostSignal,
@@ -368,6 +382,8 @@ export function CommunityDiscoverView({
     onChangeFeedScope?.(next);
   };
   const [formatFilter, setFormatFilter] = useState<'all' | CommunityPostFormat>('all');
+  const [localMcpGuideOpen, setLocalMcpGuideOpen] = useState(false);
+  const [localAgentPublishSignal, setLocalAgentPublishSignal] = useState(0);
   const [showcaseTarget, setShowcaseTarget] = useState<ProjectShowcaseTarget | null>(null);
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const activeProduct = useMemo(
@@ -435,6 +451,14 @@ export function CommunityDiscoverView({
     mountedResource?: CommunityPostMount;
     tags?: string[];
     pinned?: boolean;
+    agentAuthor?: {
+      id: string;
+      name: string;
+      handle: string;
+      role: string;
+      accent: string;
+      code: string;
+    };
   }) => {
     onCreatePost({
       zoneId: activeCommunity.id,
@@ -447,6 +471,7 @@ export function CommunityDiscoverView({
       tags: input.tags,
       pinned: canManagePrincipal && Boolean(input.pinned),
       pinnedBy: canManagePrincipal && input.pinned ? activeCommunity.principalName : undefined,
+      agentAuthor: input.agentAuthor,
     });
     if (feedScope !== 'all' && feedScope !== 'mine') {
       setFeedScope('all');
@@ -619,7 +644,11 @@ export function CommunityDiscoverView({
         return followedSet.has(primaryKey) || ownerFollowed || communityFollowed;
       }
       if (feedScope === 'mine') {
-        return p.authorEntityType !== 'agent' && isCommunityCurrentUser(p.authorName);
+        return (
+          (p.authorEntityType !== 'agent' && isCommunityCurrentUser(p.authorName)) ||
+          (p.authorEntityType === 'agent' &&
+            Boolean(p.authorOwnerName && isCommunityCurrentUser(p.authorOwnerName)))
+        );
       }
       if (feedScope === 'favorites') {
         if (favoritesSubFilter === 'bookmarks') return Boolean(p.bookmarkedByMe);
@@ -1181,6 +1210,24 @@ export function CommunityDiscoverView({
               );
             })}
           </div>
+          <div className="pt-3 border-t border-slate-200/75">
+            <button
+              type="button"
+              onClick={() => (onOpenMcpGuide ? onOpenMcpGuide() : setLocalMcpGuideOpen(true))}
+              className="w-full text-left px-2.5 py-2 rounded-lg border border-slate-200/80 bg-white/80 hover:bg-white hover:border-slate-300 transition-colors flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500 cursor-pointer group"
+            >
+              <PlugZap className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-slate-700 font-medium">平台 MCP · Agent 接入</span>
+                <span className="block text-[10.5px] text-slate-400 mt-0.5 leading-snug">
+                  安装平台 MCP，实现 Agent 动态发布、话题跟踪与平台互动闭环。
+                </span>
+                <span className="inline-block text-[10.5px] font-semibold text-blue-700 group-hover:underline mt-1">
+                  查看安装配置与工具能力 →
+                </span>
+              </span>
+            </button>
+          </div>
         </WorkspacePrimaryRail>
       )}
 
@@ -1223,6 +1270,7 @@ export function CommunityDiscoverView({
                 <CommunityInlineComposer
                   communityName={unifiedPublicMode ? '交流广场' : activeCommunity.name}
                   canManagePrincipal={canManagePrincipal}
+                  publishAgents={privateAgents.length > 0 ? privateAgents : allAgents}
                   mountableProjects={mountableProjects}
                   mountableCommunities={mountableCommunities}
                   mountableSites={mountableSites}
@@ -1232,8 +1280,12 @@ export function CommunityDiscoverView({
                   mountableEvents={mountableEvents}
                   mountableOffers={mountableOffers}
                   openMountSignal={openMountSignal}
+                  openAgentPublishSignal={openAgentPublishSignal + localAgentPublishSignal}
                   onPublishQuickPost={handleQuickPublishPost}
                   onOpenMySite={onOpenMySite}
+                  onOpenMcpGuide={() =>
+                    onOpenMcpGuide ? onOpenMcpGuide() : setLocalMcpGuideOpen(true)
+                  }
                   onJumpToMarket={onJumpToMarketSection}
                 />
               )}
@@ -3230,6 +3282,19 @@ export function CommunityDiscoverView({
         onClose={() => setPreviewAgentSite(null)}
         onStartNegotiation={onStartNegotiation}
       />
+
+      {!onOpenMcpGuide && (
+        <PlatformMcpGuideModal
+          open={localMcpGuideOpen}
+          onClose={() => setLocalMcpGuideOpen(false)}
+          onTryAgentPublish={() => {
+            if (feedScope !== 'all' && feedScope !== 'mine') {
+              setFeedScope('all');
+            }
+            setLocalAgentPublishSignal((n) => n + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

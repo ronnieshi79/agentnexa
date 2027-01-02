@@ -306,7 +306,10 @@ export function ArtifactsView({
     <>
       {/* LEFT LIGHTWEIGHT NAVIGATION DIRECTORY (Standalone Only) */}
       {!embeddedMode && (
-        <WorkspacePrimaryRail ariaLabel="Artifacts 导航">
+        <WorkspacePrimaryRail
+          ariaLabel="Artifacts 导航"
+          backdropLines={['Agent 友好的', '知识与产出交付中心']}
+        >
           <div className="space-y-0.5">
             <RailSectionLabel>产物视图</RailSectionLabel>
             {[

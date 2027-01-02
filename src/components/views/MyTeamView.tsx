@@ -1253,7 +1253,10 @@ export function MyTeamView({
         className={`${WORKSPACE_SHELL_MAX_WIDTH} ${WORKSPACE_GUTTER_CLASS} flex-1 min-h-0 flex gap-6 lg:gap-7`}
       >
       {/* LEFT LIGHTWEIGHT DIRECTORY: Two Symmetric Core Groups (协同 + 基础设施) */}
-      <WorkspacePrimaryRail ariaLabel="空间导航">
+      <WorkspacePrimaryRail
+        ariaLabel="空间导航"
+        backdropLines={['FDE / OPC 等', 'AI 原生组织协同空间']}
+      >
         <div className="space-y-1">
           <RailSectionLabel>协同</RailSectionLabel>
           <RailNavButton

@@ -97,7 +97,7 @@ export default function App() {
         market_bazaar: 'Agents',
         market_services: 'Agents',
         market_srv_agents: 'Agents',
-        market_srv_partners: 'FDE 专家',
+        market_srv_partners: 'FDE',
         market_srv_communities: '服务',
         market_opp_crowdfund: '商品',
         market_opp_event: '活动',
