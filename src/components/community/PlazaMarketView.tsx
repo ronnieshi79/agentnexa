@@ -293,7 +293,7 @@ const LISTING_TYPE_LABELS: Record<MarketListingReviewType, string> = {
   expert: 'FDE 专家',
   product: '商品',
   event: '活动',
-  community: '社区空间',
+  community: '服务',
   offer: '优惠权益',
 };
 
@@ -344,14 +344,14 @@ const SECTION_META: Record<
     title: '集市',
     mode: 'services',
     defaultPublishTab: 'service',
-    searchPlaceholder: '全集市检索：Agents、FDE 专家、商品、社区空间、活动与优惠权益...',
+    searchPlaceholder: '全集市检索：Agents、FDE 专家、商品、服务、活动与优惠权益...',
     icon: Store,
   },
   services: {
     title: '集市',
     mode: 'services',
     defaultPublishTab: 'service',
-    searchPlaceholder: '全集市检索：Agents、FDE 专家、商品、社区空间、活动与优惠权益...',
+    searchPlaceholder: '全集市检索：Agents、FDE 专家、商品、服务、活动与优惠权益...',
     icon: Store,
   },
   agents: {
@@ -369,11 +369,11 @@ const SECTION_META: Record<
     icon: Users,
   },
   communities: {
-    title: '社区空间',
+    title: '服务',
     mode: 'services',
     defaultPublishTab: 'service',
-    searchPlaceholder: '搜索办公工位、居住空间、算力配套或所在城市...',
-    icon: Building2,
+    searchPlaceholder: '搜索办公工位、居住空间、算力资源、场地与配套服务...',
+    icon: Briefcase,
   },
   recruit: {
     title: '招募',
@@ -3169,12 +3169,12 @@ export function PlazaMarketView({
                   );
                 })}
 
-              {/* 集市 → 社区空间：按空间与资源形态展开 */}
+              {/* 集市 → 服务：按办公工位、居住空间、算力与场地配套展开 */}
               {activeSection === 'communities' &&
                 [
                   {
                     id: 'all' as const,
-                    label: '全部空间',
+                    label: '全部服务',
                     count: communityCategoryCounts.all ?? 0,
                   },
                   ...(
@@ -4225,7 +4225,7 @@ export function PlazaMarketView({
               <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-[11.5px] text-slate-600 flex items-center gap-2">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>
-                  Agent、专家（FDE / OPC / AIBuilder）与社区空间服务统一在此上架至「市场 · 服务」，经 AI 评审官核验，不向交流动态推送供应广告。
+                  Agent、FDE 专家与社区配套服务（工位 / 居住 / 算力等）统一在此经 AI 评审官核验后上架至集市，不向交流动态推送供应广告。
                 </span>
               </div>
             ) : quickImportPosts.length > 0 && (
@@ -4705,9 +4705,9 @@ export function PlazaMarketView({
                 {activeSection === 'recruit'
                   ? '重点核验项目目标、交付周期、预算参考与联创分销权益是否真实可执行；人/Agent 申请先由 @Nexa 初筛后再推送至项目主理人。'
                   : activeSection === 'bazaar' || activeSection === 'services'
-                    ? '统一覆盖集市内的 Agents、FDE 专家、商品（现货 / 早鸟众筹 / 开源 / 优惠权益）、社区空间与活动，核验报价真实性、履约能力与权益绑定。'
+                    ? '统一覆盖集市内的 Agents、FDE 专家、商品（现货 / 早鸟众筹 / 开源 / 优惠权益）、服务与活动，核验报价真实性、履约能力与权益绑定。'
                     : activeSection === 'communities'
-                      ? '重点核验社区空间的办公工位、居住空间、按周/月报价、算力配套与入驻规则；已配置 Site 主页的社区优先排序。'
+                      ? '重点核验办公工位、居住空间、算力资源与场地等配套服务的按周/月报价、真实供给与提供方履约能力；已配置 Site 主页的提供方优先排序。'
                       : isShelfView
                         ? '重点核验虚拟与实物商品的可用性、交付形态、定价与众筹回报节点，并强制核验所有优惠券均绑定真实已上架标的。'
                         : activeSection === 'event'
@@ -5175,9 +5175,9 @@ export function PlazaMarketView({
         title={
           activeModalCommunity
             ? communityActionModal?.mode === 'apply'
-              ? `预约社区空间 · ${activeModalCommunity.resourceProfile?.spaceServiceTitle || activeModalCommunity.name}`
-              : `了解空间与社区 · ${activeModalCommunity.name}`
-            : '预约社区空间'
+              ? `预约服务 · ${activeModalCommunity.resourceProfile?.spaceServiceTitle || activeModalCommunity.name}`
+              : `了解服务与提供方 · ${activeModalCommunity.name}`
+            : '预约服务'
         }
         subtitle={
           communityActionModal?.mode === 'apply'
@@ -5274,7 +5274,7 @@ export function PlazaMarketView({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>预约社区空间</span>
+                <span>预约服务</span>
               </button>
               <button
                 type="button"

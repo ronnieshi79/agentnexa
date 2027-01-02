@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   Bot,
-  Building2,
+  Briefcase,
   CalendarDays,
   FileText,
   Flame,
@@ -405,8 +405,8 @@ export function CommunityHubView({
     },
     {
       id: 'market_srv_communities',
-      label: '社区空间',
-      icon: Building2,
+      label: '服务',
+      icon: Briefcase,
       isActive: activeMarketSection === 'communities',
     },
     {
@@ -427,7 +427,7 @@ export function CommunityHubView({
     }
     return {
       title: 'AI 审核 · 集市',
-      desc: '供给侧交易场：核验 Agents、FDE 专家、商品、社区空间与活动的真实报价与履约。',
+      desc: '供给侧交易场：核验 Agents、FDE 专家、商品、服务与活动的真实报价与履约。',
       cta: '查看准入标准与审核记录 →',
     };
   }, [isRecruitTabActive]);

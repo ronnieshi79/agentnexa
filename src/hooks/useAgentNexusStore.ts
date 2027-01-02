@@ -4812,18 +4812,18 @@ export function useAgentNexusStore() {
           );
         } else {
           replyContent =
-            '已为你打开「市场 · 服务橱窗」入口，包含按周/月报价的 Agents、明确服务类目与定价范围的 FDE 专家，以及社区空间（工位/居住）服务。';
+            '已为你打开「集市」入口，包含按周/月报价的 Agents、明确服务类目与定价范围的 FDE 专家，以及工位/居住/算力等配套服务。';
           replyTopic = 'general';
           replyCategory = 'order';
           skillCards.push({
             id: `acard_skill_services_${Date.now()}`,
             category: 'order',
             topic: 'general',
-            title: '市场 · 服务橱窗（Agents / FDE / 社区空间）',
+            title: '集市 · Agents / FDE / 服务',
             detail:
-              '按类目与周期报价对比服务提供者，支持直接咨询提供者、预约空间或进入社区群。',
+              '按类目与周期报价对比提供方，支持直接咨询、预约工位/居住服务或进入提供方社区群。',
             metricLabel: '/服务橱窗',
-            actionLabel: '前往服务市场',
+            actionLabel: '前往集市',
             actionTarget: { type: 'open_market_services' },
           });
         }

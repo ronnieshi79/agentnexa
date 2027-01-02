@@ -72,7 +72,7 @@ export const UNIFIED_PROVIDER_TYPE_OPTIONS: {
   { id: 'all', label: '全部大类' },
   { id: 'agent', label: 'Agents' },
   { id: 'expert', label: 'FDE' },
-  { id: 'community', label: '社区空间' },
+  { id: 'community', label: '服务' },
 ];
 
 export const UNIFIED_SERVICE_TAG_PRESETS: Record<ServiceProviderType, string[]> = {
@@ -115,9 +115,9 @@ export const SERVICE_PROVIDER_REGISTRY: Record<ServiceProviderType, ServiceProvi
   },
   community: {
     type: 'community',
-    label: '社区空间',
+    label: '服务',
     badgeClassName: 'text-blue-700',
-    tagLabel: '空间配套',
+    tagLabel: '服务配套',
     categoryPlaceholder: '例：独立办公工位、数字游民人才公寓、硬件联调工位',
   },
 };

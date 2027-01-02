@@ -66,7 +66,7 @@ const MODAL_TABS: Array<{
   label: string;
 }> = [
   { id: 'all', label: '全部站点资产' },
-  { id: 'services', label: 'Agents / FDE / 空间' },
+  { id: 'services', label: 'Agents / FDE / 服务' },
   { id: 'crowdfund', label: '商品（含优惠）' },
   { id: 'event', label: '活动' },
   { id: 'recruit', label: '招募' },

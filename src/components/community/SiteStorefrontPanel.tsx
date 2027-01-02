@@ -472,7 +472,7 @@ export const SiteStorefrontPanel: React.FC<SiteStorefrontPanelProps> = ({
             kind: 'service',
             ref,
             serviceSource: 'community',
-            title: rp?.spaceServiceTitle || `${zone.name} · 社区空间`,
+            title: rp?.spaceServiceTitle || `${zone.name} · 配套服务`,
             subtitle:
               [rp?.officeNote, rp?.livingSpaceNote].filter(Boolean).join('；') || zone.tagline,
             categoryLabel: `${
